@@ -12,7 +12,7 @@ use bitaria_protocol::{
 use bitaria_provider::{
     CredentialVault, MemoryCredentialVault, NETEASE_PROVIDER_ID, NeteaseProviderClient,
     ObfuscatedFileVault, PlatformCredentialVault, ProviderHostError, ProviderLaunchConfig,
-    StdioProviderHost, default_provider_data_dir,
+    StdioProviderHost, default_provider_data_dir, default_providers_root_dir,
 };
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -560,8 +560,9 @@ fn refresh_logout_purge_corrupted_ciphertext_and_catalog_contracts_work() {
         .expect("cred path");
     let vault: Arc<dyn CredentialVault> = Arc::new(obf_vault.clone());
 
+    let default_root = default_providers_root_dir();
     let default_dir = default_provider_data_dir(NETEASE_PROVIDER_ID);
-    assert!(default_dir.ends_with(Path::new("providers").join(NETEASE_PROVIDER_ID)));
+    assert_eq!(default_dir, default_root.join(NETEASE_PROVIDER_ID));
 
     let sidecar_pid = {
         let client = NeteaseProviderClient::new(
@@ -611,6 +612,7 @@ fn refresh_logout_purge_corrupted_ciphertext_and_catalog_contracts_work() {
             .scrobble("trk_1", "pl_99", 180)
             .expect("track.scrobble");
 
+        let sidecar_pid_snapshot = client.host().active_pid().expect("pid before logout");
         client.auth_logout().expect("auth_logout");
         assert!(!cred_path.exists());
         assert_eq!(
@@ -620,7 +622,12 @@ fn refresh_logout_purge_corrupted_ciphertext_and_catalog_contracts_work() {
             None
         );
 
-        client.host().active_pid().expect("pid before drop")
+        client.host().shutdown();
+        let after_shutdown = client
+            .auth_status()
+            .expect_err("closed host must reject respawn");
+        assert!(matches!(after_shutdown, ProviderHostError::HostShutDown));
+        sidecar_pid_snapshot
     };
 
     thread::sleep(Duration::from_millis(80));

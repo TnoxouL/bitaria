@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,6 +20,7 @@ pub struct StdioProviderHost {
     active_process: Mutex<Option<Arc<StdioProviderProcess>>>,
     cached_handshake: Mutex<Option<ProviderHandshake>>,
     lifecycle_gate: Mutex<()>,
+    closed: AtomicBool,
 }
 
 impl StdioProviderHost {
@@ -35,6 +37,7 @@ impl StdioProviderHost {
             active_process: Mutex::new(None),
             cached_handshake: Mutex::new(None),
             lifecycle_gate: Mutex::new(()),
+            closed: AtomicBool::new(false),
         }
     }
 
@@ -100,7 +103,34 @@ impl StdioProviderHost {
         }
     }
 
+    pub fn call_if_alive<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> Result<Option<T>, ProviderHostError> {
+        if self.closed.load(Ordering::Acquire) {
+            return Ok(None);
+        }
+        let existing = self
+            .active_process
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        let Some(proc) = existing else {
+            return Ok(None);
+        };
+        if !proc.is_alive() {
+            return Ok(None);
+        }
+        match Self::invoke_typed::<T>(&proc, method, params, self.default_timeout) {
+            Ok(output) => Ok(Some(output)),
+            Err(err) if err.is_transport_broken() => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
     pub fn shutdown(&self) {
+        self.closed.store(true, Ordering::Release);
         let _gate = self
             .lifecycle_gate
             .lock()
@@ -142,6 +172,9 @@ impl StdioProviderHost {
         &self,
         failed: Option<&Arc<StdioProviderProcess>>,
     ) -> Result<Arc<StdioProviderProcess>, ProviderHostError> {
+        if self.closed.load(Ordering::Acquire) {
+            return Err(ProviderHostError::HostShutDown);
+        }
         if failed.is_none() {
             let existing = self
                 .active_process
@@ -159,6 +192,10 @@ impl StdioProviderHost {
             .lifecycle_gate
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        if self.closed.load(Ordering::Acquire) {
+            return Err(ProviderHostError::HostShutDown);
+        }
 
         let current_opt = self
             .active_process

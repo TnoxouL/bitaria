@@ -108,11 +108,8 @@ impl NeteaseProviderClient {
     }
 
     pub fn auth_logout(&self) -> Result<(), ProviderHostError> {
-        let rpc_outcome: Result<Value, ProviderHostError> =
-            self.host.call("auth.logout", json!({}));
-        let purge_outcome = self.host.vault().purge_secret(self.host.provider_id());
-        rpc_outcome?;
-        purge_outcome?;
+        self.host.vault().purge_secret(self.host.provider_id())?;
+        let _: Option<Value> = self.host.call_if_alive("auth.logout", json!({}))?;
         Ok(())
     }
 

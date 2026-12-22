@@ -252,12 +252,12 @@ impl StdioProviderProcess {
         }
         self.alive.store(false, Ordering::Release);
 
-        let taken_stdin = self
-            .stdin
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .take();
-        drop(taken_stdin);
+        let closed_gracefully = if let Ok(mut stdin_guard) = self.stdin.try_lock() {
+            drop(stdin_guard.take());
+            true
+        } else {
+            false
+        };
 
         {
             let mut child = self
@@ -265,7 +265,12 @@ impl StdioProviderProcess {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut exited = false;
-            for _ in 0..GRACEFUL_EXIT_POLLS {
+            let polls = if closed_gracefully {
+                GRACEFUL_EXIT_POLLS
+            } else {
+                0
+            };
+            for _ in 0..polls {
                 match child.try_wait() {
                     Ok(Some(_)) | Err(_) => {
                         exited = true;
@@ -281,6 +286,12 @@ impl StdioProviderProcess {
                 let _ = child.wait();
             }
         }
+
+        let _ = self
+            .stdin
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
 
         join_worker(&self.stdout_worker);
         join_worker(&self.stderr_worker);

@@ -35,6 +35,16 @@ pub trait CredentialVault: Send + Sync {
     fn purge_secret(&self, provider_id: &str) -> Result<(), ProviderHostError>;
 }
 
+pub fn default_providers_root_dir() -> PathBuf {
+    resolve_default_providers_root_dir(
+        cfg!(windows),
+        std::env::var_os("APPDATA"),
+        std::env::var_os("USERPROFILE"),
+        std::env::var_os("XDG_CONFIG_HOME"),
+        std::env::var_os("HOME"),
+    )
+}
+
 pub fn default_provider_data_dir(provider_id: &str) -> PathBuf {
     let clean_id = sanitize_dir_segment(provider_id);
     resolve_default_provider_data_dir(
@@ -56,6 +66,36 @@ fn sanitize_dir_segment(provider_id: &str) -> String {
     }
 }
 
+fn resolve_default_providers_root_dir(
+    is_windows: bool,
+    appdata: Option<OsString>,
+    userprofile: Option<OsString>,
+    xdg_config_home: Option<OsString>,
+    home: Option<OsString>,
+) -> PathBuf {
+    if is_windows {
+        if let Some(dir) = non_empty_os_path(appdata) {
+            return dir.join("BitAria").join("providers");
+        }
+        if let Some(profile) = non_empty_os_path(userprofile) {
+            return profile
+                .join("AppData")
+                .join("Roaming")
+                .join("BitAria")
+                .join("providers");
+        }
+        return PathBuf::from(".bitaria").join("providers");
+    }
+
+    if let Some(xdg) = non_empty_os_path(xdg_config_home) {
+        return xdg.join("bitaria").join("providers");
+    }
+    if let Some(home_dir) = non_empty_os_path(home) {
+        return home_dir.join(".config").join("bitaria").join("providers");
+    }
+    PathBuf::from(".config").join("bitaria").join("providers")
+}
+
 fn resolve_default_provider_data_dir(
     is_windows: bool,
     appdata: Option<OsString>,
@@ -64,36 +104,7 @@ fn resolve_default_provider_data_dir(
     home: Option<OsString>,
     provider_id: &str,
 ) -> PathBuf {
-    if is_windows {
-        if let Some(dir) = non_empty_os_path(appdata) {
-            return dir.join("BitAria").join("providers").join(provider_id);
-        }
-        if let Some(profile) = non_empty_os_path(userprofile) {
-            return profile
-                .join("AppData")
-                .join("Roaming")
-                .join("BitAria")
-                .join("providers")
-                .join(provider_id);
-        }
-        return PathBuf::from(".bitaria")
-            .join("providers")
-            .join(provider_id);
-    }
-
-    if let Some(xdg) = non_empty_os_path(xdg_config_home) {
-        return xdg.join("bitaria").join("providers").join(provider_id);
-    }
-    if let Some(home_dir) = non_empty_os_path(home) {
-        return home_dir
-            .join(".config")
-            .join("bitaria")
-            .join("providers")
-            .join(provider_id);
-    }
-    PathBuf::from(".config")
-        .join("bitaria")
-        .join("providers")
+    resolve_default_providers_root_dir(is_windows, appdata, userprofile, xdg_config_home, home)
         .join(provider_id)
 }
 
@@ -442,13 +453,16 @@ impl CredentialVault for ObfuscatedFileVault {
 }
 
 #[cfg(windows)]
-struct LocalBlobGuard(*mut u8);
+struct LocalBlobGuard(*mut u8, usize);
 
 #[cfg(windows)]
 impl Drop for LocalBlobGuard {
     fn drop(&mut self) {
         if !self.0.is_null() {
             unsafe {
+                if self.1 > 0 {
+                    std::ptr::write_bytes(self.0, 0, self.1);
+                }
                 let _ = LocalFree(Some(HLOCAL(self.0.cast())));
             }
         }
@@ -507,7 +521,7 @@ impl CredentialVault for DpapiCredentialVault {
         };
         let mut out_blob = CRYPT_INTEGER_BLOB::default();
 
-        unsafe {
+        let protect_res = unsafe {
             CryptProtectData(
                 &in_blob,
                 PCWSTR::null(),
@@ -517,13 +531,14 @@ impl CredentialVault for DpapiCredentialVault {
                 CRYPTPROTECT_UI_FORBIDDEN,
                 &mut out_blob,
             )
-        }
-        .map_err(|err| ProviderHostError::DpapiFailure {
+        };
+        framed.fill(0);
+        protect_res.map_err(|err| ProviderHostError::DpapiFailure {
             operation: "CryptProtectData",
             detail: err.to_string(),
         })?;
 
-        let _guard = LocalBlobGuard(out_blob.pbData);
+        let _guard = LocalBlobGuard(out_blob.pbData, out_blob.cbData as usize);
         if out_blob.pbData.is_null() || out_blob.cbData == 0 {
             return Err(ProviderHostError::DpapiFailure {
                 operation: "CryptProtectData",
@@ -589,7 +604,7 @@ impl CredentialVault for DpapiCredentialVault {
             reason: format!("DPAPI decryption failed: {err}"),
         })?;
 
-        let _guard = LocalBlobGuard(out_blob.pbData);
+        let _guard = LocalBlobGuard(out_blob.pbData, out_blob.cbData as usize);
         if out_blob.pbData.is_null() || (out_blob.cbData as usize) < DPAPI_PAYLOAD_MAGIC.len() {
             return Err(ProviderHostError::CorruptedCredential {
                 path: target,
@@ -637,6 +652,10 @@ impl PlatformCredentialVault {
             #[cfg(not(windows))]
             inner: ObfuscatedFileVault::new(base_dir),
         }
+    }
+
+    pub fn with_default_dir() -> Self {
+        Self::new(default_providers_root_dir())
     }
 
     pub fn credential_file_path(&self, provider_id: &str) -> Result<PathBuf, ProviderHostError> {

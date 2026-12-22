@@ -13,5 +13,5 @@ pub use process::{ProviderLaunchConfig, StdioProviderProcess};
 pub use vault::DpapiCredentialVault;
 pub use vault::{
     CREDENTIALS_FILE_NAME, CredentialVault, MemoryCredentialVault, ObfuscatedFileVault,
-    PlatformCredentialVault, default_provider_data_dir,
+    PlatformCredentialVault, default_provider_data_dir, default_providers_root_dir,
 };

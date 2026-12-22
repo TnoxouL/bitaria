@@ -60,6 +60,8 @@ pub enum ProviderHostError {
     ProtocolVersionMismatch { expected: u32, actual: u32 },
     #[error("provider id mismatch: expected {expected}, got {actual}")]
     ProviderIdMismatch { expected: String, actual: String },
+    #[error("provider host has been shut down")]
+    HostShutDown,
 }
 
 impl ProviderHostError {
