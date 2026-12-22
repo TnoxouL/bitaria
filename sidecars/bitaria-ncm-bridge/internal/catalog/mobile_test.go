@@ -234,13 +234,14 @@ func TestTrackQualitiesReturnsOnlyAvailablePureTiers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TrackQualities failed: %v", err)
 	}
-	if len(opts) != 3 {
-		t.Fatalf("expected 3 pure available tiers, got %+v", opts)
+	if len(opts) != 4 {
+		t.Fatalf("expected 4 available tiers, got %+v", opts)
 	}
-	if opts[0].Tier != "standard" || opts[1].Tier != "lossless" || opts[2].Tier != "jymaster" {
+	if opts[0].Tier != "standard" || opts[1].Tier != "lossless" ||
+		opts[2].Tier != "jyeffect" || opts[3].Tier != "jymaster" {
 		t.Fatalf("unexpected tiers: %+v", opts)
 	}
-	if opts[2].SampleRateHz == nil || *opts[2].SampleRateHz != 192000 {
-		t.Fatalf("expected 192000 Hz for jymaster, got %+v", opts[2])
+	if opts[3].SampleRateHz == nil || *opts[3].SampleRateHz != 192000 {
+		t.Fatalf("expected 192000 Hz for jymaster, got %+v", opts[3])
 	}
 }

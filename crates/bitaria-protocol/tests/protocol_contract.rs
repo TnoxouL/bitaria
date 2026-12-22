@@ -70,15 +70,16 @@ fn validates_authoritative_stream_format_and_rejects_excluded_ai_tiers() {
     );
 
     for tier in [
-        "standard", "higher", "exhigh", "lossless", "hires", "jymaster",
+        "standard", "higher", "exhigh", "lossless", "hires", "jyeffect", "sky", "vivid", "dolby",
+        "jymaster",
     ] {
-        let parsed = AudioQualityTier::parse_wire(tier).expect("supported stereo tier");
+        let parsed = AudioQualityTier::parse_wire(tier).expect("supported quality tier");
         assert_eq!(parsed.as_wire_str(), tier);
     }
 
-    for excluded in ["sky", "jyeffect", "dolby", "vivid"] {
+    for invalid in ["", "unknown_tier", "spatial_fake"] {
         assert!(matches!(
-            AudioQualityTier::parse_wire(excluded),
+            AudioQualityTier::parse_wire(invalid),
             Err(ContractValidationError::UnsupportedQualityTier(_))
         ));
     }

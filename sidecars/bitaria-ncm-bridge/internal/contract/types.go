@@ -369,10 +369,19 @@ type CommentFloorPage struct {
 func ValidateQualityTier(level string) (string, error) {
 	cleaned := strings.TrimSpace(level)
 	switch cleaned {
-	case "standard", "higher", "exhigh", "lossless", "hires", "jymaster":
+	case "standard",
+		"higher",
+		"exhigh",
+		"lossless",
+		"hires",
+		"jyeffect",
+		"sky",
+		"vivid",
+		"dolby",
+		"jymaster":
 		return cleaned, nil
 	default:
-		return "", errors.New("unsupported or excluded audio quality tier: " + cleaned)
+		return "", errors.New("unsupported audio quality tier: " + cleaned)
 	}
 }
 

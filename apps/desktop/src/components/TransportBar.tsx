@@ -12,10 +12,14 @@ import type {
 const TIER_LABELS: Record<AudioQualityTier, string> = {
   standard: "标准",
   higher: "较高",
-  exhigh: "极高",
-  lossless: "无损 SQ",
-  hires: "Hi-Res",
-  jymaster: "超清母带",
+  exhigh: "极高 (HQ)",
+  lossless: "无损 (SQ)",
+  hires: "高解析度无损 (Hi-Res)",
+  jyeffect: "高清臻音 (Spatial)",
+  sky: "沉浸环绕声 (Surround)",
+  vivid: "臻音全景声 (Vivid)",
+  dolby: "杜比全景声 (Dolby)",
+  jymaster: "超清母带 (Master)",
 };
 
 const FALLBACK_TIERS: AudioQualityTier[] = [
@@ -24,6 +28,10 @@ const FALLBACK_TIERS: AudioQualityTier[] = [
   "exhigh",
   "lossless",
   "hires",
+  "jyeffect",
+  "sky",
+  "vivid",
+  "dolby",
   "jymaster",
 ];
 

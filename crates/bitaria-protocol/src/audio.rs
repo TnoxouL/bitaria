@@ -54,6 +54,10 @@ pub enum AudioQualityTier {
     Exhigh,
     Lossless,
     Hires,
+    Jyeffect,
+    Sky,
+    Vivid,
+    Dolby,
     Jymaster,
 }
 
@@ -65,6 +69,10 @@ impl AudioQualityTier {
             Self::Exhigh => "exhigh",
             Self::Lossless => "lossless",
             Self::Hires => "hires",
+            Self::Jyeffect => "jyeffect",
+            Self::Sky => "sky",
+            Self::Vivid => "vivid",
+            Self::Dolby => "dolby",
             Self::Jymaster => "jymaster",
         }
     }
@@ -76,6 +84,10 @@ impl AudioQualityTier {
             "exhigh" => Ok(Self::Exhigh),
             "lossless" => Ok(Self::Lossless),
             "hires" => Ok(Self::Hires),
+            "jyeffect" => Ok(Self::Jyeffect),
+            "sky" => Ok(Self::Sky),
+            "vivid" => Ok(Self::Vivid),
+            "dolby" => Ok(Self::Dolby),
             "jymaster" => Ok(Self::Jymaster),
             other => Err(ContractValidationError::UnsupportedQualityTier(
                 other.to_string(),

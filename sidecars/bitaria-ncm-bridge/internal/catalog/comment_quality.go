@@ -257,6 +257,10 @@ func (s *Service) TrackQualities(
 			H  *upstreamQualitySpec `json:"h"`
 			Sq *upstreamQualitySpec `json:"sq"`
 			Hr *upstreamQualitySpec `json:"hr"`
+			Je *upstreamQualitySpec `json:"je"`
+			Sk *upstreamQualitySpec `json:"sk"`
+			Vi *upstreamQualitySpec `json:"vi"`
+			Db *upstreamQualitySpec `json:"db"`
 			Jm *upstreamQualitySpec `json:"jm"`
 		} `json:"data"`
 	}
@@ -272,6 +276,10 @@ func (s *Service) TrackQualities(
 		{"exhigh", env.Data.H},
 		{"lossless", env.Data.Sq},
 		{"hires", env.Data.Hr},
+		{"jyeffect", env.Data.Je},
+		{"sky", env.Data.Sk},
+		{"vivid", env.Data.Vi},
+		{"dolby", env.Data.Db},
 		{"jymaster", env.Data.Jm},
 	}
 	out := make([]contract.TrackQualityOption, 0, len(candidates))

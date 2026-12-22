@@ -6,6 +6,10 @@ export type AudioQualityTier =
   | "exhigh"
   | "lossless"
   | "hires"
+  | "jyeffect"
+  | "sky"
+  | "vivid"
+  | "dolby"
   | "jymaster";
 
 export type HostOperatingState =

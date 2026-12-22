@@ -7,15 +7,18 @@ import (
 )
 
 func TestValidateQualityTierAndSearchCategory(t *testing.T) {
-	for _, valid := range []string{"standard", "higher", "exhigh", "lossless", "hires", "jymaster"} {
+	for _, valid := range []string{
+		"standard", "higher", "exhigh", "lossless", "hires",
+		"jyeffect", "sky", "vivid", "dolby", "jymaster",
+	} {
 		got, err := ValidateQualityTier(valid)
 		if err != nil || got != valid {
 			t.Fatalf("expected %s to pass, got=%s err=%v", valid, got, err)
 		}
 	}
-	for _, excluded := range []string{"sky", "jyeffect", "dolby", ""} {
-		if _, err := ValidateQualityTier(excluded); err == nil {
-			t.Fatalf("expected %q to be rejected", excluded)
+	for _, invalid := range []string{"unknown", "spatial", ""} {
+		if _, err := ValidateQualityTier(invalid); err == nil {
+			t.Fatalf("expected %q to be rejected", invalid)
 		}
 	}
 	for _, cat := range []string{"track", "album", "artist", "playlist", "podcast"} {

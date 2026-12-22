@@ -125,12 +125,12 @@ func TestResolveStreamAllSixValidTiersExpiresMsHeadersAndExcludedTiers(t *testin
 	)
 	svc.Register(srv)
 
-	for _, excluded := range []string{"sky", "jyeffect", "dolby", "spatial", ""} {
-		params := fmt.Sprintf(`{"id":"1958001","level":%q}`, excluded)
+	for _, invalid := range []string{"unknown_tier", "spatial", ""} {
+		params := fmt.Sprintf(`{"id":"1958001","level":%q}`, invalid)
 		resp := dispatchResolveStream(t, srv, params)
 		if resp.Error == nil || resp.Error.Code != contract.ErrCodeUnsupportedQualityTier {
 			t.Fatalf("tier %q: expected error code %d (-32004), got %+v",
-				excluded, contract.ErrCodeUnsupportedQualityTier, resp.Error)
+				invalid, contract.ErrCodeUnsupportedQualityTier, resp.Error)
 		}
 	}
 	if primaryCalls.Load() != 0 {

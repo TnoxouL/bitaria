@@ -254,6 +254,9 @@ func (s *Service) defaultPrimaryFetch(ctx context.Context, id string, level stri
 			"level":      level,
 			"encodeType": "flac",
 		}
+		if level == "sky" {
+			payload["immerseType"] = "c51"
+		}
 		endpoint := s.baseURL + "/weapi/song/enhance/player/url/v1"
 		if s.jar != nil {
 			return util.CallWeapi(endpoint, payload, s.jar)
@@ -297,6 +300,9 @@ func (s *Service) postEapiPrimary(ctx context.Context, id string, level string) 
 		"level":      level,
 		"encodeType": "flac",
 		"header":     header,
+	}
+	if level == "sky" {
+		eapiPayload["immerseType"] = "c51"
 	}
 	encrypted := util.Eapi(eapiSongUrlV1SignPath, eapiPayload)
 	form := url.Values{}
