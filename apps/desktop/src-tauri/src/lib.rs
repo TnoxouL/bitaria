@@ -1,22 +1,37 @@
 mod commands;
+mod media_keys;
+mod tray;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use bitaria_core::{BitAriaCore, CoreConfig};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
+
+use media_keys::MediaKeyController;
 
 pub struct AppState {
     pub core: BitAriaCore,
+    pub quitting: Arc<AtomicBool>,
+    pub media_keys: MediaKeyController,
 }
 
 pub fn run() {
-    let core = BitAriaCore::new(CoreConfig::default()).expect("initialize BitAriaCore");
+    let core = BitAriaCore::new(CoreConfig::desktop_default()).expect("initialize BitAriaCore");
+    let media_keys_enabled = core.playback_settings().global_media_keys_enabled;
+    let media_keys = MediaKeyController::new(core.clone(), media_keys_enabled);
+    let quitting = Arc::new(AtomicBool::new(false));
     let event_rx = core.subscribe_events();
-    let shutdown_core = core.clone();
 
-    tauri::Builder::default()
-        .manage(AppState { core })
+    let app = tauri::Builder::default()
+        .manage(AppState {
+            core,
+            quitting,
+            media_keys,
+        })
         .setup(move |app| {
+            tray::init_tray(app.handle())?;
             let handle = app.handle().clone();
             let _ = thread::Builder::new()
                 .name("bitaria-tauri-events".to_string())
@@ -26,13 +41,6 @@ pub fn run() {
                     }
                 });
             Ok(())
-        })
-        .on_window_event(move |window, event| {
-            if let tauri::WindowEvent::Destroyed = event
-                && window.label() == "main"
-            {
-                shutdown_core.shutdown();
-            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_initial_state,
@@ -44,6 +52,11 @@ pub fn run() {
             commands::import_cookies,
             commands::set_quality_tier,
             commands::set_allow_unblock,
+            commands::set_scrobble_enabled,
+            commands::set_play_mode,
+            commands::set_show_ai_qualities,
+            commands::set_close_to_tray,
+            commands::set_global_media_keys_enabled,
             commands::search_catalog,
             commands::user_playlists,
             commands::playlist_detail,
@@ -77,7 +90,42 @@ pub fn run() {
             commands::comment_list,
             commands::comment_floor,
             commands::get_track_qualities,
+            commands::playlist_create,
+            commands::playlist_update,
+            commands::playlist_delete,
+            commands::playlist_tracks_modify,
+            commands::get_local_library,
+            commands::add_local_folder,
+            commands::remove_local_folder,
+            commands::scan_local_library,
+            commands::pick_local_folder,
+            commands::quit_app,
         ])
-        .run(tauri::generate_context!())
-        .expect("run BitAria desktop application");
+        .build(tauri::generate_context!())
+        .expect("build BitAria desktop application");
+
+    app.run(|app, event| match event {
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == "main" => {
+            let state = app.state::<AppState>();
+            let is_quitting = state.quitting.load(Ordering::Acquire);
+            let close_to_tray = state.core.playback_settings().close_to_tray;
+            if close_to_tray && !is_quitting {
+                api.prevent_close();
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
+        }
+        tauri::RunEvent::Exit => {
+            let state = app.state::<AppState>();
+            state.quitting.store(true, Ordering::Release);
+            state.media_keys.shutdown();
+            state.core.shutdown();
+        }
+        _ => {}
+    });
 }

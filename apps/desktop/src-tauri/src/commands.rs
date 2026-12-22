@@ -1,11 +1,14 @@
+use std::sync::atomic::Ordering;
+
 use bitaria_core::{
     AlbumDetail, ArtistDetail, AudioQualityTier, AuthSessionStatus, BitAriaCore, CommentFloorPage,
-    CommentPage, CommentResourceType, CommentSortOrder, LyricBundle, PlayableItem,
-    PlaybackProgressSnapshot, PlaybackSettings, PlaylistDetail, PlaylistSummary, QrLoginTicket,
-    QrPollState, QueueSnapshot, SearchCategory, SearchPage, TrackQualityOption, TrackSummary,
+    CommentPage, CommentResourceType, CommentSortOrder, LocalLibrarySnapshot, LyricBundle,
+    PlayMode, PlayableItem, PlaybackProgressSnapshot, PlaybackSettings, PlaylistDetail,
+    PlaylistSummary, QrLoginTicket, QrPollState, QueueSnapshot, SearchCategory, SearchPage,
+    TrackQualityOption, TrackSummary,
 };
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::AppState;
 
@@ -100,6 +103,57 @@ pub async fn set_allow_unblock(
 ) -> Result<PlaybackSettings, String> {
     let core = state.core.clone();
     run_core(core, move |c| Ok(c.set_allow_unblock(allow_unblock))).await
+}
+
+#[tauri::command]
+pub async fn set_scrobble_enabled(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<PlaybackSettings, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| Ok(c.set_scrobble_enabled(enabled))).await
+}
+
+#[tauri::command]
+pub async fn set_play_mode(
+    state: State<'_, AppState>,
+    mode: PlayMode,
+) -> Result<PlaybackSettings, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| Ok(c.set_play_mode(mode))).await
+}
+
+#[tauri::command]
+pub async fn set_show_ai_qualities(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<PlaybackSettings, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| Ok(c.set_show_ai_qualities(enabled))).await
+}
+
+#[tauri::command]
+pub async fn set_close_to_tray(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<PlaybackSettings, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| Ok(c.set_close_to_tray(enabled))).await
+}
+
+#[tauri::command]
+pub async fn set_global_media_keys_enabled(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<PlaybackSettings, String> {
+    let core = state.core.clone();
+    let media_keys = state.media_keys.clone();
+    run_core(core, move |c| {
+        let updated = c.set_global_media_keys_enabled(enabled);
+        media_keys.set_enabled(enabled);
+        Ok(updated)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -489,4 +543,118 @@ pub async fn get_track_qualities(
         c.track_qualities(&id).map_err(|e| e.to_string())
     })
     .await
+}
+
+#[tauri::command]
+pub async fn playlist_create(
+    state: State<'_, AppState>,
+    name: String,
+    privacy: bool,
+) -> Result<PlaylistSummary, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.playlist_create(&name, privacy).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn playlist_update(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+    description: Option<String>,
+) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.playlist_update(&id, &name, description.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn playlist_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.playlist_delete(&id).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn playlist_tracks_modify(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    track_ids: Vec<String>,
+    add: bool,
+) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.playlist_tracks_modify(&playlist_id, &track_ids, add)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn get_local_library(state: State<'_, AppState>) -> Result<LocalLibrarySnapshot, String> {
+    let core = state.core.clone();
+    run_core(core, |c| Ok(c.get_local_library())).await
+}
+
+#[tauri::command]
+pub async fn add_local_folder(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<LocalLibrarySnapshot, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.add_local_folder(&path).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_local_folder(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<LocalLibrarySnapshot, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.remove_local_folder(&path).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn scan_local_library(
+    state: State<'_, AppState>,
+) -> Result<LocalLibrarySnapshot, String> {
+    let core = state.core.clone();
+    run_core(core, |c| c.scan_local_library().map_err(|e| e.to_string())).await
+}
+
+#[tauri::command]
+pub async fn pick_local_folder() -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let picked = rfd::FileDialog::new().pick_folder();
+            Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+        })
+        .await
+        .map_err(|err| format!("folder dialog failed: {err}"))?
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(None)
+    }
+}
+
+#[tauri::command]
+pub async fn quit_app(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state.quitting.store(true, Ordering::Release);
+    app.exit(0);
+    Ok(())
 }

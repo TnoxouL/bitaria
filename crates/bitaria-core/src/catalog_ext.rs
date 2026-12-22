@@ -103,4 +103,33 @@ impl BitAriaCore {
     pub fn track_qualities(&self, id: &str) -> Result<Vec<TrackQualityOption>, CoreError> {
         Ok(self.inner.provider.track_qualities(id)?)
     }
+
+    pub fn playlist_create(&self, name: &str, privacy: bool) -> Result<PlaylistSummary, CoreError> {
+        Ok(self.inner.provider.playlist_create(name, privacy)?)
+    }
+
+    pub fn playlist_update(
+        &self,
+        id: &str,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<(), CoreError> {
+        Ok(self.inner.provider.playlist_update(id, name, description)?)
+    }
+
+    pub fn playlist_delete(&self, id: &str) -> Result<(), CoreError> {
+        Ok(self.inner.provider.playlist_delete(id)?)
+    }
+
+    pub fn playlist_tracks_modify(
+        &self,
+        playlist_id: &str,
+        track_ids: &[String],
+        add: bool,
+    ) -> Result<(), CoreError> {
+        Ok(self
+            .inner
+            .provider
+            .playlist_tracks_modify(playlist_id, track_ids, add)?)
+    }
 }
