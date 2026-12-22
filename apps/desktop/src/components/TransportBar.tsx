@@ -6,13 +6,46 @@ import type {
   PlaybackProgressSnapshot,
   PlaybackSettings,
   QueueSnapshot,
+  TrackQualityOption,
 } from "../types";
+
+const TIER_LABELS: Record<AudioQualityTier, string> = {
+  standard: "标准",
+  higher: "较高",
+  exhigh: "极高",
+  lossless: "无损 SQ",
+  hires: "Hi-Res",
+  jymaster: "超清母带",
+};
+
+const FALLBACK_TIERS: AudioQualityTier[] = [
+  "standard",
+  "higher",
+  "exhigh",
+  "lossless",
+  "hires",
+  "jymaster",
+];
+
+function formatQualityOptionLabel(opt: TrackQualityOption): string {
+  const parts: string[] = [TIER_LABELS[opt.tier]];
+  if (opt.sample_rate_hz !== null && opt.sample_rate_hz > 0) {
+    const khz = opt.sample_rate_hz / 1000;
+    const formatted = Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
+    parts.push(formatted);
+  }
+  if (opt.size_bytes !== null && opt.size_bytes > 0) {
+    parts.push(`${(opt.size_bytes / (1024 * 1024)).toFixed(1)} MB`);
+  }
+  return parts.join(" · ");
+}
 
 interface TransportBarProps {
   progress: PlaybackProgressSnapshot;
   queue: QueueSnapshot;
   settings: PlaybackSettings;
   lyric: LyricBundle | null;
+  availableQualities: TrackQualityOption[] | null;
   onPause: () => void;
   onResume: () => void;
   onStop: () => void;
@@ -84,6 +117,7 @@ export function TransportBar({
   queue,
   settings,
   lyric,
+  availableQualities,
   onPause,
   onResume,
   onStop,
@@ -173,16 +207,26 @@ export function TransportBar({
 
         <div className="flex items-center gap-2">
           <select
-            value={settings.quality_tier}
+            value={
+              availableQualities !== null &&
+              !availableQualities.some((q) => q.tier === settings.quality_tier)
+                ? availableQualities[availableQualities.length - 1].tier
+                : settings.quality_tier
+            }
             onChange={(e) => onQualityChange(e.target.value as AudioQualityTier)}
             className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1"
           >
-            <option value="standard">standard (标准)</option>
-            <option value="higher">higher (较高)</option>
-            <option value="exhigh">exhigh (极高)</option>
-            <option value="lossless">lossless (无损 SQ)</option>
-            <option value="hires">hires (Hi-Res)</option>
-            <option value="jymaster">jymaster (超清母带)</option>
+            {availableQualities !== null
+              ? availableQualities.map((opt) => (
+                  <option key={opt.tier} value={opt.tier}>
+                    {formatQualityOptionLabel(opt)}
+                  </option>
+                ))
+              : FALLBACK_TIERS.map((tier) => (
+                  <option key={tier} value={tier}>
+                    {TIER_LABELS[tier]} (默认偏好)
+                  </option>
+                ))}
           </select>
 
           <label className="flex items-center gap-1 text-zinc-300">

@@ -240,6 +240,19 @@ func (u *defaultNeteaseUpstream) commentFloor(
 	}, nil)
 }
 
+func (u *defaultNeteaseUpstream) songMusicDetail(
+	ctx context.Context,
+	songID string,
+) ([]byte, error) {
+	return u.postEapi(
+		ctx,
+		defaultMainOrigin,
+		pathMusicDetail,
+		pathMusicDetailKey,
+		map[string]string{"songId": songID},
+	)
+}
+
 func (u *httpUpstream) likeTrack(ctx context.Context, id string, like bool) ([]byte, error) {
 	return u.postForm(ctx, defaultMainOrigin, pathTrackLike, map[string]string{
 		"trackId": id,
@@ -358,6 +371,12 @@ func (u *httpUpstream) commentFloor(
 		"threadId":        threadID,
 		"limit":           formatUint32(limit),
 		"time":            strconv.FormatInt(timeMs, 10),
+	})
+}
+
+func (u *httpUpstream) songMusicDetail(ctx context.Context, songID string) ([]byte, error) {
+	return u.postForm(ctx, defaultMainOrigin, pathMusicDetail, map[string]string{
+		"songId": songID,
 	})
 }
 
@@ -773,211 +792,4 @@ func (s *Service) PersonalRoaming(ctx context.Context) ([]contract.TrackSummary,
 		return s.PersonalFM(ctx)
 	}
 	return out, nil
-}
-
-type upstreamComment struct {
-	CommentID flexID `json:"commentId"`
-	Content   string `json:"content"`
-	Time      int64  `json:"time"`
-	Liked     int64  `json:"likedCount"`
-	User      struct {
-		UserID    int64  `json:"userId"`
-		Nickname  string `json:"nickname"`
-		AvatarURL string `json:"avatarUrl"`
-	} `json:"user"`
-	ShowFloorComment *struct {
-		ReplyCount int64 `json:"replyCount"`
-	} `json:"showFloorComment"`
-}
-
-func mapUpstreamComment(raw upstreamComment) (contract.CommentItem, bool) {
-	id := raw.CommentID.clean()
-	if id == "" {
-		return contract.CommentItem{}, false
-	}
-	var replyCount int64
-	if raw.ShowFloorComment != nil {
-		replyCount = raw.ShowFloorComment.ReplyCount
-	}
-	return contract.CommentItem{
-		CommentID:  id,
-		UserID:     raw.User.UserID,
-		Nickname:   strings.TrimSpace(raw.User.Nickname),
-		AvatarURL:  nonEmptyPtr(raw.User.AvatarURL),
-		Content:    strings.TrimSpace(raw.Content),
-		TimeMs:     raw.Time,
-		LikedCount: clampUint32(raw.Liked),
-		ReplyCount: clampUint32(replyCount),
-	}, true
-}
-
-func buildCommentThreadID(resourceType, resourceID string) (string, error) {
-	kind, err := contract.ValidateCommentResourceType(resourceType)
-	if err != nil {
-		return "", rpc.NewError(contract.ErrCodeInvalidParams, err.Error())
-	}
-	id := strings.TrimSpace(resourceID)
-	if id == "" {
-		return "", rpc.NewError(contract.ErrCodeInvalidParams, "resource_id must not be empty")
-	}
-	switch kind {
-	case contract.CommentResourceTrack:
-		return "R_SO_4_" + id, nil
-	case contract.CommentResourcePlaylist:
-		return "A_PL_0_" + id, nil
-	case contract.CommentResourceAlbum:
-		return "R_AL_3_" + id, nil
-	case contract.CommentResourcePodcast:
-		return "A_DJ_1_" + id, nil
-	default:
-		return "", rpc.NewError(contract.ErrCodeInvalidParams, "unsupported resource type")
-	}
-}
-
-func (s *Service) handleCommentList(ctx context.Context, params json.RawMessage) (any, error) {
-	var req CommentListParams
-	if err := decodeRequiredObjectParams(params, &req); err != nil {
-		return nil, err
-	}
-	return s.CommentList(ctx, req)
-}
-
-func (s *Service) CommentList(
-	ctx context.Context,
-	req CommentListParams,
-) (contract.CommentPage, error) {
-	threadID, err := buildCommentThreadID(req.ResourceType, req.ResourceID)
-	if err != nil {
-		return contract.CommentPage{}, err
-	}
-	sortOrder, err := contract.ValidateCommentSortOrder(req.Sort)
-	if err != nil {
-		return contract.CommentPage{}, rpc.NewError(contract.ErrCodeInvalidParams, err.Error())
-	}
-	pageNo := req.PageNo
-	if pageNo == 0 {
-		pageNo = 1
-	}
-	pageSize := req.PageSize
-	if pageSize == 0 {
-		pageSize = 20
-	}
-	sortType := "2"
-	cursor := ""
-	if req.Cursor != nil {
-		cursor = strings.TrimSpace(*req.Cursor)
-	}
-	switch sortOrder {
-	case contract.CommentSortHot:
-		sortType = "2"
-		if cursor == "" {
-			cursor = "normalHot#" + formatUint32((pageNo-1)*pageSize)
-		}
-	case contract.CommentSortLatest:
-		sortType = "3"
-		if cursor == "" {
-			cursor = "0"
-		}
-	case contract.CommentSortRecommend:
-		sortType = "99"
-		if cursor == "" {
-			cursor = formatUint32((pageNo - 1) * pageSize)
-		}
-	}
-	body, err := s.upstream.commentList(ctx, threadID, sortType, pageNo, pageSize, cursor)
-	if err != nil {
-		return contract.CommentPage{}, err
-	}
-	var env struct {
-		Data struct {
-			Comments   []upstreamComment `json:"comments"`
-			TotalCount int64             `json:"totalCount"`
-			HasMore    bool              `json:"hasMore"`
-			Cursor     string            `json:"cursor"`
-		} `json:"data"`
-	}
-	if err := gateway.DecodeJSON(body, &env); err != nil {
-		return contract.CommentPage{}, err
-	}
-	items := make([]contract.CommentItem, 0, len(env.Data.Comments))
-	for _, raw := range env.Data.Comments {
-		if mapped, ok := mapUpstreamComment(raw); ok {
-			items = append(items, mapped)
-		}
-	}
-	return contract.CommentPage{
-		Comments: items,
-		Total:    clampUint32(env.Data.TotalCount),
-		HasMore:  env.Data.HasMore,
-		Cursor:   nonEmptyPtr(env.Data.Cursor),
-	}, nil
-}
-
-func (s *Service) handleCommentFloor(ctx context.Context, params json.RawMessage) (any, error) {
-	var req CommentFloorParams
-	if err := decodeRequiredObjectParams(params, &req); err != nil {
-		return nil, err
-	}
-	return s.CommentFloor(ctx, req)
-}
-
-func (s *Service) CommentFloor(
-	ctx context.Context,
-	req CommentFloorParams,
-) (contract.CommentFloorPage, error) {
-	threadID, err := buildCommentThreadID(req.ResourceType, req.ResourceID)
-	if err != nil {
-		return contract.CommentFloorPage{}, err
-	}
-	parentID := strings.TrimSpace(req.ParentCommentID)
-	if parentID == "" {
-		return contract.CommentFloorPage{}, rpc.NewError(
-			contract.ErrCodeInvalidParams,
-			"parent_comment_id must not be empty",
-		)
-	}
-	limit := req.Limit
-	if limit == 0 {
-		limit = 20
-	}
-	body, err := s.upstream.commentFloor(ctx, parentID, threadID, limit, req.TimeMs)
-	if err != nil {
-		return contract.CommentFloorPage{}, err
-	}
-	var env struct {
-		Data struct {
-			OwnerComment *upstreamComment  `json:"ownerComment"`
-			Comments     []upstreamComment `json:"comments"`
-			TotalCount   int64             `json:"totalCount"`
-			HasMore      bool              `json:"hasMore"`
-			Time         int64             `json:"time"`
-		} `json:"data"`
-	}
-	if err := gateway.DecodeJSON(body, &env); err != nil {
-		return contract.CommentFloorPage{}, err
-	}
-	var owner *contract.CommentItem
-	if env.Data.OwnerComment != nil {
-		if mapped, ok := mapUpstreamComment(*env.Data.OwnerComment); ok {
-			owner = &mapped
-		}
-	}
-	items := make([]contract.CommentItem, 0, len(env.Data.Comments))
-	for _, raw := range env.Data.Comments {
-		if mapped, ok := mapUpstreamComment(raw); ok {
-			items = append(items, mapped)
-		}
-	}
-	var nextTime *int64
-	if env.Data.Time > 0 {
-		ts := env.Data.Time
-		nextTime = &ts
-	}
-	return contract.CommentFloorPage{
-		OwnerComment: owner,
-		Comments:     items,
-		Total:        clampUint32(env.Data.TotalCount),
-		HasMore:      env.Data.HasMore,
-		NextTimeMs:   nextTime,
-	}, nil
 }

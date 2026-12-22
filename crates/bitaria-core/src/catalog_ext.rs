@@ -1,6 +1,6 @@
 use bitaria_protocol::{
     AlbumDetail, ArtistDetail, CommentFloorPage, CommentPage, CommentResourceType,
-    CommentSortOrder, PlaylistSummary, TrackSummary,
+    CommentSortOrder, PlaylistSummary, TrackQualityOption, TrackSummary,
 };
 
 use crate::core::BitAriaCore;
@@ -98,5 +98,9 @@ impl BitAriaCore {
             limit,
             time_ms,
         )?)
+    }
+
+    pub fn track_qualities(&self, id: &str) -> Result<Vec<TrackQualityOption>, CoreError> {
+        Ok(self.inner.provider.track_qualities(id)?)
     }
 }

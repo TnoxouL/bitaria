@@ -76,6 +76,7 @@ pub fn run() {
             commands::personal_roaming,
             commands::comment_list,
             commands::comment_floor,
+            commands::get_track_qualities,
         ])
         .run(tauri::generate_context!())
         .expect("run BitAria desktop application");

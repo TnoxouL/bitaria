@@ -10,7 +10,8 @@ pub use bitaria_protocol::{
     CommentSortOrder, HostOperatingState, LyricBundle, OutputRouteKind, PlayableItem,
     PlaybackPhase, PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary, ProviderCapability,
     ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SampleBitDepth,
-    SearchCategory, SearchPage, SignalPathSnapshot, SourceOriginTag, TrackSummary,
+    SearchCategory, SearchPage, SignalPathSnapshot, SourceOriginTag, TrackQualityOption,
+    TrackSummary,
 };
 pub use bitaria_provider::{
     CredentialVault, MemoryCredentialVault, NETEASE_PROVIDER_ID, PlatformCredentialVault,

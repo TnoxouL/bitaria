@@ -5,7 +5,7 @@ use bitaria_protocol::{
     AlbumDetail, ArtistDetail, AudioQualityTier, AuthSessionStatus, CommentFloorPage, CommentPage,
     CommentResourceType, CommentSortOrder, LyricBundle, PlaylistDetail, PlaylistSummary,
     ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SearchCategory, SearchPage,
-    TrackSummary,
+    TrackQualityOption, TrackSummary,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -356,6 +356,13 @@ impl NeteaseProviderClient {
                 "time_ms": time_ms,
             }),
         )
+    }
+
+    pub fn track_qualities(&self, id: &str) -> Result<Vec<TrackQualityOption>, ProviderHostError> {
+        let raw: Value = self
+            .host
+            .call("track.available_qualities", json!({ "id": id }))?;
+        decode_nullable_vec("track.available_qualities", raw)
     }
 }
 

@@ -106,6 +106,7 @@ func (s *Service) Register(srv *rpc.Server) {
 	srv.Register("catalog.personal_roaming", s.handlePersonalRoaming)
 	srv.Register("comment.list", s.handleCommentList)
 	srv.Register("comment.floor", s.handleCommentFloor)
+	srv.Register("track.available_qualities", s.handleTrackQualities)
 }
 
 type SearchParams struct {

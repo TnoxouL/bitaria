@@ -13,6 +13,7 @@ import type {
   PlaybackProgressSnapshot,
   PlaybackSettings,
   QueueSnapshot,
+  TrackQualityOption,
   TrackSummary,
 } from "./types";
 
@@ -47,6 +48,7 @@ export function App() {
   const [settings, setSettings] = useState<PlaybackSettings>(DEFAULT_SETTINGS);
   const [auth, setAuth] = useState<AuthSessionStatus | null>(null);
   const [lyric, setLyric] = useState<LyricBundle | null>(null);
+  const [availableQualities, setAvailableQualities] = useState<TrackQualityOption[] | null>(null);
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
   const [asideTab, setAsideTab] = useState<"lyric" | "comments">("lyric");
   const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
@@ -67,6 +69,7 @@ export function App() {
   const loadLyricForItem = useCallback((item: PlayableItem | null) => {
     if (item === null || item.source_type !== "provider_track") {
       setLyric(null);
+      setAvailableQualities(null);
       return;
     }
     setCommentTarget({
@@ -78,6 +81,10 @@ export function App() {
       .getLyric(item.track.id, item.track.is_cloud)
       .then(setLyric)
       .catch(() => setLyric(null));
+    void bitariaApi
+      .getTrackQualities(item.track.id)
+      .then((opts) => setAvailableQualities(opts.length > 0 ? opts : null))
+      .catch(() => setAvailableQualities(null));
   }, []);
 
   useEffect(() => {
@@ -175,6 +182,7 @@ export function App() {
           current_index: 0,
         });
         setLyric(null);
+        setAvailableQualities(null);
       })
       .catch((err: unknown) => setStatusMessage(`本地播放失败: ${String(err)}`));
   }
@@ -290,6 +298,7 @@ export function App() {
         queue={queue}
         settings={settings}
         lyric={lyric}
+        availableQualities={availableQualities}
         onPause={() => void bitariaApi.pausePlayback().then(setProgress)}
         onResume={() => void bitariaApi.resumePlayback().then(setProgress)}
         onStop={() => void bitariaApi.stopPlayback().then(setProgress)}

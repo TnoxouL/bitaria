@@ -22,6 +22,7 @@ import type {
   QueueSnapshot,
   SearchCategory,
   SearchPage,
+  TrackQualityOption,
   TrackSummary,
 } from "./types";
 
@@ -122,4 +123,6 @@ export const bitariaApi = {
     timeMs: number,
   ): Promise<CommentFloorPage> =>
     invoke("comment_floor", { resourceType, resourceId, parentCommentId, limit, timeMs }),
+  getTrackQualities: (id: string): Promise<TrackQualityOption[]> =>
+    invoke("get_track_qualities", { id }),
 };

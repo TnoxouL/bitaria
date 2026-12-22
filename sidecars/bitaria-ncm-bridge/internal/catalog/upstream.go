@@ -59,6 +59,8 @@ const (
 	pathCommentList      = "/eapi/v2/resource/comments"
 	pathCommentListKey   = "/api/v2/resource/comments"
 	pathCommentFloor     = "/weapi/resource/comment/floor/get"
+	pathMusicDetail      = "/eapi/song/music/detail/get"
+	pathMusicDetailKey   = "/api/song/music/detail/get"
 )
 
 var canonicalMainOriginURL = mustParseCatalogURL(defaultMainOrigin)
@@ -118,6 +120,7 @@ type upstreamCaller interface {
 		limit uint32,
 		timeMs int64,
 	) ([]byte, error)
+	songMusicDetail(ctx context.Context, songID string) ([]byte, error)
 }
 
 func lyricV1FormParams(id string) map[string]string {

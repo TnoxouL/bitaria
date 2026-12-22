@@ -207,3 +207,40 @@ func TestPersonalRoamingFallsBackToPersonalFM(t *testing.T) {
 		t.Fatalf("expected FM fallback, got %+v %v", tracks, err)
 	}
 }
+
+func TestTrackQualitiesReturnsOnlyAvailablePureTiers(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(pathMusicDetail, func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if r.FormValue("songId") != "210049" {
+			t.Errorf("unexpected songId: %q", r.FormValue("songId"))
+		}
+		_, _ = w.Write([]byte(`{
+			"code":200,
+			"data":{
+				"l":{"br":128000,"size":4000000,"sr":44100},
+				"sq":{"br":948000,"size":34000000,"sr":44100},
+				"hr":null,
+				"jm":{"br":5532000,"size":203000000,"sr":192000},
+				"je":{"br":3123000,"size":115000000,"sr":96000}
+			}
+		}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	svc := NewService(gateway.NewSessionCookieJar(), WithBaseURL(srv.URL))
+	opts, err := svc.TrackQualities(context.Background(), TrackQualitiesParams{ID: "210049"})
+	if err != nil {
+		t.Fatalf("TrackQualities failed: %v", err)
+	}
+	if len(opts) != 3 {
+		t.Fatalf("expected 3 pure available tiers, got %+v", opts)
+	}
+	if opts[0].Tier != "standard" || opts[1].Tier != "lossless" || opts[2].Tier != "jymaster" {
+		t.Fatalf("unexpected tiers: %+v", opts)
+	}
+	if opts[2].SampleRateHz == nil || *opts[2].SampleRateHz != 192000 {
+		t.Fatalf("expected 192000 Hz for jymaster, got %+v", opts[2])
+	}
+}

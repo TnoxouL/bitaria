@@ -1,6 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::audio::SourceOriginTag;
+use crate::audio::{AudioQualityTier, SourceOriginTag};
 
 fn deserialize_null_default_vec<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
@@ -138,6 +138,14 @@ pub struct ResolvedAudioStream {
     pub size_bytes: Option<u64>,
     pub expires_at_unix_ms: Option<u64>,
     pub origin_tag: SourceOriginTag,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackQualityOption {
+    pub tier: AudioQualityTier,
+    pub sample_rate_hz: Option<u32>,
+    pub bitrate_bps: Option<u32>,
+    pub size_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

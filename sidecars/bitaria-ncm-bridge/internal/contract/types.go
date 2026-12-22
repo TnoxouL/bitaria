@@ -303,6 +303,13 @@ type ResolvedAudioStream struct {
 	OriginTag          SourceOriginTag `json:"origin_tag"`
 }
 
+type TrackQualityOption struct {
+	Tier         string  `json:"tier"`
+	SampleRateHz *uint32 `json:"sample_rate_hz"`
+	BitrateBps   *uint32 `json:"bitrate_bps"`
+	SizeBytes    *uint64 `json:"size_bytes"`
+}
+
 type AlbumSummary struct {
 	ID            string   `json:"id"`
 	Title         string   `json:"title"`

@@ -2,7 +2,7 @@ use bitaria_core::{
     AlbumDetail, ArtistDetail, AudioQualityTier, AuthSessionStatus, BitAriaCore, CommentFloorPage,
     CommentPage, CommentResourceType, CommentSortOrder, LyricBundle, PlayableItem,
     PlaybackProgressSnapshot, PlaybackSettings, PlaylistDetail, PlaylistSummary, QrLoginTicket,
-    QrPollState, QueueSnapshot, SearchCategory, SearchPage, TrackSummary,
+    QrPollState, QueueSnapshot, SearchCategory, SearchPage, TrackQualityOption, TrackSummary,
 };
 use serde::Serialize;
 use tauri::State;
@@ -475,6 +475,18 @@ pub async fn comment_floor(
             time_ms,
         )
         .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn get_track_qualities(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<TrackQualityOption>, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.track_qualities(&id).map_err(|e| e.to_string())
     })
     .await
 }

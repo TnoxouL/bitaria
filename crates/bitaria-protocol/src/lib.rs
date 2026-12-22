@@ -11,7 +11,7 @@ pub use catalog::{
     AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, AuthSessionStatus, CommentFloorPage,
     CommentItem, CommentPage, CommentResourceType, CommentSortOrder, HeaderPair, LyricBundle,
     PlaylistDetail, PlaylistSummary, ProviderCapability, ProviderHandshake, QrLoginTicket,
-    QrPollState, ResolvedAudioStream, SearchCategory, SearchPage, TrackSummary,
+    QrPollState, ResolvedAudioStream, SearchCategory, SearchPage, TrackQualityOption, TrackSummary,
 };
 pub use jsonrpc::{
     JSONRPC_VERSION, JsonRpcErrorCode, JsonRpcErrorPayload, JsonRpcFrameError, JsonRpcRequest,

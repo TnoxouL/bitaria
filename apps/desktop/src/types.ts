@@ -168,6 +168,13 @@ export interface CommentFloorPage {
   next_time_ms: number | null;
 }
 
+export interface TrackQualityOption {
+  tier: AudioQualityTier;
+  sample_rate_hz: number | null;
+  bitrate_bps: number | null;
+  size_bytes: number | null;
+}
+
 export type PlayableItem =
   | { source_type: "local_file"; path: string; title: string | null }
   | { source_type: "provider_track"; track: TrackSummary };
