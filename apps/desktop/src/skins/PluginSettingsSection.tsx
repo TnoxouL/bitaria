@@ -1,9 +1,14 @@
-import { useState } from "react";
-import { Check, Download, Layers, Palette, Plus, Store, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Check, Download, Layers, Palette, Plus, RefreshCw, Store, Trash2 } from "lucide-react";
 import { usePluginManager } from "../plugins/registry";
 import type { PluginManifestV1 } from "../plugins/sdk";
 
-const STORE_CATALOG: PluginManifestV1[] = [
+const REMOTE_REGISTRY_URLS = [
+  "https://cdn.jsdelivr.net/gh/TnoxouL/bitaria-plugins-registry@main/registry.json",
+  "https://raw.githubusercontent.com/TnoxouL/bitaria-plugins-registry/main/registry.json",
+];
+
+const FALLBACK_CATALOG: PluginManifestV1[] = [
   {
     id: "official.abyss-aurora",
     name: "深海极光",
@@ -51,7 +56,7 @@ const STORE_CATALOG: PluginManifestV1[] = [
   },
 ];
 
-const SAMPLE_THEME_JSON = JSON.stringify(STORE_CATALOG[0], null, 2);
+const SAMPLE_THEME_JSON = JSON.stringify(FALLBACK_CATALOG[0], null, 2);
 
 interface PluginSettingsSectionProps {
   onNotice: (msg: string) => void;
@@ -61,6 +66,47 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
   const mgr = usePluginManager();
   const [importOpen, setImportOpen] = useState(false);
   const [jsonInput, setJsonInput] = useState(SAMPLE_THEME_JSON);
+  const [storeCatalog, setStoreCatalog] = useState<PluginManifestV1[]>(FALLBACK_CATALOG);
+  const [storeLoading, setStoreLoading] = useState(false);
+  const [storeSource, setStoreSource] = useState<"remote" | "fallback">("fallback");
+
+  const fetchRemoteCatalog = useCallback(async (manual = false) => {
+    setStoreLoading(true);
+    for (const url of REMOTE_REGISTRY_URLS) {
+      try {
+        const res = await fetch(url, { cache: "no-cache" });
+        if (!res.ok) continue;
+        const data = (await res.json()) as { plugins?: unknown[] };
+        if (Array.isArray(data.plugins) && data.plugins.length > 0) {
+          const themes = data.plugins.filter(
+            (p): p is PluginManifestV1 =>
+              typeof p === "object" && p !== null && (p as PluginManifestV1).kind === "theme",
+          );
+          if (themes.length > 0) {
+            const merged = [...themes];
+            const seen = new Set(themes.map((t) => t.id));
+            for (const fb of FALLBACK_CATALOG) {
+              if (!seen.has(fb.id)) merged.push(fb);
+            }
+            setStoreCatalog(merged);
+            setStoreSource("remote");
+            if (manual) onNotice(`已同步社区插件商店 (${merged.length} 款主题)`);
+            setStoreLoading(false);
+            return;
+          }
+        }
+      } catch {
+        continue;
+      }
+    }
+    setStoreSource("fallback");
+    if (manual) onNotice("社区仓库连接超时，已回退本地精选商店");
+    setStoreLoading(false);
+  }, [onNotice]);
+
+  useEffect(() => {
+    void fetchRemoteCatalog(false);
+  }, [fetchRemoteCatalog]);
 
   const nowPlayingPlugins = mgr.slotPlugins.filter((p) => p.slot === "nowPlaying");
   const activeNowPlayingId = mgr.activeSlotIds.nowPlaying ?? nowPlayingPlugins[0]?.id ?? "";
@@ -230,18 +276,32 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
       </section>
 
       <section className="surface-card space-y-4 rounded-2xl p-5">
-        <div>
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-            <Store className="h-4 w-4 text-emerald-400" />
-            <span>官方插件商店（精选主题包）</span>
-          </h3>
-          <p className="mt-0.5 text-[11px] text-zinc-400">
-            一键安装并实时热启用；后续将接入在线插件仓库，支持社区沉浸页、歌词渲染器与动效着色器
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+              <Store className="h-4 w-4 text-emerald-400" />
+              <span>社区插件商店（{storeSource === "remote" ? "已连线 GitHub 社区索引" : "离线精选列表"}）</span>
+            </h3>
+            <p className="mt-0.5 text-[11px] text-zinc-400">
+              索引仓：TnoxouL/bitaria-plugins-registry · 开发模板：TnoxouL/bitaria-plugin-template
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={storeLoading}
+            onClick={() => void fetchRemoteCatalog(true)}
+            className={
+              "ba-btn flex items-center gap-1.5 rounded-full bg-white/[0.08] " +
+              "px-3.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.15] disabled:opacity-40"
+            }
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${storeLoading ? "animate-spin" : ""}`} />
+            <span>刷新社区商店</span>
+          </button>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {STORE_CATALOG.map((item) => {
+          {storeCatalog.map((item) => {
             const installed = installedIds.has(item.id);
             return (
               <div
