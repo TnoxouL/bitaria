@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
+	"math/rand"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -22,7 +24,15 @@ import (
 const (
 	MethodResolveStream = "track.resolve_stream"
 
-	defaultNeteaseOrigin = "https://music.163.com"
+	defaultNeteaseOrigin    = "https://music.163.com"
+	defaultInterfaceOrigin  = "https://interface.music.163.com"
+	eapiSongUrlV1Path       = "/eapi/song/enhance/player/url/v1"
+	eapiSongUrlV1SignPath   = "/api/song/enhance/player/url/v1"
+	mobileClientOS          = "android"
+	mobileClientAppVer      = "9.1.78"
+	mobileClientOSVer       = "14"
+	mobileClientVersionCode = "9001078"
+	maxStreamRespBytes      = 8 * 1024 * 1024
 
 	DefaultStreamReferer   = "https://music.163.com/"
 	DefaultStreamUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
@@ -32,7 +42,18 @@ const (
 	copyrightPlaceholderFileName   = "3759149332.mp3"
 )
 
-var unmSwitchMu sync.Mutex
+var (
+	unmSwitchMu         sync.Mutex
+	canonicalNeteaseURL = mustParseStreamURL(defaultNeteaseOrigin)
+)
+
+func mustParseStreamURL(raw string) *url.URL {
+	u, err := url.Parse(raw)
+	if err != nil {
+		panic(err)
+	}
+	return u
+}
 
 type UpstreamFetchFunc func(ctx context.Context, id string, level string) (float64, []byte, error)
 
@@ -86,6 +107,7 @@ func WithStreamHeaders(headers []contract.HeaderPair) Option {
 
 type Service struct {
 	jar            *gateway.SessionCookieJar
+	httpClient     *http.Client
 	baseURL        string
 	nowFunc        func() time.Time
 	primaryFetcher UpstreamFetchFunc
@@ -100,7 +122,11 @@ func NewService(jar *gateway.SessionCookieJar, opts ...Option) *Service {
 		targetJar = globalJar
 	}
 	svc := &Service{
-		jar:            targetJar,
+		jar: targetJar,
+		httpClient: &http.Client{
+			Jar:     targetJar,
+			Timeout: 15 * time.Second,
+		},
 		nowFunc:        time.Now,
 		defaultHeaders: defaultStreamHeaders(),
 	}
@@ -222,16 +248,113 @@ func (s *Service) defaultPrimaryFetch(ctx context.Context, id string, level stri
 	if err := ctx.Err(); err != nil {
 		return 0, nil, err
 	}
-	payload := map[string]any{
+	if s.baseURL != "" {
+		payload := map[string]any{
+			"ids":        "[" + id + "]",
+			"level":      level,
+			"encodeType": "flac",
+		}
+		endpoint := s.baseURL + "/weapi/song/enhance/player/url/v1"
+		if s.jar != nil {
+			return util.CallWeapi(endpoint, payload, s.jar)
+		}
+		return util.CallWeapi(endpoint, payload)
+	}
+
+	return s.postEapiPrimary(ctx, id, level)
+}
+
+func (s *Service) postEapiPrimary(ctx context.Context, id string, level string) (float64, []byte, error) {
+	jarCookies := s.jar.Cookies(canonicalNeteaseURL)
+	csrfToken := util.CookieValueByName(jarCookies, "__csrf", "")
+	musicU := util.CookieValueByName(jarCookies, "MUSIC_U", "")
+	musicA := util.CookieValueByName(jarCookies, "MUSIC_A", "")
+	deviceID := util.CookieValueByName(jarCookies, "sDeviceId", "")
+
+	now := s.nowFunc()
+	header := map[string]string{
+		"os":          mobileClientOS,
+		"appver":      mobileClientAppVer,
+		"osver":       mobileClientOSVer,
+		"versioncode": mobileClientVersionCode,
+		"deviceId":    deviceID,
+		"mobilename":  "",
+		"buildver":    strconv.FormatInt(now.Unix(), 10),
+		"resolution":  "1920x1080",
+		"__csrf":      csrfToken,
+		"channel":     "",
+		"requestId":   strconv.FormatInt(now.UnixMilli(), 10) + "_" + strconv.Itoa(rand.Intn(1000)),
+	}
+	if musicU != "" {
+		header["MUSIC_U"] = musicU
+	}
+	if musicA != "" {
+		header["MUSIC_A"] = musicA
+	}
+
+	eapiPayload := map[string]any{
 		"ids":        "[" + id + "]",
 		"level":      level,
 		"encodeType": "flac",
+		"header":     header,
 	}
-	endpoint := s.effectiveOrigin() + "/weapi/song/enhance/player/url/v1"
-	if s.jar != nil {
-		return util.CallWeapi(endpoint, payload, s.jar)
+	encrypted := util.Eapi(eapiSongUrlV1SignPath, eapiPayload)
+	form := url.Values{}
+	form.Set("params", encrypted["params"])
+
+	endpoint := defaultInterfaceOrigin + eapiSongUrlV1Path
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		endpoint,
+		strings.NewReader(form.Encode()),
+	)
+	if err != nil {
+		return 0, nil, rpc.NewErrorf(contract.ErrCodeInternalError, "build eapi stream request: %v", err)
 	}
-	return util.CallWeapi(endpoint, payload)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", DefaultStreamUserAgent)
+	req.Header.Set("Referer", defaultNeteaseOrigin)
+	req.Header.Set("os", mobileClientOS)
+	req.Header.Set("appver", mobileClientAppVer)
+	for k, v := range header {
+		if v != "" {
+			req.AddCookie(&http.Cookie{Name: k, Value: v})
+		}
+	}
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return 0, nil, ctx.Err()
+		}
+		return 0, nil, rpc.NewErrorf(
+			contract.ErrCodeUpstreamInvalidResponse,
+			"upstream eapi stream request failed: %v",
+			err,
+		)
+	}
+	defer resp.Body.Close()
+
+	limited := io.LimitReader(resp.Body, maxStreamRespBytes+1)
+	body, readErr := io.ReadAll(limited)
+	if readErr != nil {
+		if ctx.Err() != nil {
+			return 0, nil, ctx.Err()
+		}
+		return 0, nil, rpc.NewErrorf(
+			contract.ErrCodeUpstreamInvalidResponse,
+			"read eapi stream response failed: %v",
+			readErr,
+		)
+	}
+	if len(body) > maxStreamRespBytes {
+		return 0, nil, rpc.NewError(
+			contract.ErrCodeUpstreamInvalidResponse,
+			"upstream eapi stream response exceeds size limit",
+		)
+	}
+	return float64(resp.StatusCode), body, nil
 }
 
 func (s *Service) defaultUnblockFetch(ctx context.Context, id string, level string) (float64, []byte, error) {
