@@ -313,6 +313,36 @@ type TrackQualityOption struct {
 	IsAiRemaster bool    `json:"is_ai_remaster"`
 }
 
+type ListenTogetherUser struct {
+	UserID    string  `json:"user_id"`
+	Nickname  string  `json:"nickname"`
+	AvatarURL *string `json:"avatar_url"`
+	Role      *string `json:"role"`
+}
+
+type ListenTogetherRoomInfo struct {
+	RoomID    string  `json:"room_id"`
+	CreatorID *string `json:"creator_id"`
+	RoomType  *string `json:"room_type"`
+	Status    *string `json:"status"`
+	Joinable  bool    `json:"joinable"`
+	ShareURL  string  `json:"share_url"`
+}
+
+type ListenTogetherStatus struct {
+	InRoom    bool                 `json:"in_room"`
+	RoomID    *string              `json:"room_id"`
+	CreatorID *string              `json:"creator_id"`
+	Status    *string              `json:"status"`
+	Users     []ListenTogetherUser `json:"users"`
+}
+
+type ListenTogetherSyncPlaylist struct {
+	RoomID  string   `json:"room_id"`
+	SongIDs []string `json:"song_ids"`
+	Version *string  `json:"version"`
+}
+
 type AlbumSummary struct {
 	ID            string   `json:"id"`
 	Title         string   `json:"title"`

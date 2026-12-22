@@ -155,6 +155,42 @@ pub struct TrackQualityOption {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListenTogetherUser {
+    pub user_id: String,
+    pub nickname: String,
+    pub avatar_url: Option<String>,
+    pub role: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListenTogetherRoomInfo {
+    pub room_id: String,
+    pub creator_id: Option<String>,
+    pub room_type: Option<String>,
+    pub status: Option<String>,
+    pub joinable: bool,
+    pub share_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListenTogetherStatus {
+    pub in_room: bool,
+    pub room_id: Option<String>,
+    pub creator_id: Option<String>,
+    pub status: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub users: Vec<ListenTogetherUser>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListenTogetherSyncPlaylist {
+    pub room_id: String,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub song_ids: Vec<String>,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlbumSummary {
     pub id: String,
     pub title: String,

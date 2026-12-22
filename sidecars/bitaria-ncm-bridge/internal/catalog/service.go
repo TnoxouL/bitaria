@@ -111,6 +111,17 @@ func (s *Service) Register(srv *rpc.Server) {
 	srv.Register("playlist.update", s.handlePlaylistUpdate)
 	srv.Register("playlist.delete", s.handlePlaylistDelete)
 	srv.Register("playlist.tracks_modify", s.handlePlaylistTracksModify)
+	srv.Register("catalog.personal_fm_mode", s.handlePersonalFmMode)
+	srv.Register("catalog.fm_trash", s.handleFmTrash)
+	srv.Register("listen_together.status", s.handleListenTogetherStatus)
+	srv.Register("listen_together.room_create", s.handleListenTogetherRoomCreate)
+	srv.Register("listen_together.room_check", s.handleListenTogetherRoomCheck)
+	srv.Register("listen_together.accept", s.handleListenTogetherAccept)
+	srv.Register("listen_together.heartbeat", s.handleListenTogetherHeartbeat)
+	srv.Register("listen_together.play_command", s.handleListenTogetherPlayCommand)
+	srv.Register("listen_together.sync_list_command", s.handleListenTogetherSyncListCommand)
+	srv.Register("listen_together.sync_playlist_get", s.handleListenTogetherSyncPlaylistGet)
+	srv.Register("listen_together.end", s.handleListenTogetherEnd)
 }
 
 type SearchParams struct {

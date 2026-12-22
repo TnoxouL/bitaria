@@ -67,6 +67,26 @@ const (
 	pathBatchPlaylistUpdateDesc = "/api/playlist/desc/update"
 	pathPlaylistRemove          = "/weapi/playlist/remove"
 	pathPlaylistManipulate      = "/weapi/playlist/manipulate/tracks"
+	pathRadioModeEapi           = "/eapi/v1/radio/get"
+	pathRadioModeKey            = "/api/v1/radio/get"
+	pathFmTrash                 = "/weapi/radio/trash/add"
+	pathLtStatus                = "/weapi/listen/together/status/get"
+	pathLtRoomCreate            = "/eapi/listen/together/room/create"
+	pathLtRoomCreateKey         = "/api/listen/together/room/create"
+	pathLtRoomCheck             = "/eapi/listen/together/room/check"
+	pathLtRoomCheckKey          = "/api/listen/together/room/check"
+	pathLtAccept                = "/eapi/listen/together/play/invitation/accept"
+	pathLtAcceptKey             = "/api/listen/together/play/invitation/accept"
+	pathLtHeartbeat             = "/eapi/listen/together/heartbeat"
+	pathLtHeartbeatKey          = "/api/listen/together/heartbeat"
+	pathLtPlayCommand           = "/eapi/listen/together/play/command/report"
+	pathLtPlayCommandKey        = "/api/listen/together/play/command/report"
+	pathLtSyncListCmd           = "/eapi/listen/together/sync/list/command/report"
+	pathLtSyncListCmdKey        = "/api/listen/together/sync/list/command/report"
+	pathLtSyncPlaylist          = "/eapi/listen/together/sync/playlist/get"
+	pathLtSyncPlaylistKey       = "/api/listen/together/sync/playlist/get"
+	pathLtEnd                   = "/eapi/listen/together/end/v2"
+	pathLtEndKey                = "/api/listen/together/end/v2"
 )
 
 var canonicalMainOriginURL = mustParseCatalogURL(defaultMainOrigin)
@@ -136,6 +156,34 @@ type upstreamCaller interface {
 		trackIDs []string,
 		op string,
 	) ([]byte, error)
+	personalFmMode(ctx context.Context, mode, subMode string, limit uint32) ([]byte, error)
+	fmTrash(ctx context.Context, songID string) ([]byte, error)
+	ltStatus(ctx context.Context) ([]byte, error)
+	ltRoomCreate(ctx context.Context) ([]byte, error)
+	ltRoomCheck(ctx context.Context, roomID string) ([]byte, error)
+	ltAccept(ctx context.Context, roomID, inviterID string) ([]byte, error)
+	ltHeartbeat(ctx context.Context, roomID, songID, playStatus string, progressMs uint64) ([]byte, error)
+	ltPlayCommand(
+		ctx context.Context,
+		roomID string,
+		commandType string,
+		progressMs uint64,
+		playStatus string,
+		formerSongID string,
+		targetSongID string,
+		clientSeq string,
+	) ([]byte, error)
+	ltSyncListCommand(
+		ctx context.Context,
+		roomID string,
+		commandType string,
+		userID string,
+		version string,
+		displayList []string,
+		randomList []string,
+	) ([]byte, error)
+	ltSyncPlaylistGet(ctx context.Context, roomID string) ([]byte, error)
+	ltEnd(ctx context.Context, roomID string) ([]byte, error)
 }
 
 func lyricV1FormParams(id string) map[string]string {
