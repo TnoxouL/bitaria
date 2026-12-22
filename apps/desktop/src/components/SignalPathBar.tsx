@@ -173,65 +173,77 @@ export function SignalPathBar({
         }
       }}
       className={
-        "relative z-50 flex h-14 shrink-0 select-none items-center justify-between gap-3 " +
-        "border-b border-[var(--ba-border-subtle)] bg-[var(--ba-bg-base)]/95 pl-5 pr-2 backdrop-blur-xl"
+        "z-50 flex h-14 shrink-0 select-none items-center justify-between gap-3 pl-5 pr-2 " +
+        "transition-colors duration-300 [transition-timing-function:var(--ba-ease-s)] " +
+        (nowPlayingOpen
+          ? "fixed inset-x-0 top-0 border-b border-transparent bg-transparent"
+          : "relative border-b border-[var(--ba-border-subtle)] bg-[var(--ba-bg-base)]/95 backdrop-blur-xl")
       }
     >
       <div className="flex min-w-0 items-center gap-4">
         <button
           type="button"
           onClick={() => onSelectView("home")}
-          className="flex shrink-0 items-center gap-2 text-left"
+          className={`flex shrink-0 items-center gap-2 text-left transition-opacity duration-300 ${
+            nowPlayingOpen ? "pointer-events-none opacity-0" : "opacity-100"
+          }`}
         >
           <Disc3 className="h-4 w-4 text-[var(--ba-accent)]" />
           <span className="text-sm font-semibold tracking-wide text-[var(--ba-text-primary)]">BitAria</span>
         </button>
 
-        <button
-          type="button"
-          disabled={!canGoBack}
-          onClick={onGoBack}
-          title="返回上一页"
-          className={
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition " +
-            (canGoBack
-              ? "bg-white/[0.08] text-zinc-200 hover:bg-white/[0.16]"
-              : "cursor-default bg-white/[0.03] text-zinc-600")
-          }
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-
-        <nav className="flex items-center gap-1">
-          {navItems.map((item) => (
+        {!nowPlayingOpen && (
+          <>
             <button
-              key={item.id}
               type="button"
-              onClick={() => onSelectView(item.id)}
-              className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                item.active
-                  ? "bg-white/14 text-white"
-                  : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
-              }`}
+              disabled={!canGoBack}
+              onClick={onGoBack}
+              title="返回上一页"
+              className={
+                "ba-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-full " +
+                (canGoBack
+                  ? "bg-white/[0.08] text-zinc-200 hover:bg-white/[0.16]"
+                  : "cursor-default bg-white/[0.03] text-zinc-600")
+              }
             >
-              {item.label}
+              <ChevronLeft className="h-4 w-4" />
             </button>
-          ))}
-        </nav>
+
+            <nav className="flex items-center gap-1">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectView(item.id)}
+                  className={`ba-btn whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium ${
+                    item.active
+                      ? "bg-white/14 text-white"
+                      : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </nav>
+          </>
+        )}
       </div>
 
       <div className="flex min-w-0 flex-1 items-center justify-center gap-3 px-2">
-        <div ref={searchBoxRef} className="relative w-full max-w-md">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              commitSearch(searchKeywords);
-            }}
-            className={
-              "liquid-glass flex w-full items-center gap-2 rounded-full px-3.5 py-1.5 " +
-              "transition focus-within:ring-1 focus-within:ring-white/30"
-            }
-          >
+        {!nowPlayingOpen && (
+          <div ref={searchBoxRef} className="relative w-full max-w-md">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                commitSearch(searchKeywords);
+              }}
+              className={
+                "flex w-full items-center gap-2 rounded-full bg-white/[0.06] px-3.5 py-1.5 " +
+                "ring-1 ring-white/[0.08] transition-all duration-300 " +
+                "[transition-timing-function:var(--ba-ease-s)] " +
+                "focus-within:bg-white/[0.1] focus-within:ring-white/25"
+              }
+            >
             <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
             <input
               ref={searchInputRef}
@@ -322,9 +334,10 @@ export function SignalPathBar({
               </div>
             </div>
           )}
-        </div>
+          </div>
+        )}
 
-        {statusMessage !== null && (
+        {!nowPlayingOpen && statusMessage !== null && (
           <div
             className={
               "hidden max-w-xs items-center gap-1.5 rounded-full bg-amber-500/15 " +

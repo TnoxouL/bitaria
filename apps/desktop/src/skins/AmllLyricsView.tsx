@@ -50,7 +50,7 @@ export function AmllLyricsView({
   return (
     <div
       ref={containerRef}
-      className="no-scrollbar relative h-full min-h-0 overflow-y-auto overflow-x-hidden px-3"
+      className="no-scrollbar lyrics-fade-mask relative h-full min-h-0 overflow-y-auto overflow-x-hidden px-3"
     >
       <div
         className={`space-y-5 ${compact ? "py-10" : "py-28"} ${

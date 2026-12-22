@@ -100,7 +100,7 @@ void main() {
   float dir = (normal.x * normal.y + 1.0) * 0.5;
   float spec = edgeAlpha * (0.28 + 0.52 * dir);
 
-  gl_FragColor = mix(mixed, vec4(1.0, 1.0, 1.0, 1.0), spec * 0.42);
+  gl_FragColor = mix(mixed, vec4(1.0, 1.0, 1.0, 1.0), spec * 0.16);
 }
 `;
 

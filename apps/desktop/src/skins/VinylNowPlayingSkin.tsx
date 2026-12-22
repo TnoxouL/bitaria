@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   Disc3,
   Heart,
+  HeartPulse,
   Languages,
   ListPlus,
   MessageSquare,
@@ -10,13 +11,12 @@ import {
   Play,
   SkipBack,
   SkipForward,
-  Sparkles,
   Users,
 } from "lucide-react";
 import type { SlotComponentProps } from "../plugins/sdk";
-import { formatDurationMs } from "../utils/format";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
+import { SmoothScrubBar } from "./SmoothScrubBar";
 
 export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const [showTranslation, setShowTranslation] = useState(true);
@@ -42,7 +42,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-14 z-40 flex flex-col overflow-hidden bg-[#0e0d0c] text-stone-100">
+    <div className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#0e0d0c] pt-14 text-stone-100">
       {coverUrl && (
         <div
           className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-22 blur-[95px]"
@@ -58,7 +58,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
         }}
       />
 
-      <div className="absolute right-8 top-8 z-30 flex items-center gap-2">
+      <div className="absolute right-8 top-[88px] z-30 flex items-center gap-2">
         <button
           type="button"
           onClick={() => setShowTranslation((v) => !v)}
@@ -154,22 +154,13 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
             </h1>
             <p className="mt-1 truncate text-sm text-stone-400">{artist}</p>
 
-            <div className="mt-5 flex items-center gap-3">
-              <span className="w-10 text-[11px] tabular-nums text-stone-500">
-                {formatDurationMs(progress.position_ms)}
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={Math.max(1, durationMs)}
-                value={Math.min(progress.position_ms, Math.max(1, durationMs))}
-                disabled={durationMs <= 0}
-                onChange={(e) => actions.seek(Number(e.target.value))}
-                className="range-slider h-1 flex-1 rounded-full bg-stone-800"
+            <div className="mt-5">
+              <SmoothScrubBar
+                positionMs={progress.position_ms}
+                durationMs={durationMs}
+                accent="amber"
+                onSeek={actions.seek}
               />
-              <span className="w-10 text-right text-[11px] tabular-nums text-stone-500">
-                {formatDurationMs(durationMs)}
-              </span>
             </div>
 
             <div className="mt-4 flex items-center justify-between">
@@ -226,12 +217,12 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                       type="button"
                       onClick={() => actions.startIntelligence(providerTrack)}
                       className={
-                        "flex h-9 w-9 items-center justify-center rounded-full " +
-                        "bg-white/[0.06] text-stone-400 transition hover:text-rose-300"
+                        "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
+                        "bg-white/[0.06] text-stone-400 hover:text-rose-300"
                       }
                       title="以当前曲目开启心动模式"
                     >
-                      <Sparkles className="h-4 w-4" />
+                      <HeartPulse className="h-4 w-4" />
                     </button>
                     <button
                       type="button"

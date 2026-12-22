@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   Disc3,
   Heart,
+  HeartPulse,
   Languages,
   ListMusic,
   Maximize2,
@@ -13,17 +14,16 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
-  Sparkles,
   Subtitles,
   Users,
 } from "lucide-react";
 import type { BitAriaPluginContextValue } from "../plugins/sdk";
 import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
-import { formatDurationMs } from "../utils/format";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
+import { SmoothScrubBar } from "./SmoothScrubBar";
 
 const MODE_ORDER: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
 
@@ -140,12 +140,12 @@ export function RightStagePanel({
                     type="button"
                     onClick={() => actions.startIntelligence(providerTrack)}
                     className={
-                      "flex h-7 w-7 items-center justify-center rounded-full " +
-                      "bg-white/[0.06] text-zinc-400 transition hover:text-rose-300"
+                      "ba-btn flex h-7 w-7 items-center justify-center rounded-full " +
+                      "bg-white/[0.06] text-zinc-400 hover:text-rose-300"
                     }
                     title="开启心动模式"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <HeartPulse className="h-3.5 w-3.5" />
                   </button>
                 </>
               )}
@@ -220,23 +220,12 @@ export function RightStagePanel({
           />
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <span className="w-9 text-[10px] tabular-nums text-zinc-500">
-            {formatDurationMs(progress.position_ms)}
-          </span>
-          <input
-            type="range"
-            min={0}
-            max={Math.max(1, durationMs)}
-            value={Math.min(progress.position_ms, Math.max(1, durationMs))}
-            disabled={durationMs <= 0}
-            onChange={(e) => actions.seek(Number(e.target.value))}
-            className="range-slider h-1 flex-1 rounded-full bg-white/15"
-          />
-          <span className="w-9 text-right text-[10px] tabular-nums text-zinc-500">
-            {formatDurationMs(durationMs)}
-          </span>
-        </div>
+        <SmoothScrubBar
+          positionMs={progress.position_ms}
+          durationMs={durationMs}
+          accent="theme"
+          onSeek={actions.seek}
+        />
 
         <div className="flex items-center justify-between">
           <button

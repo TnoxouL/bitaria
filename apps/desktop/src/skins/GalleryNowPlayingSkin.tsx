@@ -11,9 +11,9 @@ import {
   Users,
 } from "lucide-react";
 import type { SlotComponentProps } from "../plugins/sdk";
-import { formatDurationMs } from "../utils/format";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
+import { SmoothScrubBar } from "./SmoothScrubBar";
 
 export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
   const [showTranslation, setShowTranslation] = useState(true);
@@ -36,7 +36,7 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-14 z-40 flex flex-col overflow-hidden bg-[#07080c] text-white">
+    <div className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#07080c] pt-14 text-white">
       {coverUrl && (
         <div
           className="ambient-blob-a pointer-events-none absolute -inset-12 bg-cover bg-center opacity-40 blur-[110px]"
@@ -45,7 +45,7 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
       )}
       <div className="pointer-events-none absolute inset-0 bg-black/55" />
 
-      <div className="absolute right-8 top-8 z-30 flex items-center gap-2">
+      <div className="absolute right-8 top-[88px] z-30 flex items-center gap-2">
         <button
           type="button"
           onClick={() => setShowTranslation((v) => !v)}
@@ -107,22 +107,13 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
               )}
             </div>
 
-            <div className="mt-5 flex items-center gap-3">
-              <span className="w-10 text-[11px] tabular-nums text-white/55">
-                {formatDurationMs(progress.position_ms)}
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={Math.max(1, durationMs)}
-                value={Math.min(progress.position_ms, Math.max(1, durationMs))}
-                disabled={durationMs <= 0}
-                onChange={(e) => actions.seek(Number(e.target.value))}
-                className="range-slider h-1 flex-1 rounded-full bg-white/20"
+            <div className="mt-5">
+              <SmoothScrubBar
+                positionMs={progress.position_ms}
+                durationMs={durationMs}
+                accent="white"
+                onSeek={actions.seek}
               />
-              <span className="w-10 text-right text-[11px] tabular-nums text-white/55">
-                {formatDurationMs(durationMs)}
-              </span>
             </div>
 
             <div className="mt-4 flex items-center justify-center gap-7">

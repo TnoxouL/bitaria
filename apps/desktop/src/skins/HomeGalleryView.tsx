@@ -3,13 +3,13 @@ import {
   Calendar,
   Disc3,
   Heart,
+  HeartPulse,
   ListPlus,
   MessageSquare,
   Play,
   Radar,
   Radio,
   RefreshCw,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { bitariaApi } from "../api";
@@ -230,7 +230,7 @@ export function HomeGalleryView({
               "transition hover:brightness-110"
             }
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <HeartPulse className="h-3.5 w-3.5" />
             <span>开启心动模式</span>
           </button>
         </div>
