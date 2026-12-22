@@ -746,7 +746,7 @@ export function App() {
           onNotice={setStatusMessage}
         />
 
-        <div className="xl:hidden">
+        <div className="min-[900px]:hidden">
           <TransportBar
             progress={progress}
             queue={queue}

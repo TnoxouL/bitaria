@@ -290,7 +290,7 @@ export function SignalPathBar({
           <select
             value={searchCategory}
             onChange={(e) => onSearchCategoryChange(e.target.value as SearchCategory)}
-            className="bg-transparent pr-2 text-[11px] text-zinc-400 outline-none"
+            className="shrink-0 whitespace-nowrap bg-transparent pr-2 text-xs text-zinc-300 outline-none"
           >
             <option value="track" className="bg-zinc-900">
               单曲
@@ -308,14 +308,14 @@ export function SignalPathBar({
               播客
             </option>
           </select>
-          <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+          <Search className="ml-1 h-3.5 w-3.5 shrink-0 text-zinc-500" />
           <input
             ref={searchInputRef}
             type="text"
             value={searchKeywords}
             onChange={(e) => onSearchKeywordsChange(e.target.value)}
             placeholder="搜索歌曲、艺人、专辑... (Ctrl+K)"
-            className="w-full bg-transparent px-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none"
           />
         </form>
 
@@ -335,7 +335,7 @@ export function SignalPathBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <div className="xl:hidden">
+        <div className="min-[900px]:hidden">
           <SignalPathPopover
             phase={phase}
             currentItem={currentItem}

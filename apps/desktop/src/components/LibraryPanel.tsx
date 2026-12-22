@@ -38,34 +38,35 @@ interface LibraryPanelProps {
 }
 
 const CLS_PRIMARY_BTN =
-  "flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-500";
+  "flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-200";
 const CLS_SUBTLE_BTN =
-  "flex items-center gap-1 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200 " +
-  "hover:bg-zinc-800";
+  "flex items-center gap-1 rounded-full bg-white/[0.07] px-3.5 py-1.5 text-xs text-zinc-200 " +
+  "transition hover:bg-white/[0.13]";
 const CLS_DANGER_BTN =
-  "flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs " +
-  "text-rose-300 hover:bg-rose-500/20";
+  "flex items-center gap-1 rounded-full bg-rose-500/15 px-3.5 py-1.5 text-xs " +
+  "text-rose-300 transition hover:bg-rose-500/25";
 const CLS_ROW_BTN =
-  "rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/10";
+  "rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] text-zinc-300 transition hover:bg-white/[0.14]";
 const CLS_TRACK_ROW =
-  "group flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs transition hover:bg-white/5";
+  "group flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-xs transition hover:bg-white/[0.05]";
 const CLS_THUMB_EMPTY =
-  "flex h-9 w-9 shrink-0 items-center justify-center rounded bg-zinc-900 text-zinc-600";
+  "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-500";
 const CLS_INPUT =
-  "min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950 px-3 py-1.5 text-zinc-100 outline-none " +
-  "focus:border-sky-500/50";
+  "min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 py-1.5 text-zinc-100 outline-none " +
+  "ring-1 ring-white/10 focus:ring-white/25";
 const CLS_HEART_BTN =
-  "flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-rose-600 to-pink-600 px-3.5 py-1.5 " +
-  "text-xs font-medium text-white shadow hover:brightness-110 disabled:opacity-40";
+  "flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-pink-500 px-4 py-1.5 " +
+  "text-xs font-semibold text-white shadow-lg shadow-rose-500/20 hover:brightness-110 disabled:opacity-40";
 const CLS_ROW_PLAY =
-  "flex items-center gap-1 rounded-md bg-sky-600/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-sky-500";
+  "flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-zinc-950 hover:bg-zinc-200";
 const CLS_ROW_HEART =
-  "flex items-center gap-0.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 " +
-  "text-[11px] text-rose-300 hover:bg-rose-500/20";
+  "flex items-center gap-0.5 rounded-full bg-rose-500/15 px-2.5 py-1 " +
+  "text-[11px] text-rose-300 hover:bg-rose-500/25";
 const CLS_ROW_DEL =
-  "rounded-md border border-rose-500/25 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15";
+  "rounded-full bg-rose-500/12 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/22";
 const CLS_CARD =
-  "surface-card group flex flex-col rounded-xl p-3 text-left transition hover:border-sky-500/40 hover:bg-zinc-900";
+  "group flex flex-col rounded-2xl bg-white/[0.03] p-3 text-left transition duration-300 " +
+  "hover:-translate-y-0.5 hover:bg-white/[0.07]";
 
 function formatPublishDate(ms: number | null): string {
   if (ms === null || ms <= 0) {
@@ -787,7 +788,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
             }
           >
             <MusicNoteIcon size={28} className="mb-2 text-zinc-600" />
-            <span>暂无内容，请在顶部搜索或从左侧切换发现频道</span>
+            <span>暂无内容，请在顶部搜索或切换上方发现与漫游频道</span>
           </div>
         )}
       </div>

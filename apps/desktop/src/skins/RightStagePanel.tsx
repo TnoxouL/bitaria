@@ -74,8 +74,8 @@ export function RightStagePanel({
   return (
     <aside
       className={
-        "relative hidden w-[356px] shrink-0 flex-col overflow-hidden " +
-        "border-l border-[var(--ba-border-subtle)] bg-[var(--ba-bg-elevated)] p-5 xl:flex"
+        "relative hidden w-[344px] shrink-0 flex-col overflow-hidden " +
+        "border-l border-[var(--ba-border-subtle)] bg-[var(--ba-bg-elevated)] p-5 min-[900px]:flex xl:w-[376px]"
       }
     >
       {coverUrl && (
