@@ -1,19 +1,15 @@
 import { useState } from "react";
 import {
-  ChevronDown,
   Disc3,
   Heart,
   Languages,
-  Minus,
+  Minimize2,
   Pause,
   Play,
   SkipBack,
   SkipForward,
-  Square,
   Users,
-  X,
 } from "lucide-react";
-import { bitariaApi } from "../api";
 import type { SlotComponentProps } from "../plugins/sdk";
 import { formatDurationMs } from "../utils/format";
 import { AmllLyricsView } from "./AmllLyricsView";
@@ -29,7 +25,9 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
   const title =
     providerTrack?.title ??
     localEntry?.title ??
-    (item?.source_type === "local_file" ? (item.title ?? item.path.split(/[\\/]/).pop() ?? "本地曲目") : "未在播放");
+    (item?.source_type === "local_file"
+      ? (item.title ?? item.path.split(/[\\/]/).pop() ?? "本地曲目")
+      : "未在播放");
   const localArtist = localEntry && localEntry.artists.length > 0 ? localEntry.artists.join(" / ") : null;
   const artist = providerTrack?.artists.join(" / ") ?? localArtist ?? "BitAria";
   const coverUrl = providerTrack?.cover_url ?? null;
@@ -38,7 +36,7 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#07080c] text-white">
+    <div className="fixed inset-x-0 bottom-0 top-14 z-40 flex flex-col overflow-hidden bg-[#07080c] text-white">
       {coverUrl && (
         <div
           className="ambient-blob-a pointer-events-none absolute -inset-12 bg-cover bg-center opacity-40 blur-[110px]"
@@ -47,82 +45,40 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
       )}
       <div className="pointer-events-none absolute inset-0 bg-black/55" />
 
-      <header
-        data-tauri-drag-region
-        onMouseDown={(e) => {
-          if (e.button === 0 && (e.target as HTMLElement).closest("button, input, a") === null) {
-            void bitariaApi.windowStartDragging("main");
-          }
-        }}
-        className="relative z-20 flex h-14 shrink-0 select-none items-center justify-between px-8"
-      >
+      <div className="absolute right-5 top-5 z-30 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setShowTranslation((v) => !v)}
+          className={`flex h-8 w-8 items-center justify-center rounded-full ${
+            showTranslation ? "bg-white/20 text-white" : "bg-white/8 text-white/60"
+          }`}
+          title="切换双语译文"
+        >
+          <Languages className="h-3.5 w-3.5" />
+        </button>
         <button
           type="button"
           onClick={actions.closeNowPlaying}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
+          className={
+            "flex h-8 w-8 items-center justify-center rounded-full bg-white/12 " +
+            "text-white transition hover:bg-white/22"
+          }
+          title="缩小返回主窗口"
         >
-          <ChevronDown className="h-4 w-4" />
+          <Minimize2 className="h-3.5 w-3.5" />
         </button>
-
-        <div className="flex items-center gap-2.5">
-          <SignalPathPopover
-            phase={progress.phase}
-            currentItem={item}
-            signalPath={progress.signal_path}
-            direction="down"
-          />
-          <QualityPopover
-            currentTier={settings.quality_tier}
-            availableQualities={availableQualities}
-            showAiQualities={settings.show_ai_qualities}
-            onSelectTier={actions.setQuality}
-            onToggleAi={actions.setShowAiQualities}
-            direction="down"
-          />
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setShowTranslation((v) => !v)}
-            className={`rounded-full p-2 ${showTranslation ? "bg-white/20 text-white" : "text-white/50"}`}
-          >
-            <Languages className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => void bitariaApi.windowMinimize()}
-            className="flex h-7 w-8 items-center justify-center rounded text-white/60 hover:bg-white/10"
-          >
-            <Minus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => void bitariaApi.windowToggleMaximize()}
-            className="flex h-7 w-8 items-center justify-center rounded text-white/60 hover:bg-white/10"
-          >
-            <Square className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            onClick={() => void bitariaApi.windowClose()}
-            className="flex h-7 w-8 items-center justify-center rounded text-white/60 hover:bg-rose-600"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </header>
+      </div>
 
       <main
         className={
           "relative z-10 mx-auto grid min-h-0 w-full max-w-6xl flex-1 " +
-          "grid-cols-12 items-center gap-14 px-12 pb-8"
+          "grid-cols-12 items-center gap-14 px-12 py-6"
         }
       >
         <section className="col-span-5 flex flex-col items-center">
           <div
             className={
-              "aspect-square w-full max-w-[360px] overflow-hidden rounded-[28px] " +
+              "aspect-square w-full max-w-[350px] overflow-hidden rounded-[28px] " +
               "bg-zinc-900 shadow-[0_38px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/15"
             }
           >
@@ -134,7 +90,7 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
               </div>
             )}
           </div>
-          <div className="mt-7 w-full max-w-[360px]">
+          <div className="relative z-30 mt-6 w-full max-w-[350px]">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h1 className="truncate text-2xl font-bold tracking-tight">{title}</h1>
@@ -169,7 +125,7 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
               </span>
             </div>
 
-            <div className="mt-5 flex items-center justify-center gap-7">
+            <div className="mt-4 flex items-center justify-center gap-7">
               <button type="button" onClick={actions.prev} className="text-white/75 hover:text-white">
                 <SkipBack className="h-5 w-5" fill="currentColor" />
               </button>
@@ -191,10 +147,29 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
                 <Users className="h-4 w-4" />
               </button>
             </div>
+
+            <div className="mt-4 flex items-center justify-center gap-2.5">
+              <SignalPathPopover
+                phase={progress.phase}
+                currentItem={item}
+                signalPath={progress.signal_path}
+                direction="up"
+                align="left"
+              />
+              <QualityPopover
+                currentTier={settings.quality_tier}
+                availableQualities={availableQualities}
+                showAiQualities={settings.show_ai_qualities}
+                onSelectTier={actions.setQuality}
+                onToggleAi={actions.setShowAiQualities}
+                direction="up"
+                align="right"
+              />
+            </div>
           </div>
         </section>
 
-        <section className="no-scrollbar col-span-7 h-full min-h-0 overflow-y-auto pr-2">
+        <section className="col-span-7 h-full min-h-0">
           <AmllLyricsView
             lyric={lyric}
             positionMs={progress.position_ms}

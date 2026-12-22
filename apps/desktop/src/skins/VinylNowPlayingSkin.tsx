@@ -1,22 +1,18 @@
 import { useState } from "react";
 import {
-  ChevronDown,
   Disc3,
   Heart,
   Languages,
   ListPlus,
   MessageSquare,
-  Minus,
+  Minimize2,
   Pause,
   Play,
   SkipBack,
   SkipForward,
   Sparkles,
-  Square,
   Users,
-  X,
 } from "lucide-react";
-import { bitariaApi } from "../api";
 import type { SlotComponentProps } from "../plugins/sdk";
 import { formatDurationMs } from "../utils/format";
 import { AmllLyricsView } from "./AmllLyricsView";
@@ -34,7 +30,9 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const title =
     providerTrack?.title ??
     localEntry?.title ??
-    (item?.source_type === "local_file" ? (item.title ?? item.path.split(/[\\/]/).pop() ?? "本地曲目") : "未在播放");
+    (item?.source_type === "local_file"
+      ? (item.title ?? item.path.split(/[\\/]/).pop() ?? "本地曲目")
+      : "未在播放");
   const localArtist = localEntry && localEntry.artists.length > 0 ? localEntry.artists.join(" / ") : null;
   const artist = providerTrack?.artists.join(" / ") ?? localArtist ?? "BitAria";
   const album = providerTrack?.album ?? localEntry?.album ?? "高解析音频直通";
@@ -44,7 +42,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#0e0d0c] text-stone-100">
+    <div className="fixed inset-x-0 bottom-0 top-14 z-40 flex flex-col overflow-hidden bg-[#0e0d0c] text-stone-100">
       {coverUrl && (
         <div
           className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-22 blur-[95px]"
@@ -60,101 +58,54 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
         }}
       />
 
-      <header
-        data-tauri-drag-region
-        onMouseDown={(e) => {
-          if (e.button === 0 && (e.target as HTMLElement).closest("button, input, a") === null) {
-            void bitariaApi.windowStartDragging("main");
-          }
-        }}
-        className="relative z-20 flex h-14 shrink-0 select-none items-center justify-between px-7"
-      >
+      <div className="absolute right-5 top-5 z-30 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setShowTranslation((v) => !v)}
+          className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+            showTranslation
+              ? "bg-amber-200/20 text-amber-200"
+              : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
+          }`}
+          title="切换双语译文"
+        >
+          <Languages className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowRomanization((v) => !v)}
+          className={`flex h-8 items-center rounded-full px-2.5 text-[11px] transition ${
+            showRomanization
+              ? "bg-amber-200/20 text-amber-200"
+              : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
+          }`}
+        >
+          音译
+        </button>
         <button
           type="button"
           onClick={actions.closeNowPlaying}
           className={
-            "flex items-center gap-2 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-xs " +
-            "tracking-wider text-stone-300 transition hover:bg-white/[0.12] hover:text-amber-100"
+            "flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.1] " +
+            "text-stone-100 transition hover:bg-white/[0.2]"
           }
+          title="缩小返回主窗口"
         >
-          <ChevronDown className="h-4 w-4" />
-          <span>收起黑胶播放页</span>
+          <Minimize2 className="h-3.5 w-3.5" />
         </button>
-
-        <div className="flex items-center gap-2.5">
-          <SignalPathPopover
-            phase={progress.phase}
-            currentItem={item}
-            signalPath={progress.signal_path}
-            direction="down"
-          />
-          <QualityPopover
-            currentTier={settings.quality_tier}
-            availableQualities={availableQualities}
-            showAiQualities={settings.show_ai_qualities}
-            onSelectTier={actions.setQuality}
-            onToggleAi={actions.setShowAiQualities}
-            direction="down"
-          />
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setShowTranslation((v) => !v)}
-            className={`rounded-full px-2.5 py-1 text-xs transition ${
-              showTranslation ? "bg-amber-200/18 text-amber-200" : "text-stone-400 hover:text-stone-200"
-            }`}
-            title="切换双语译文"
-          >
-            <Languages className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowRomanization((v) => !v)}
-            className={`rounded-full px-2.5 py-1 text-[11px] transition ${
-              showRomanization ? "bg-amber-200/18 text-amber-200" : "text-stone-400 hover:text-stone-200"
-            }`}
-          >
-            音译
-          </button>
-          <div className="ml-2 flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => void bitariaApi.windowMinimize()}
-              className="flex h-7 w-8 items-center justify-center rounded text-stone-400 hover:bg-white/10"
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => void bitariaApi.windowToggleMaximize()}
-              className="flex h-7 w-8 items-center justify-center rounded text-stone-400 hover:bg-white/10"
-            >
-              <Square className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => void bitariaApi.windowClose()}
-              className="flex h-7 w-8 items-center justify-center rounded text-stone-400 hover:bg-rose-600"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </header>
+      </div>
 
       <main
         className={
           "relative z-10 mx-auto grid min-h-0 w-full max-w-6xl flex-1 " +
-          "grid-cols-12 items-center gap-12 px-10 pb-8"
+          "grid-cols-12 items-center gap-12 px-10 py-6"
         }
       >
         <section className="col-span-6 flex flex-col items-start">
           <div className="relative flex items-center">
             <div
               className={
-                "vinyl-spin absolute left-[45%] flex h-[288px] w-[288px] items-center justify-center " +
+                "vinyl-spin absolute left-[45%] flex h-[284px] w-[284px] items-center justify-center " +
                 "rounded-full bg-[radial-gradient(circle,#22201d_0%,#0c0b0a_42%,#1a1816_58%,#0a0908_100%)] " +
                 "shadow-2xl ring-1 ring-white/10 " +
                 (isPlaying ? "" : "[animation-play-state:paused]")
@@ -177,7 +128,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
 
             <div
               className={
-                "relative z-10 h-[310px] w-[310px] overflow-hidden rounded-xl " +
+                "relative z-10 h-[304px] w-[304px] overflow-hidden rounded-xl " +
                 "bg-stone-900 shadow-[0_32px_80px_rgba(0,0,0,0.8)] ring-1 ring-white/12"
               }
             >
@@ -196,14 +147,14 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
             </div>
           </div>
 
-          <div className="mt-8 w-full max-w-[430px]">
+          <div className="relative z-30 mt-7 w-full max-w-[440px]">
             <div className="truncate text-[11px] uppercase tracking-[0.22em] text-amber-300/80">{album}</div>
-            <h1 className="font-editorial mt-1.5 truncate text-3xl font-semibold tracking-tight text-stone-50">
+            <h1 className="font-editorial mt-1 truncate text-3xl font-semibold tracking-tight text-stone-50">
               {title}
             </h1>
             <p className="mt-1 truncate text-sm text-stone-400">{artist}</p>
 
-            <div className="mt-6 flex items-center gap-3">
+            <div className="mt-5 flex items-center gap-3">
               <span className="w-10 text-[11px] tabular-nums text-stone-500">
                 {formatDurationMs(progress.position_ms)}
               </span>
@@ -221,7 +172,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
               </span>
             </div>
 
-            <div className="mt-5 flex items-center justify-between">
+            <div className="mt-4 flex items-center justify-between">
               <div className="flex items-center gap-4">
                 <button
                   type="button"
@@ -320,10 +271,29 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                 </button>
               </div>
             </div>
+
+            <div className="mt-4 flex items-center gap-2.5">
+              <SignalPathPopover
+                phase={progress.phase}
+                currentItem={item}
+                signalPath={progress.signal_path}
+                direction="up"
+                align="left"
+              />
+              <QualityPopover
+                currentTier={settings.quality_tier}
+                availableQualities={availableQualities}
+                showAiQualities={settings.show_ai_qualities}
+                onSelectTier={actions.setQuality}
+                onToggleAi={actions.setShowAiQualities}
+                direction="up"
+                align="left"
+              />
+            </div>
           </div>
         </section>
 
-        <section className="no-scrollbar col-span-6 h-full min-h-0 overflow-y-auto pr-2">
+        <section className="col-span-6 h-full min-h-0">
           <AmllLyricsView
             lyric={lyric}
             positionMs={progress.position_ms}
