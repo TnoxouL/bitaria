@@ -128,6 +128,10 @@ interface TransportBarProps {
   nowPlayingOpen: boolean;
   drawerOpen: boolean;
   drawerTab: "queue" | "comments" | "together";
+  desktopLyricsVisible: boolean;
+  desktopLyricsLocked: boolean;
+  onToggleDesktopLyrics: () => void;
+  onUnlockDesktopLyrics: () => void;
   onToggleNowPlaying: () => void;
   onToggleDrawerTab: (tab: "queue" | "comments" | "together") => void;
   onToggleLike: (track: TrackSummary) => void;
@@ -153,6 +157,10 @@ export function TransportBar({
   nowPlayingOpen,
   drawerOpen,
   drawerTab,
+  desktopLyricsVisible,
+  desktopLyricsLocked,
+  onToggleDesktopLyrics,
+  onUnlockDesktopLyrics,
   onToggleNowPlaying,
   onToggleDrawerTab,
   onToggleLike,
@@ -446,6 +454,33 @@ export function TransportBar({
         >
           <CommentIcon size={15} />
         </button>
+
+        <button
+          type="button"
+          title="桌面悬浮歌词 (Ctrl+Shift+L)"
+          onClick={onToggleDesktopLyrics}
+          className={`flex items-center justify-center rounded-lg border px-2 py-1.5 text-[11px] transition ${
+            desktopLyricsVisible
+              ? "border-sky-500/40 bg-sky-500/15 font-medium text-sky-300"
+              : "border-white/10 bg-[#111114] text-zinc-300 hover:bg-zinc-900"
+          }`}
+        >
+          词
+        </button>
+
+        {desktopLyricsVisible && desktopLyricsLocked && (
+          <button
+            type="button"
+            title="解除悬浮歌词鼠标穿透锁定"
+            onClick={onUnlockDesktopLyrics}
+            className={
+              "rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 py-1.5 " +
+              "text-[11px] text-amber-300 hover:bg-amber-500/25"
+            }
+          >
+            解锁词
+          </button>
+        )}
 
         <button
           type="button"

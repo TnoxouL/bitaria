@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { bitariaApi } from "../api";
 import type {
   AuthSessionStatus,
   HostOperatingState,
@@ -148,7 +149,15 @@ export function SignalPathBar({
   onOpenSettings,
 }: SignalPathBarProps) {
   const [popoverOpen, setPopoverOpen] = useState<boolean>(false);
+  const [isMaximized, setIsMaximized] = useState<boolean>(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    void bitariaApi
+      .windowIsMaximized()
+      .then(setIsMaximized)
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!popoverOpen) {
@@ -175,9 +184,23 @@ export function SignalPathBar({
 
   return (
     <header
+      data-tauri-drag-region
+      onMouseDown={(e) => {
+        if (
+          e.button === 0 &&
+          (e.target as HTMLElement).closest("button, input, select, a") === null
+        ) {
+          void bitariaApi.windowStartDragging("main");
+        }
+      }}
+      onDoubleClick={(e) => {
+        if ((e.target as HTMLElement).closest("button, input, select, a") === null) {
+          void bitariaApi.windowToggleMaximize().then(setIsMaximized).catch(() => {});
+        }
+      }}
       className={
-        "relative z-20 flex h-14 shrink-0 items-center justify-between gap-3 " +
-        "border-b border-white/8 bg-zinc-950/95 px-4"
+        "relative z-20 flex h-14 shrink-0 select-none items-center justify-between gap-3 " +
+        "border-b border-white/8 bg-zinc-950/95 pl-4 pr-2"
       }
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -419,6 +442,66 @@ export function SignalPathBar({
         >
           <SettingsIcon size={15} />
         </button>
+
+        <div className="ml-1 flex items-center gap-0.5 border-l border-white/10 pl-2">
+          <button
+            type="button"
+            title="最小化"
+            onClick={() => void bitariaApi.windowMinimize()}
+            className={
+              "flex h-8 w-9 items-center justify-center rounded-md text-zinc-400 " +
+              "transition hover:bg-white/10 hover:text-zinc-100"
+            }
+          >
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6H10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            title={isMaximized ? "还原窗口" : "最大化"}
+            onClick={() =>
+              void bitariaApi
+                .windowToggleMaximize()
+                .then(setIsMaximized)
+                .catch(() => {})
+            }
+            className={
+              "flex h-8 w-9 items-center justify-center rounded-md text-zinc-400 " +
+              "transition hover:bg-white/10 hover:text-zinc-100"
+            }
+          >
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <rect
+                x="2.2"
+                y="2.2"
+                width="7.6"
+                height="7.6"
+                rx="1"
+                stroke="currentColor"
+                strokeWidth="1.3"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            title="关闭"
+            onClick={() => void bitariaApi.windowClose()}
+            className={
+              "flex h-8 w-9 items-center justify-center rounded-md text-zinc-400 " +
+              "transition hover:bg-rose-600 hover:text-white"
+            }
+          >
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <path
+                d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+        </div>
       </div>
     </header>
   );

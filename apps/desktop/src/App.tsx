@@ -100,6 +100,8 @@ export function App() {
   const [nowPlayingOpen, setNowPlayingOpen] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerTab, setDrawerTab] = useState<"queue" | "comments" | "together">("queue");
+  const [desktopLyricsVisible, setDesktopLyricsVisible] = useState<boolean>(false);
+  const [desktopLyricsLocked, setDesktopLyricsLocked] = useState<boolean>(false);
   const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
   const [modal, setModal] = useState<PlaylistModalState>(null);
 
@@ -179,6 +181,14 @@ export function App() {
       .catch(() => setAuth(null));
 
     void bitariaApi
+      .getDesktopLyricsState()
+      .then((st) => {
+        setDesktopLyricsVisible(st.visible);
+        setDesktopLyricsLocked(st.locked);
+      })
+      .catch(() => {});
+
+    void bitariaApi
       .getLocalLibrary()
       .then(setLocalLibrary)
       .catch(() => {});
@@ -230,6 +240,33 @@ export function App() {
     },
     [],
   );
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName ?? "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+      if (e.code === "Space" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        if (progress.phase.state === "playing") void bitariaApi.pausePlayback().then(setProgress).catch(() => {});
+        else if (progress.phase.state === "paused") void bitariaApi.resumePlayback().then(setProgress).catch(() => {});
+      } else if (e.altKey && e.code === "ArrowRight") {
+        e.preventDefault();
+        void bitariaApi.nextTrack().then(setProgress).catch(() => {});
+      } else if (e.altKey && e.code === "ArrowLeft") {
+        e.preventDefault();
+        void bitariaApi.prevTrack().then(setProgress).catch(() => {});
+      } else if (e.ctrlKey && e.shiftKey && e.code === "KeyL") {
+        e.preventDefault();
+        void bitariaApi.toggleDesktopLyrics().then((st) => {
+          setDesktopLyricsVisible(st.visible);
+          setDesktopLyricsLocked(st.locked);
+        }).catch(() => {});
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [progress.phase.state]);
 
   function handleSelectView(view: Exclude<NavView, "playlist_detail">) {
     setActiveView(view);
@@ -721,6 +758,27 @@ export function App() {
         nowPlayingOpen={nowPlayingOpen}
         drawerOpen={drawerOpen}
         drawerTab={drawerTab}
+        desktopLyricsVisible={desktopLyricsVisible}
+        desktopLyricsLocked={desktopLyricsLocked}
+        onToggleDesktopLyrics={() =>
+          void bitariaApi
+            .toggleDesktopLyrics()
+            .then((st) => {
+              setDesktopLyricsVisible(st.visible);
+              setDesktopLyricsLocked(st.locked);
+            })
+            .catch((err: unknown) => setStatusMessage(`切换桌面歌词失败: ${String(err)}`))
+        }
+        onUnlockDesktopLyrics={() =>
+          void bitariaApi
+            .setDesktopLyricsLocked(false)
+            .then((st) => {
+              setDesktopLyricsVisible(st.visible);
+              setDesktopLyricsLocked(st.locked);
+              setStatusMessage("已解除桌面悬浮歌词鼠标穿透锁定");
+            })
+            .catch((err: unknown) => setStatusMessage(`解锁桌面歌词失败: ${String(err)}`))
+        }
         onToggleNowPlaying={() => setNowPlayingOpen((o) => !o)}
         onToggleDrawerTab={handleToggleDrawerTab}
         onToggleLike={handleToggleLike}

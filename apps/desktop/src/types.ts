@@ -212,6 +212,11 @@ export interface ListenTogetherSyncPlaylist {
   version: string | null;
 }
 
+export interface DesktopLyricsState {
+  visible: boolean;
+  locked: boolean;
+}
+
 export type PlayMode = "sequential" | "repeat_all" | "repeat_one" | "shuffle";
 
 export type PlayableItem =

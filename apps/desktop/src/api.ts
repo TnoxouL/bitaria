@@ -10,6 +10,7 @@ import type {
   CommentResourceType,
   CommentSortOrder,
   CoreEvent,
+  DesktopLyricsState,
   InitialWorkbenchState,
   ListenTogetherRoomInfo,
   ListenTogetherStatus,
@@ -33,6 +34,12 @@ import type {
 
 export function subscribeCoreEvents(handler: (event: CoreEvent) => void): Promise<UnlistenFn> {
   return listen<CoreEvent>("bitaria://event", (ev) => {
+    handler(ev.payload);
+  });
+}
+
+export function subscribeLyricUpdates(handler: (lyric: LyricBundle) => void): Promise<UnlistenFn> {
+  return listen<LyricBundle>("bitaria://lyric", (ev) => {
     handler(ev.payload);
   });
 }
@@ -214,4 +221,15 @@ export const bitariaApi = {
   listenTogetherSyncPlaylistGet: (roomId: string): Promise<ListenTogetherSyncPlaylist> =>
     invoke("listen_together_sync_playlist_get", { roomId }),
   listenTogetherEnd: (roomId: string): Promise<void> => invoke("listen_together_end", { roomId }),
+  windowMinimize: (): Promise<void> => invoke("window_minimize"),
+  windowToggleMaximize: (): Promise<boolean> => invoke("window_toggle_maximize"),
+  windowIsMaximized: (): Promise<boolean> => invoke("window_is_maximized"),
+  windowClose: (): Promise<void> => invoke("window_close"),
+  windowStartDragging: (label?: string): Promise<void> =>
+    invoke("window_start_dragging", { label: label ?? null }),
+  toggleDesktopLyrics: (): Promise<DesktopLyricsState> => invoke("toggle_desktop_lyrics"),
+  setDesktopLyricsLocked: (locked: boolean): Promise<DesktopLyricsState> =>
+    invoke("set_desktop_lyrics_locked", { locked }),
+  getDesktopLyricsState: (): Promise<DesktopLyricsState> => invoke("get_desktop_lyrics_state"),
+  getCachedLyric: (): Promise<LyricBundle | null> => invoke("get_cached_lyric"),
 };
