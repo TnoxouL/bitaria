@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { bitariaApi } from "../api";
 import type {
   AlbumDetail, AlbumSummary, ArtistSummary, AuthSessionStatus,
-  PlayableItem, PlaylistSummary, SearchCategory, TrackSummary,
+  NavView, PlayableItem, PlaylistSummary, SearchCategory, TrackSummary,
 } from "../types";
 import { formatDurationMs } from "../utils/format";
 import type { CommentTarget } from "./CommentsPanel";
@@ -11,7 +11,6 @@ import { HeartPulse } from "lucide-react";
 import {
   CommentIcon, DiscIcon, EditIcon, HeartIcon, MusicNoteIcon, PlayIcon, PlusIcon, RefreshIcon, TrashIcon,
 } from "./Icons";
-import type { NavView } from "./Sidebar";
 
 export interface LibraryNavigationRequest {
   view: Exclude<NavView, "home" | "playlists" | "local" | "downloads" | "settings">;

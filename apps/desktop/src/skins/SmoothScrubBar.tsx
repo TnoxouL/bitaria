@@ -1,9 +1,11 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { formatDurationMs } from "../utils/format";
 
 interface SmoothScrubBarProps {
   positionMs: number;
   durationMs: number;
+  bufferedPct?: number;
+  isLoading?: boolean;
   accent?: "theme" | "amber" | "white";
   onSeek: (ms: number) => void;
 }
@@ -11,16 +13,41 @@ interface SmoothScrubBarProps {
 export function SmoothScrubBar({
   positionMs,
   durationMs,
+  bufferedPct = 0,
+  isLoading = false,
   accent = "theme",
   onSeek,
 }: SmoothScrubBarProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [draggingMs, setDraggingMs] = useState<number | null>(null);
+  const [pendingSeekMs, setPendingSeekMs] = useState<number | null>(null);
   const [hoverPct, setHoverPct] = useState<number | null>(null);
+  const pendingTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (pendingSeekMs === null) return;
+    if (Math.abs(positionMs - pendingSeekMs) <= 2000 && !isLoading) {
+      setPendingSeekMs(null);
+      if (pendingTimerRef.current !== null) {
+        window.clearTimeout(pendingTimerRef.current);
+        pendingTimerRef.current = null;
+      }
+    }
+  }, [positionMs, pendingSeekMs, isLoading]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingTimerRef.current !== null) {
+        window.clearTimeout(pendingTimerRef.current);
+      }
+    };
+  }, []);
 
   const safeDuration = Math.max(0, durationMs);
-  const effectiveMs = draggingMs ?? positionMs;
+  const effectiveMs = draggingMs ?? pendingSeekMs ?? positionMs;
   const pct = safeDuration > 0 ? Math.min(100, Math.max(0, (effectiveMs / safeDuration) * 100)) : 0;
+  const clampedBuffered = Math.min(100, Math.max(pct, bufferedPct));
+  const seekingOrLoading = pendingSeekMs !== null || isLoading;
 
   function calcMsFromClientX(clientX: number): number {
     const el = trackRef.current;
@@ -52,6 +79,14 @@ export function SmoothScrubBar({
     if (draggingMs === null) return;
     const finalMs = calcMsFromClientX(e.clientX);
     setDraggingMs(null);
+    setPendingSeekMs(finalMs);
+    if (pendingTimerRef.current !== null) {
+      window.clearTimeout(pendingTimerRef.current);
+    }
+    pendingTimerRef.current = window.setTimeout(() => {
+      setPendingSeekMs(null);
+      pendingTimerRef.current = null;
+    }, 3500);
     onSeek(finalMs);
   }
 
@@ -92,33 +127,57 @@ export function SmoothScrubBar({
             "group-hover:h-[6px]"
           }
         >
+          {safeDuration > 0 && clampedBuffered > 0 && (
+            <div
+              className={
+                "pointer-events-none absolute inset-y-0 left-0 rounded-full bg-white/20 " +
+                "transition-[width] duration-500 [transition-timing-function:var(--ba-ease-s)]"
+              }
+              style={{ width: `${clampedBuffered}%` }}
+            />
+          )}
+
           {hoverPct !== null && safeDuration > 0 && (
             <div
               className="pointer-events-none absolute inset-y-0 left-0 bg-white/14 transition-opacity duration-200"
               style={{ width: `${hoverPct}%` }}
             />
           )}
+
           <div
-            className={`absolute inset-y-0 left-0 rounded-full ${fillClass} ${
-              draggingMs === null
+            className={`absolute inset-y-0 left-0 overflow-hidden rounded-full ${fillClass} ${
+              draggingMs === null && pendingSeekMs === null
                 ? "transition-[width] duration-200 [transition-timing-function:var(--ba-ease-s)]"
                 : ""
             }`}
             style={{ width: `${pct}%` }}
-          />
+          >
+            {seekingOrLoading && <div className="ba-scrub-shimmer absolute inset-0" />}
+          </div>
         </div>
 
         <span
           style={{ left: `${pct}%` }}
           className={
-            `pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 ` +
-            `rounded-full ring-2 shadow-md transition-transform duration-300 ` +
-            `[transition-timing-function:var(--ba-ease-s)] ${thumbClass} ` +
-            (draggingMs !== null
-              ? "scale-125 opacity-100"
-              : "scale-75 opacity-85 group-hover:scale-110 group-hover:opacity-100")
+            "pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 " +
+            "transition-transform duration-300 [transition-timing-function:var(--ba-ease-s)] " +
+            (seekingOrLoading
+              ? "flex h-4 w-4 items-center justify-center rounded-full bg-zinc-950/85 ring-1 ring-white/25"
+              : `h-3 w-3 rounded-full ring-2 shadow-md ${thumbClass} ` +
+                (draggingMs !== null
+                  ? "scale-125 opacity-100"
+                  : "scale-80 opacity-90 group-hover:scale-110 group-hover:opacity-100"))
           }
-        />
+        >
+          {seekingOrLoading && (
+            <span
+              className={
+                "h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-white/25 " +
+                (accent === "amber" ? "border-t-amber-300" : "border-t-white")
+              }
+            />
+          )}
+        </span>
       </div>
 
       <span className="w-10 font-mono text-[11px] tabular-nums text-zinc-400">

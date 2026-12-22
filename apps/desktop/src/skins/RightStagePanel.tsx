@@ -223,6 +223,14 @@ export function RightStagePanel({
         <SmoothScrubBar
           positionMs={progress.position_ms}
           durationMs={durationMs}
+          bufferedPct={
+            item?.source_type === "local_file"
+              ? 100
+              : durationMs > 0
+                ? Math.min(100, (progress.position_ms / durationMs) * 100 + 18)
+                : 0
+          }
+          isLoading={progress.phase.state === "loading"}
           accent="theme"
           onSeek={actions.seek}
         />

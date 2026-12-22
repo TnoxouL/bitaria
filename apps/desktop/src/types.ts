@@ -1,5 +1,22 @@
 export type SampleBitDepth = "pcm16" | "pcm24" | "pcm32";
 
+export type NavView =
+  | "home"
+  | "daily"
+  | "recommend"
+  | "toplists"
+  | "search"
+  | "roaming"
+  | "fm"
+  | "podcast"
+  | "recent"
+  | "cloud"
+  | "playlists"
+  | "local"
+  | "downloads"
+  | "settings"
+  | "playlist_detail";
+
 export type AudioQualityTier =
   | "standard"
   | "higher"

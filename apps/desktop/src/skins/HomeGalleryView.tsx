@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { bitariaApi } from "../api";
 import { RoamingModeBar } from "../components/RoamingModeBar";
+import { TrackContextMenu, type TrackContextMenuState } from "../components/TrackContextMenu";
 import type { AuthSessionStatus, PlayableItem, PlaylistSummary, TrackSummary } from "../types";
 import { formatDurationMs } from "../utils/format";
 
@@ -46,7 +47,7 @@ interface HomeGalleryViewProps {
   onAddToPlaylist: (track: TrackSummary) => void;
   onOpenComments: (track: TrackSummary) => void;
   onEnqueueItem: (item: PlayableItem) => void;
-  onStartHeartbeat: () => void;
+  onStartHeartbeat: (track?: TrackSummary) => void;
   onPlayTracks: (
     tracks: TrackSummary[],
     startIndex: number,
@@ -76,6 +77,7 @@ export function HomeGalleryView({
   const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
   const [roamingLabel, setRoamingLabel] = useState("默认漫游");
   const [dailyCover, setDailyCover] = useState<string | null>(sessionDailyCover);
+  const [contextMenu, setContextMenu] = useState<TrackContextMenuState | null>(null);
   const noticeRef = useRef(onNotice);
   noticeRef.current = onNotice;
 
@@ -223,7 +225,7 @@ export function HomeGalleryView({
           </div>
           <button
             type="button"
-            onClick={onStartHeartbeat}
+            onClick={() => onStartHeartbeat()}
             className={
               "preserve-light-text flex items-center gap-2 rounded-full bg-gradient-to-r from-rose-500 to-pink-500 " +
               "px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/20 " +
@@ -482,6 +484,15 @@ export function HomeGalleryView({
                   <div
                     key={`${t.id}-${idx}`}
                     onDoubleClick={() => handlePlayDeck(idx)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        track: t,
+                        onPlay: () => handlePlayDeck(idx),
+                      });
+                    }}
                     className={
                       "group flex items-center gap-3.5 rounded-2xl px-3 py-2.5 " +
                       "text-xs transition hover:bg-white/[0.05]"
@@ -590,6 +601,18 @@ export function HomeGalleryView({
           )}
         </section>
       </div>
+
+      <TrackContextMenu
+        menu={contextMenu}
+        liked={contextMenu !== null && likedIds.has(contextMenu.track.id)}
+        onClose={() => setContextMenu(null)}
+        onToggleLike={onToggleLike}
+        onEnqueue={(t) => onEnqueueItem({ source_type: "provider_track", track: t })}
+        onAddToPlaylist={onAddToPlaylist}
+        onOpenComments={onOpenComments}
+        onStartHeartbeat={(t) => onStartHeartbeat(t)}
+        onNotice={onNotice}
+      />
     </div>
   );
 }

@@ -1,26 +1,57 @@
 import { useState } from "react";
-import { Check, Layers, Palette, Plus, Trash2 } from "lucide-react";
+import { Check, Download, Layers, Palette, Plus, Store, Trash2 } from "lucide-react";
 import { usePluginManager } from "../plugins/registry";
+import type { PluginManifestV1 } from "../plugins/sdk";
 
-const SAMPLE_THEME_JSON = JSON.stringify(
+const STORE_CATALOG: PluginManifestV1[] = [
   {
-    id: "community.midnight-jade",
-    name: "午夜翡翠（示例主题）",
+    id: "official.abyss-aurora",
+    name: "深海极光",
     version: "1.0.0",
     apiVersion: "1",
     kind: "theme",
-    author: "Community",
-    description: "社区自定义主题令牌包示例",
+    author: "BitAria Official",
+    description: "深海墨绿底色配翡翠青高光，适合深夜长时无损聆听。",
     colorScheme: "dark",
     tokens: {
-      bgBase: "#07100e",
-      bgElevated: "#0e1a17",
-      accent: "#34d399",
+      bgBase: "#060e0c",
+      bgElevated: "#0c1714",
+      accent: "#2dd4bf",
     },
   },
-  null,
-  2,
-);
+  {
+    id: "official.kyoto-crimson",
+    name: "京都绯红",
+    version: "1.0.0",
+    apiVersion: "1",
+    kind: "theme",
+    author: "BitAria Official",
+    description: "炭墨暖灰融合克制绯红强调色，致敬经典网易云红黑美学。",
+    colorScheme: "dark",
+    tokens: {
+      bgBase: "#0d090a",
+      bgElevated: "#161012",
+      accent: "#f43f5e",
+    },
+  },
+  {
+    id: "official.editorial-cream",
+    name: "胶片米白",
+    version: "1.0.0",
+    apiVersion: "1",
+    kind: "theme",
+    author: "BitAria Official",
+    description: "柔和米白画册质感与暖棕强调色，日间浏览更护眼。",
+    colorScheme: "light",
+    tokens: {
+      bgBase: "#f7f3eb",
+      bgElevated: "#fffdf8",
+      accent: "#b45309",
+    },
+  },
+];
+
+const SAMPLE_THEME_JSON = JSON.stringify(STORE_CATALOG[0], null, 2);
 
 interface PluginSettingsSectionProps {
   onNotice: (msg: string) => void;
@@ -33,6 +64,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
 
   const nowPlayingPlugins = mgr.slotPlugins.filter((p) => p.slot === "nowPlaying");
   const activeNowPlayingId = mgr.activeSlotIds.nowPlaying ?? nowPlayingPlugins[0]?.id ?? "";
+  const installedIds = new Set(mgr.themes.map((t) => t.id));
 
   function handleImportTheme() {
     const result = mgr.importThemeManifestJson(jsonInput);
@@ -42,153 +74,218 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     }
   }
 
+  function handleInstallStoreItem(manifest: PluginManifestV1) {
+    const result = mgr.importThemeManifestJson(JSON.stringify(manifest));
+    onNotice(result.message);
+  }
+
   return (
-    <section className="surface-card space-y-4 rounded-xl p-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6">
+      <section className="surface-card space-y-4 rounded-2xl p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+              <Palette className="h-4 w-4 text-sky-400" />
+              <span>已安装主题与视图插槽</span>
+            </h3>
+            <p className="mt-0.5 text-[11px] text-zinc-400">
+              本体仅保留无头音频核心与默认骨架，外观主题与沉浸播放页均通过 Plugin API v1 热插拔
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setImportOpen((v) => !v)}
+            className={
+              "ba-btn flex items-center gap-1.5 rounded-full bg-white/[0.08] " +
+              "px-3.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.15]"
+            }
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>手动导入 JSON</span>
+          </button>
+        </div>
+
+        {importOpen && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-zinc-950/80 p-3">
+            <div className="text-[11px] text-zinc-400">
+              粘贴符合 <span className="font-mono text-zinc-200">PluginManifestV1</span> 规范的主题清单：
+            </div>
+            <textarea
+              rows={7}
+              value={jsonInput}
+              onChange={(e) => setJsonInput(e.target.value)}
+              className={
+                "w-full rounded-lg border border-white/10 bg-zinc-900 p-2.5 font-mono " +
+                "text-[11px] text-zinc-200 outline-none focus:border-sky-500/60"
+              }
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setImportOpen(false)}
+                className="rounded-full px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleImportTheme}
+                className="ba-btn rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-zinc-950"
+              >
+                校验并启用
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div>
+          <div className="mb-2.5 text-xs font-medium text-zinc-300">L1 主题令牌包</div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {mgr.themes.map((theme) => {
+              const active = theme.id === mgr.activeTheme.id;
+              return (
+                <div
+                  key={theme.id}
+                  onClick={() => {
+                    mgr.setActiveThemeId(theme.id);
+                    onNotice(`已切换主题：${theme.name}`);
+                  }}
+                  className={`cursor-pointer rounded-2xl border p-3.5 transition ${
+                    active
+                      ? "border-sky-400/60 bg-sky-500/10"
+                      : "border-white/8 bg-white/[0.03] hover:border-white/20"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="h-4 w-4 rounded-full ring-1 ring-white/25"
+                        style={{ backgroundColor: theme.tokens.bgBase }}
+                      />
+                      <span
+                        className="h-3 w-3 rounded-full"
+                        style={{ backgroundColor: theme.tokens.accent }}
+                      />
+                      <span className="text-xs font-semibold text-zinc-100">{theme.name}</span>
+                    </div>
+                    {active ? (
+                      <Check className="h-3.5 w-3.5 text-sky-400" />
+                    ) : !theme.builtin ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          mgr.removeCustomTheme(theme.id);
+                          onNotice(`已卸载主题：${theme.name}`);
+                        }}
+                        className="text-zinc-500 hover:text-rose-400"
+                        title="卸载插件"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                  <p className="mt-1.5 line-clamp-2 text-[11px] text-zinc-400">{theme.description}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-2.5 flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+            <Layers className="h-3.5 w-3.5 text-amber-300" />
+            <span>L2 沉浸播放页插槽（nowPlaying）</span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {nowPlayingPlugins.map((plugin) => {
+              const active = plugin.id === activeNowPlayingId;
+              return (
+                <button
+                  key={plugin.id}
+                  type="button"
+                  onClick={() => {
+                    mgr.setActiveSlotPlugin("nowPlaying", plugin.id);
+                    onNotice(`已切换沉浸播放页插槽：${plugin.name}`);
+                  }}
+                  className={`rounded-2xl border p-3.5 text-left transition ${
+                    active
+                      ? "border-amber-400/60 bg-amber-400/10"
+                      : "border-white/8 bg-white/[0.03] hover:border-white/20"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-zinc-100">{plugin.name}</span>
+                    {active && <Check className="h-3.5 w-3.5 text-amber-300" />}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
+                    {plugin.id} · v{plugin.version}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-zinc-400">{plugin.description}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section className="surface-card space-y-4 rounded-2xl p-5">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-            <Palette className="h-4 w-4 text-sky-400" />
-            <span>外观主题与界面插件（Plugin API v1）</span>
+            <Store className="h-4 w-4 text-emerald-400" />
+            <span>官方插件商店（精选主题包）</span>
           </h3>
           <p className="mt-0.5 text-[11px] text-zinc-400">
-            L1 主题令牌包与 L2 视图插槽皮肤支持零重启热切换，为未来插件商店预留统一契约
+            一键安装并实时热启用；后续将接入在线插件仓库，支持社区沉浸页、歌词渲染器与动效着色器
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setImportOpen((v) => !v)}
-          className={
-            "flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] " +
-            "px-3 py-1.5 text-xs text-zinc-200 transition hover:bg-white/[0.12]"
-          }
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>导入主题 JSON</span>
-        </button>
-      </div>
 
-      {importOpen && (
-        <div className="space-y-2 rounded-xl border border-white/10 bg-zinc-950/80 p-3">
-          <div className="text-[11px] text-zinc-400">
-            粘贴符合 <span className="font-mono text-zinc-200">PluginManifestV1</span> 规范的主题清单：
-          </div>
-          <textarea
-            rows={7}
-            value={jsonInput}
-            onChange={(e) => setJsonInput(e.target.value)}
-            className={
-              "w-full rounded-lg border border-white/10 bg-zinc-900 p-2.5 font-mono " +
-              "text-[11px] text-zinc-200 outline-none focus:border-sky-500/60"
-            }
-          />
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setImportOpen(false)}
-              className="rounded-lg px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              onClick={handleImportTheme}
-              className="rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-medium text-zinc-950 hover:bg-sky-400"
-            >
-              校验并启用主题
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div>
-        <div className="mb-2 text-xs font-medium text-zinc-300">L1 主题令牌包</div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {mgr.themes.map((theme) => {
-            const active = theme.id === mgr.activeTheme.id;
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {STORE_CATALOG.map((item) => {
+            const installed = installedIds.has(item.id);
             return (
               <div
-                key={theme.id}
-                onClick={() => {
-                  mgr.setActiveThemeId(theme.id);
-                  onNotice(`已切换主题：${theme.name}`);
-                }}
-                className={`cursor-pointer rounded-xl border p-3 transition ${
-                  active
-                    ? "border-sky-400/60 bg-sky-500/10"
-                    : "border-white/8 bg-zinc-900/50 hover:border-white/20"
-                }`}
+                key={item.id}
+                className="flex flex-col justify-between rounded-2xl border border-white/8 bg-white/[0.03] p-4"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div>
                   <div className="flex items-center gap-2">
                     <span
                       className="h-4 w-4 rounded-full ring-1 ring-white/25"
-                      style={{ backgroundColor: theme.tokens.bgBase }}
+                      style={{ backgroundColor: item.tokens?.bgBase ?? "#111" }}
                     />
                     <span
                       className="h-3 w-3 rounded-full"
-                      style={{ backgroundColor: theme.tokens.accent }}
+                      style={{ backgroundColor: item.tokens?.accent ?? "#38bdf8" }}
                     />
-                    <span className="text-xs font-semibold text-zinc-100">{theme.name}</span>
+                    <span className="text-xs font-semibold text-zinc-100">{item.name}</span>
                   </div>
-                  {active ? (
-                    <Check className="h-3.5 w-3.5 text-sky-400" />
-                  ) : !theme.builtin ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        mgr.removeCustomTheme(theme.id);
-                        onNotice(`已移除自定义主题：${theme.name}`);
-                      }}
-                      className="text-zinc-500 hover:text-rose-400"
-                      title="移除自定义主题"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  ) : null}
+                  <div className="mt-1 font-mono text-[10px] text-zinc-500">
+                    {item.author} · v{item.version}
+                  </div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">{item.description}</p>
                 </div>
-                <p className="mt-1.5 line-clamp-2 text-[11px] text-zinc-400">{theme.description}</p>
+
+                <button
+                  type="button"
+                  disabled={installed}
+                  onClick={() => handleInstallStoreItem(item)}
+                  className={
+                    "ba-btn mt-4 flex w-full items-center justify-center gap-1.5 " +
+                    "rounded-full py-1.5 text-xs font-medium " +
+                    (installed
+                      ? "bg-white/[0.06] text-zinc-500"
+                      : "bg-white text-zinc-950 hover:bg-zinc-200")
+                  }
+                >
+                  {installed ? <Check className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+                  <span>{installed ? "已安装" : "一键安装"}</span>
+                </button>
               </div>
             );
           })}
         </div>
-      </div>
-
-      <div>
-        <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-300">
-          <Layers className="h-3.5 w-3.5 text-amber-300" />
-          <span>L2 沉浸播放页插槽（nowPlaying）</span>
-        </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {nowPlayingPlugins.map((plugin) => {
-            const active = plugin.id === activeNowPlayingId;
-            return (
-              <button
-                key={plugin.id}
-                type="button"
-                onClick={() => {
-                  mgr.setActiveSlotPlugin("nowPlaying", plugin.id);
-                  onNotice(`已切换沉浸播放页插槽：${plugin.name}`);
-                }}
-                className={`rounded-xl border p-3 text-left transition ${
-                  active
-                    ? "border-amber-400/60 bg-amber-400/10"
-                    : "border-white/8 bg-zinc-900/50 hover:border-white/20"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-100">{plugin.name}</span>
-                  {active && <Check className="h-3.5 w-3.5 text-amber-300" />}
-                </div>
-                <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
-                  {plugin.id} · v{plugin.version}
-                </div>
-                <p className="mt-1.5 text-[11px] text-zinc-400">{plugin.description}</p>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

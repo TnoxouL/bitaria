@@ -52,6 +52,7 @@ export function SettingsView({
   onNotice,
 }: SettingsViewProps) {
   const [folderInput, setFolderInput] = useState<string>("");
+  const [settingsTab, setSettingsTab] = useState<"player" | "plugins">("player");
 
   async function handlePickFolder() {
     try {
@@ -94,20 +95,45 @@ export function SettingsView({
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-6">
-      <div className="mx-auto max-w-4xl space-y-5">
-        <div>
-          <h1 className="text-lg font-semibold text-zinc-100">偏好设置与系统集成</h1>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            所有偏好配置自动原子持久化到本地配置文件，与托盘及全局热键实时同步
-          </p>
+    <div className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
+      <div className="mx-auto max-w-4xl space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
+              SETTINGS &amp; PLUGINS
+            </p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">设置与插件中心</h1>
+          </div>
+
+          <div className="flex items-center gap-1 rounded-full bg-white/[0.06] p-1">
+            <button
+              type="button"
+              onClick={() => setSettingsTab("player")}
+              className={`ba-btn rounded-full px-4 py-1.5 text-xs font-medium ${
+                settingsTab === "player" ? "bg-white text-zinc-950" : "text-zinc-400 hover:text-zinc-100"
+              }`}
+            >
+              播放器设置
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsTab("plugins")}
+              className={`ba-btn rounded-full px-4 py-1.5 text-xs font-medium ${
+                settingsTab === "plugins" ? "bg-white text-zinc-950" : "text-zinc-400 hover:text-zinc-100"
+              }`}
+            >
+              插件与商店
+            </button>
+          </div>
         </div>
 
+        {settingsTab === "plugins" ? (
+          <PluginSettingsSection onNotice={onNotice} />
+        ) : (
+          <>
         <AuthPanel auth={auth} onAuthUpdated={onAuthUpdated} onNotice={onNotice} />
 
-        <PluginSettingsSection onNotice={onNotice} />
-
-        <section className="surface-card space-y-3 rounded-xl p-4">
+        <section className="surface-card space-y-3 rounded-2xl p-5">
           <h3 className="text-sm font-semibold text-zinc-100">音质与播放路由</h3>
 
           <div
@@ -283,6 +309,8 @@ export function SettingsView({
             </div>
           )}
         </section>
+          </>
+        )}
       </div>
     </div>
   );

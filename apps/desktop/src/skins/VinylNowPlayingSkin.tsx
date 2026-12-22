@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Copy,
   Disc3,
   Heart,
   HeartPulse,
@@ -21,6 +22,7 @@ import { SmoothScrubBar } from "./SmoothScrubBar";
 export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const [showTranslation, setShowTranslation] = useState(true);
   const [showRomanization, setShowRomanization] = useState(false);
+  const [copyMode, setCopyMode] = useState(false);
 
   const { progress, settings, lyric, availableQualities, localTrackMap, likedIds, actions } = ctx;
   const item = progress.current_item;
@@ -66,6 +68,19 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
       <div className="absolute right-8 top-[88px] z-30 flex items-center gap-2">
         <button
           type="button"
+          onClick={() => setCopyMode((v) => !v)}
+          className={`ba-btn flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] ${
+            copyMode
+              ? "bg-amber-200/20 text-amber-200"
+              : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
+          }`}
+          title="切换歌词复制模式"
+        >
+          <Copy className="h-3.5 w-3.5" />
+          <span>复制</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setShowTranslation((v) => !v)}
           className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
             showTranslation
@@ -107,7 +122,52 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
         }
       >
         <section className="col-span-6 flex flex-col items-start">
-          <div className="relative flex items-center">
+          <div className="relative flex items-center pt-6">
+            <svg
+              width="126"
+              height="164"
+              viewBox="0 0 126 164"
+              fill="none"
+              aria-hidden="true"
+              style={{ transformOrigin: "26px 24px" }}
+              className={
+                "pointer-events-none absolute -top-5 left-[292px] z-20 drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] " +
+                "transition-transform duration-700 [transition-timing-function:var(--ba-ease-s)] " +
+                (isPlaying ? "rotate-[6deg]" : "-rotate-[22deg]")
+              }
+            >
+              <circle cx="26" cy="24" r="18" fill="#272420" stroke="#a8a29e" strokeOpacity="0.45" strokeWidth="2" />
+              <circle cx="26" cy="24" r="9" fill="#d6d3d1" />
+              <circle cx="26" cy="24" r="3.5" fill="#1c1917" />
+              <path
+                d="M28 38 L52 104 L42 134"
+                stroke="#e7e5e4"
+                strokeWidth="5.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M28 38 L52 104 L42 134"
+                stroke="#78716c"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <rect
+                x="30"
+                y="126"
+                width="16"
+                height="24"
+                rx="4"
+                transform="rotate(20 38 138)"
+                fill="#292524"
+                stroke="#fcd34d"
+                strokeOpacity="0.65"
+                strokeWidth="1.4"
+              />
+              <circle cx="35" cy="146" r="2" fill="#fde68a" />
+            </svg>
+
             <div
               className={
                 "vinyl-spin absolute left-[45%] flex h-[284px] w-[284px] items-center justify-center " +
@@ -163,6 +223,14 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
               <SmoothScrubBar
                 positionMs={progress.position_ms}
                 durationMs={durationMs}
+                bufferedPct={
+                  item?.source_type === "local_file"
+                    ? 100
+                    : durationMs > 0
+                      ? Math.min(100, (progress.position_ms / durationMs) * 100 + 18)
+                      : 0
+                }
+                isLoading={progress.phase.state === "loading"}
                 accent="amber"
                 onSeek={actions.seek}
               />
@@ -295,6 +363,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
             positionMs={progress.position_ms}
             showTranslation={showTranslation}
             showRomanization={showRomanization}
+            copyMode={copyMode}
             accentGlow="#fde68a"
             onSeek={actions.seek}
           />

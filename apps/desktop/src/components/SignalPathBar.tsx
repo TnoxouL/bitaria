@@ -13,13 +13,13 @@ import {
 import { bitariaApi } from "../api";
 import type {
   AuthSessionStatus,
+  NavView,
   PlayableItem,
   PlaybackPhase,
   SignalPathSnapshot,
 } from "../types";
 import { SignalPathPopover } from "../skins/AudioPopovers";
 import { ThemeToggleSwitch } from "../skins/ThemeToggleSwitch";
-import type { NavView } from "./Sidebar";
 
 const HISTORY_KEY = "bitaria.search.history";
 const HOT_SUGGESTIONS = ["周杰伦", "YOASOBI", "HOYO-MiX", "n-buna", "林俊杰", "Hi-Res 试音"];

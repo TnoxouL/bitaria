@@ -6,7 +6,6 @@ import { LibraryPanel, type LibraryNavigationRequest } from "./components/Librar
 import { LocalLibraryView } from "./components/LocalLibraryView";
 import { PlaylistModal, type PlaylistModalState } from "./components/PlaylistModal";
 import { SettingsView } from "./components/SettingsView";
-import type { NavView } from "./components/Sidebar";
 import { SignalPathBar } from "./components/SignalPathBar";
 import { BitAriaPluginProvider, PluginSlot } from "./plugins/registry";
 import type { BitAriaPluginContextValue } from "./plugins/sdk";
@@ -23,6 +22,7 @@ import type {
   LocalLibrarySnapshot,
   LocalTrackEntry,
   LyricBundle,
+  NavView,
   PlayMode,
   PlayableItem,
   PlaybackProgressSnapshot,
@@ -661,7 +661,7 @@ export function App() {
                   })
                 }
                 onEnqueueItem={handleEnqueueItem}
-                onStartHeartbeat={() => void handleStartIntelligenceFromTrack()}
+                onStartHeartbeat={(track) => void handleStartIntelligenceFromTrack(track)}
                 onPlayTracks={handlePlayTracks}
                 onNotice={setStatusMessage}
               />
