@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useState } from "react";
+import { bitariaApi } from "../api";
+import type {
+  CommentFloorPage,
+  CommentItem,
+  CommentResourceType,
+  CommentSortOrder,
+} from "../types";
+
+export interface CommentTarget {
+  resourceType: CommentResourceType;
+  resourceId: string;
+  title: string;
+}
+
+interface CommentsPanelProps {
+  target: CommentTarget | null;
+  onNotice: (msg: string) => void;
+}
+
+function formatCommentTime(ms: number): string {
+  if (ms <= 0) {
+    return "";
+  }
+  const d = new Date(ms);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
+  const [sort, setSort] = useState<CommentSortOrder>("hot");
+  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [total, setTotal] = useState<number>(0);
+  const [pageNo, setPageNo] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [floorMap, setFloorMap] = useState<Record<string, CommentFloorPage>>({});
+
+  const loadComments = useCallback(
+    async (
+      nextTarget: CommentTarget,
+      nextSort: CommentSortOrder,
+      nextPage: number,
+      nextCursor: string | null,
+      append: boolean,
+    ) => {
+      setLoading(true);
+      try {
+        const page = await bitariaApi.commentList(
+          nextTarget.resourceType,
+          nextTarget.resourceId,
+          nextSort,
+          nextPage,
+          20,
+          nextCursor,
+        );
+        setComments((prev) => (append ? [...prev, ...page.comments] : page.comments));
+        setTotal(page.total);
+        setHasMore(page.has_more);
+        setCursor(page.cursor);
+        setPageNo(nextPage);
+        if (!append) {
+          setFloorMap({});
+        }
+      } catch (err: unknown) {
+        onNotice(`加载评论失败: ${String(err)}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onNotice],
+  );
+
+  useEffect(() => {
+    if (target === null) {
+      setComments([]);
+      setTotal(0);
+      setHasMore(false);
+      setCursor(null);
+      setFloorMap({});
+      return;
+    }
+    void loadComments(target, sort, 1, null, false);
+  }, [target, sort, loadComments]);
+
+  async function loadFloor(commentId: string) {
+    if (target === null) {
+      return;
+    }
+    try {
+      const floor = await bitariaApi.commentFloor(
+        target.resourceType,
+        target.resourceId,
+        commentId,
+        15,
+        0,
+      );
+      setFloorMap((prev) => ({ ...prev, [commentId]: floor }));
+    } catch (err: unknown) {
+      onNotice(`加载楼层回复失败: ${String(err)}`);
+    }
+  }
+
+  if (target === null) {
+    return (
+      <div className="rounded bg-zinc-900/60 p-2 text-zinc-500">
+        播放歌曲或点击曲目旁的“评论”查看热评与楼层回复
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex items-center justify-between gap-1">
+        <span className="truncate font-medium text-zinc-200">
+          {target.title} ({total})
+        </span>
+        <div className="flex shrink-0 gap-1">
+          {(["hot", "latest", "recommend"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setSort(mode)}
+              className={`rounded px-1.5 py-0.5 text-[10px] ${
+                sort === mode
+                  ? "bg-sky-700 text-white"
+                  : "bg-zinc-900 text-zinc-400 hover:bg-zinc-800"
+              }`}
+            >
+              {mode === "hot" ? "最热" : mode === "latest" ? "最新" : "推荐"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+        {loading && comments.length === 0 && <div className="text-zinc-500">加载评论中...</div>}
+        {!loading && comments.length === 0 && <div className="text-zinc-500">暂无评论</div>}
+        {comments.map((item) => {
+          const floor = floorMap[item.comment_id];
+          return (
+            <div
+              key={item.comment_id}
+              className="rounded border border-zinc-800/80 bg-zinc-900/70 p-2 text-[11px]"
+            >
+              <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                <span className="truncate font-medium text-zinc-300">{item.nickname}</span>
+                <span className="shrink-0">
+                  {formatCommentTime(item.time_ms)} · 赞 {item.liked_count}
+                </span>
+              </div>
+              <div className="mt-1 whitespace-pre-wrap break-words text-zinc-200">
+                {item.content}
+              </div>
+              {item.reply_count > 0 && floor === undefined && (
+                <button
+                  type="button"
+                  onClick={() => void loadFloor(item.comment_id)}
+                  className="mt-1 text-[10px] text-sky-400 hover:underline"
+                >
+                  展开回复 ({item.reply_count})
+                </button>
+              )}
+              {floor !== undefined && (
+                <div className="mt-1.5 space-y-1 border-l-2 border-zinc-700 pl-2">
+                  {floor.comments.map((reply) => (
+                    <div key={reply.comment_id} className="text-[10px] text-zinc-300">
+                      <span className="font-medium text-zinc-400">{reply.nickname}: </span>
+                      <span>{reply.content}</span>
+                    </div>
+                  ))}
+                  {floor.comments.length === 0 && (
+                    <div className="text-[10px] text-zinc-500">暂无更多楼层回复</div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {hasMore && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void loadComments(target, sort, pageNo + 1, cursor, true)}
+            className="w-full rounded border border-zinc-700 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+          >
+            {loading ? "加载中..." : "加载更多评论"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

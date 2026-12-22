@@ -1,8 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AlbumDetail,
+  ArtistDetail,
   AudioQualityTier,
   AuthSessionStatus,
+  CommentFloorPage,
+  CommentPage,
+  CommentResourceType,
+  CommentSortOrder,
   CoreEvent,
   InitialWorkbenchState,
   LyricBundle,
@@ -79,4 +85,41 @@ export const bitariaApi = {
   seekPlayback: (targetMs: number): Promise<PlaybackProgressSnapshot> =>
     invoke("seek_playback", { targetMs }),
   stopPlayback: (): Promise<PlaybackProgressSnapshot> => invoke("stop_playback"),
+  trackLike: (id: string, like: boolean): Promise<void> => invoke("track_like", { id, like }),
+  likedIds: (uid: string | null): Promise<string[]> => invoke("liked_ids", { uid }),
+  playlistSubscribe: (id: string, subscribe: boolean): Promise<void> =>
+    invoke("playlist_subscribe", { id, subscribe }),
+  intelligenceList: (
+    songId: string,
+    playlistId: string,
+    startSongId: string | null,
+    count: number,
+  ): Promise<TrackSummary[]> =>
+    invoke("intelligence_list", { songId, playlistId, startSongId, count }),
+  recommendPlaylists: (): Promise<PlaylistSummary[]> => invoke("recommend_playlists"),
+  toplists: (): Promise<PlaylistSummary[]> => invoke("toplists"),
+  artistDetail: (id: string, limit: number): Promise<ArtistDetail> =>
+    invoke("artist_detail", { id, limit }),
+  albumDetail: (id: string): Promise<AlbumDetail> => invoke("album_detail", { id }),
+  recentTracks: (limit: number): Promise<TrackSummary[]> => invoke("recent_tracks", { limit }),
+  subscribedPodcasts: (limit: number, offset: number): Promise<PlaylistSummary[]> =>
+    invoke("subscribed_podcasts", { limit, offset }),
+  personalRoaming: (): Promise<TrackSummary[]> => invoke("personal_roaming"),
+  commentList: (
+    resourceType: CommentResourceType,
+    resourceId: string,
+    sort: CommentSortOrder,
+    pageNo: number,
+    pageSize: number,
+    cursor: string | null,
+  ): Promise<CommentPage> =>
+    invoke("comment_list", { resourceType, resourceId, sort, pageNo, pageSize, cursor }),
+  commentFloor: (
+    resourceType: CommentResourceType,
+    resourceId: string,
+    parentCommentId: string,
+    limit: number,
+    timeMs: number,
+  ): Promise<CommentFloorPage> =>
+    invoke("comment_floor", { resourceType, resourceId, parentCommentId, limit, timeMs }),
 };

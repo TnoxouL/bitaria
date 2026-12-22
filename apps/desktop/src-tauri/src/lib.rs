@@ -63,6 +63,19 @@ pub fn run() {
             commands::resume_playback,
             commands::seek_playback,
             commands::stop_playback,
+            commands::track_like,
+            commands::liked_ids,
+            commands::playlist_subscribe,
+            commands::intelligence_list,
+            commands::recommend_playlists,
+            commands::toplists,
+            commands::artist_detail,
+            commands::album_detail,
+            commands::recent_tracks,
+            commands::subscribed_podcasts,
+            commands::personal_roaming,
+            commands::comment_list,
+            commands::comment_floor,
         ])
         .run(tauri::generate_context!())
         .expect("run BitAria desktop application");

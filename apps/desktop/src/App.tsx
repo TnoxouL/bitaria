@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { bitariaApi, subscribeCoreEvents } from "./api";
 import { AuthPanel } from "./components/AuthPanel";
+import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
 import { LibraryPanel } from "./components/LibraryPanel";
 import { SignalPathBar } from "./components/SignalPathBar";
 import { TransportBar } from "./components/TransportBar";
@@ -46,13 +47,33 @@ export function App() {
   const [settings, setSettings] = useState<PlaybackSettings>(DEFAULT_SETTINGS);
   const [auth, setAuth] = useState<AuthSessionStatus | null>(null);
   const [lyric, setLyric] = useState<LyricBundle | null>(null);
+  const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
+  const [asideTab, setAsideTab] = useState<"lyric" | "comments">("lyric");
+  const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const refreshLikedIds = useCallback((status: AuthSessionStatus | null) => {
+    if (status === null || !status.logged_in) {
+      setLikedIds(new Set());
+      return;
+    }
+    const uid = status.user_id !== null ? String(status.user_id) : null;
+    void bitariaApi
+      .likedIds(uid)
+      .then((ids) => setLikedIds(new Set(ids)))
+      .catch(() => {});
+  }, []);
 
   const loadLyricForItem = useCallback((item: PlayableItem | null) => {
     if (item === null || item.source_type !== "provider_track") {
       setLyric(null);
       return;
     }
+    setCommentTarget({
+      resourceType: item.track.is_podcast ? "podcast" : "track",
+      resourceId: item.track.id,
+      title: item.track.title,
+    });
     void bitariaApi
       .getLyric(item.track.id, item.track.is_cloud)
       .then(setLyric)
@@ -71,7 +92,10 @@ export function App() {
 
     void bitariaApi
       .authStatus()
-      .then(setAuth)
+      .then((status) => {
+        setAuth(status);
+        refreshLikedIds(status);
+      })
       .catch(() => setAuth(null));
 
     let unlisten: (() => void) | null = null;
@@ -85,6 +109,7 @@ export function App() {
         setStatusMessage(`直链过期已自动无感续播 (${Math.round(evt.position_ms / 1000)}s)`);
       } else if (evt.event === "auth_changed") {
         setAuth(evt.status);
+        refreshLikedIds(evt.status);
       } else if (evt.event === "core_error") {
         setStatusMessage(evt.message);
       }
@@ -97,7 +122,31 @@ export function App() {
         unlisten();
       }
     };
-  }, [loadLyricForItem]);
+  }, [loadLyricForItem, refreshLikedIds]);
+
+  function handleToggleLike(track: TrackSummary) {
+    const nextLike = !likedIds.has(track.id);
+    void bitariaApi
+      .trackLike(track.id, nextLike)
+      .then(() => {
+        setLikedIds((prev) => {
+          const next = new Set(prev);
+          if (nextLike) {
+            next.add(track.id);
+          } else {
+            next.delete(track.id);
+          }
+          return next;
+        });
+        setStatusMessage(nextLike ? `已红心喜欢: ${track.title}` : `已取消喜欢: ${track.title}`);
+      })
+      .catch((err: unknown) => setStatusMessage(`喜欢操作失败: ${String(err)}`));
+  }
+
+  function handleOpenComments(target: CommentTarget) {
+    setCommentTarget(target);
+    setAsideTab("comments");
+  }
 
   function handlePlayTracks(tracks: TrackSummary[], startIndex: number) {
     const items: PlayableItem[] = tracks.map((track) => ({
@@ -169,33 +218,66 @@ export function App() {
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-r border-zinc-800 bg-zinc-950">
+        <aside className="flex w-80 shrink-0 flex-col overflow-hidden border-r border-zinc-800 bg-zinc-950">
           <AuthPanel
             auth={auth}
-            onAuthUpdated={setAuth}
+            onAuthUpdated={(next) => {
+              setAuth(next);
+              refreshLikedIds(next);
+            }}
             onNotice={setStatusMessage}
           />
-          <section className="flex flex-1 flex-col gap-1.5 p-3 text-xs text-zinc-400">
-            <div className="font-semibold text-zinc-200">歌词预览</div>
-            {lyric !== null && lyric.original_lrc.trim() !== "" ? (
-              <pre
-                className={
-                  "min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded " +
-                  "bg-zinc-900 p-2 font-sans text-[11px] leading-relaxed text-zinc-300"
-                }
-              >
-                {lyric.original_lrc}
-                {lyric.translated_lrc !== null ? `\n\n--- 翻译 ---\n${lyric.translated_lrc}` : ""}
-              </pre>
+          <div className="flex gap-1 border-b border-zinc-800 px-3 py-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setAsideTab("lyric")}
+              className={`rounded px-2 py-0.5 ${
+                asideTab === "lyric"
+                  ? "bg-sky-700 font-medium text-white"
+                  : "bg-zinc-900 text-zinc-400 hover:bg-zinc-800"
+              }`}
+            >
+              歌词预览
+            </button>
+            <button
+              type="button"
+              onClick={() => setAsideTab("comments")}
+              className={`rounded px-2 py-0.5 ${
+                asideTab === "comments"
+                  ? "bg-sky-700 font-medium text-white"
+                  : "bg-zinc-900 text-zinc-400 hover:bg-zinc-800"
+              }`}
+            >
+              评论区
+            </button>
+          </div>
+          <section className="flex min-h-0 flex-1 flex-col gap-1.5 p-3 text-xs text-zinc-400">
+            {asideTab === "lyric" ? (
+              lyric !== null && lyric.original_lrc.trim() !== "" ? (
+                <pre
+                  className={
+                    "min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded " +
+                    "bg-zinc-900 p-2 font-sans text-[11px] leading-relaxed text-zinc-300"
+                  }
+                >
+                  {lyric.original_lrc}
+                  {lyric.translated_lrc !== null ? `\n\n--- 翻译 ---\n${lyric.translated_lrc}` : ""}
+                </pre>
+              ) : (
+                <div className="rounded bg-zinc-900/60 p-2 text-zinc-500">
+                  播放网易云曲目时自动加载双语/逐字歌词
+                </div>
+              )
             ) : (
-              <div className="rounded bg-zinc-900/60 p-2 text-zinc-500">
-                播放网易云曲目时自动加载双语/逐字歌词
-              </div>
+              <CommentsPanel target={commentTarget} onNotice={setStatusMessage} />
             )}
           </section>
         </aside>
 
         <LibraryPanel
+          likedIds={likedIds}
+          onToggleLike={handleToggleLike}
+          onOpenComments={handleOpenComments}
           onPlayTracks={handlePlayTracks}
           onPlayLocalFile={handlePlayLocalFile}
           onEnqueueItem={handleEnqueueItem}

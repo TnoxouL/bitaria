@@ -1,5 +1,6 @@
 use bitaria_core::{
-    AudioQualityTier, AuthSessionStatus, BitAriaCore, LyricBundle, PlayableItem,
+    AlbumDetail, ArtistDetail, AudioQualityTier, AuthSessionStatus, BitAriaCore, CommentFloorPage,
+    CommentPage, CommentResourceType, CommentSortOrder, LyricBundle, PlayableItem,
     PlaybackProgressSnapshot, PlaybackSettings, PlaylistDetail, PlaylistSummary, QrLoginTicket,
     QrPollState, QueueSnapshot, SearchCategory, SearchPage, TrackSummary,
 };
@@ -309,4 +310,171 @@ pub async fn seek_playback(
 pub async fn stop_playback(state: State<'_, AppState>) -> Result<PlaybackProgressSnapshot, String> {
     let core = state.core.clone();
     run_core(core, |c| c.stop().map_err(|e| e.to_string())).await
+}
+
+#[tauri::command]
+pub async fn track_like(state: State<'_, AppState>, id: String, like: bool) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.track_like(&id, like).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn liked_ids(
+    state: State<'_, AppState>,
+    uid: Option<String>,
+) -> Result<Vec<String>, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.liked_ids(uid.as_deref()).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn playlist_subscribe(
+    state: State<'_, AppState>,
+    id: String,
+    subscribe: bool,
+) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.playlist_subscribe(&id, subscribe)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn intelligence_list(
+    state: State<'_, AppState>,
+    song_id: String,
+    playlist_id: String,
+    start_song_id: Option<String>,
+    count: u32,
+) -> Result<Vec<TrackSummary>, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.intelligence_list(&song_id, &playlist_id, start_song_id.as_deref(), count)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn recommend_playlists(
+    state: State<'_, AppState>,
+) -> Result<Vec<PlaylistSummary>, String> {
+    let core = state.core.clone();
+    run_core(core, |c| c.recommend_playlists().map_err(|e| e.to_string())).await
+}
+
+#[tauri::command]
+pub async fn toplists(state: State<'_, AppState>) -> Result<Vec<PlaylistSummary>, String> {
+    let core = state.core.clone();
+    run_core(core, |c| c.toplists().map_err(|e| e.to_string())).await
+}
+
+#[tauri::command]
+pub async fn artist_detail(
+    state: State<'_, AppState>,
+    id: String,
+    limit: u32,
+) -> Result<ArtistDetail, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.artist_detail(&id, limit).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn album_detail(state: State<'_, AppState>, id: String) -> Result<AlbumDetail, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.album_detail(&id).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn recent_tracks(
+    state: State<'_, AppState>,
+    limit: u32,
+) -> Result<Vec<TrackSummary>, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.recent_tracks(limit).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn subscribed_podcasts(
+    state: State<'_, AppState>,
+    limit: u32,
+    offset: u32,
+) -> Result<Vec<PlaylistSummary>, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.subscribed_podcasts(limit, offset)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn personal_roaming(state: State<'_, AppState>) -> Result<Vec<TrackSummary>, String> {
+    let core = state.core.clone();
+    run_core(core, |c| c.personal_roaming().map_err(|e| e.to_string())).await
+}
+
+#[tauri::command]
+pub async fn comment_list(
+    state: State<'_, AppState>,
+    resource_type: CommentResourceType,
+    resource_id: String,
+    sort: CommentSortOrder,
+    page_no: u32,
+    page_size: u32,
+    cursor: Option<String>,
+) -> Result<CommentPage, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.comment_list(
+            resource_type,
+            &resource_id,
+            sort,
+            page_no,
+            page_size,
+            cursor.as_deref(),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn comment_floor(
+    state: State<'_, AppState>,
+    resource_type: CommentResourceType,
+    resource_id: String,
+    parent_comment_id: String,
+    limit: u32,
+    time_ms: i64,
+) -> Result<CommentFloorPage, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.comment_floor(
+            resource_type,
+            &resource_id,
+            &parent_comment_id,
+            limit,
+            time_ms,
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
 }

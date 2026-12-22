@@ -71,7 +71,9 @@ export interface TrackSummary {
   provider_id: string;
   title: string;
   artists: string[];
+  artist_ids: string[];
   album: string;
+  album_id: string | null;
   cover_url: string | null;
   duration_ms: number | null;
   is_cloud: boolean;
@@ -104,6 +106,66 @@ export interface LyricBundle {
   romanized_lrc: string | null;
   word_by_word_yrc: string | null;
   word_translated_lrc: string | null;
+}
+
+export interface AlbumSummary {
+  id: string;
+  title: string;
+  artists: string[];
+  cover_url: string | null;
+  publish_time_ms: number | null;
+  track_count: number;
+}
+
+export interface AlbumDetail {
+  summary: AlbumSummary;
+  description: string | null;
+  tracks: TrackSummary[];
+}
+
+export interface ArtistSummary {
+  id: string;
+  name: string;
+  avatar_url: string | null;
+  brief_desc: string | null;
+  music_count: number;
+  album_count: number;
+}
+
+export interface ArtistDetail {
+  artist: ArtistSummary;
+  hot_tracks: TrackSummary[];
+  albums: AlbumSummary[];
+}
+
+export type CommentResourceType = "track" | "playlist" | "album" | "podcast";
+
+export type CommentSortOrder = "hot" | "latest" | "recommend";
+
+export interface CommentItem {
+  comment_id: string;
+  user_id: number;
+  nickname: string;
+  avatar_url: string | null;
+  content: string;
+  time_ms: number;
+  liked_count: number;
+  reply_count: number;
+}
+
+export interface CommentPage {
+  comments: CommentItem[];
+  total: number;
+  has_more: boolean;
+  cursor: string | null;
+}
+
+export interface CommentFloorPage {
+  owner_comment: CommentItem | null;
+  comments: CommentItem[];
+  total: number;
+  has_more: boolean;
+  next_time_ms: number | null;
 }
 
 export type PlayableItem =
