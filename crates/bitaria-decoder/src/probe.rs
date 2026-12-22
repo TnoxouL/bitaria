@@ -11,6 +11,9 @@ const MAX_RECENT_STDERR_LINES: usize = 24;
 const MAX_SKIPPED_HEADER_BYTES: u64 = 32 * 1024 * 1024;
 const WAVE_FORMAT_PCM: u16 = 0x0001;
 const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
+const KSDATAFORMAT_SUBTYPE_PCM_GUID_LE: [u8; 16] = [
+    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
+];
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct StderrProbeSnapshot {
@@ -325,6 +328,19 @@ pub(crate) fn probe_wav_data_header<R: Read>(
                 return Err(DecoderError::HeaderProbeFailed(format!(
                     "unsupported WAV format tag: {format_tag:#06x}"
                 )));
+            }
+            if format_tag == WAVE_FORMAT_EXTENSIBLE {
+                if fmt_buf.len() < 40 {
+                    return Err(DecoderError::HeaderProbeFailed(format!(
+                        "truncated WAVEFORMATEXTENSIBLE fmt chunk: {}",
+                        fmt_buf.len()
+                    )));
+                }
+                if fmt_buf[24..40] != KSDATAFORMAT_SUBTYPE_PCM_GUID_LE {
+                    return Err(DecoderError::HeaderProbeFailed(
+                        "WAVEFORMATEXTENSIBLE SubFormat is not integer PCM".to_string(),
+                    ));
+                }
             }
             if bits_per_sample != 32 {
                 return Err(DecoderError::HeaderProbeFailed(format!(

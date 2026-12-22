@@ -100,7 +100,21 @@ impl RunningFfmpegProcess {
 
     fn inspect_startup_failure(&mut self, fallback: DecoderError) -> DecoderError {
         self.stdout.take();
-        let status = self.child.wait().ok();
+        let mut status = None;
+        for _ in 0..20 {
+            match self.child.try_wait() {
+                Ok(Some(exited)) => {
+                    status = Some(exited);
+                    break;
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+                Err(_) => break,
+            }
+        }
+        if status.is_none() {
+            let _ = self.child.kill();
+            status = self.child.wait().ok();
+        }
         self.child_reaped = status.is_some();
         if let Some(handle) = self.stderr_thread.take() {
             let _ = handle.join();
@@ -183,7 +197,7 @@ impl FfmpegDecodeSession {
             RunningFfmpegProcess::probe_with_wav(&program, &initial_args)?;
         let snapshot = process.snapshot_stderr();
         let source_channels = wav_header.channels;
-        let source_sample_rate_hz = wav_header.sample_rate_hz;
+        let mut source_sample_rate_hz = wav_header.sample_rate_hz;
 
         if source_channels > 2 {
             process.terminate();
@@ -196,6 +210,7 @@ impl FfmpegDecodeSession {
                     downmix_wav.channels
                 )));
             }
+            source_sample_rate_hz = downmix_wav.sample_rate_hz;
             process = downmix_process;
             wav_header = downmix_wav;
         }
@@ -243,12 +258,20 @@ impl FfmpegDecodeSession {
         let pipe_frame_bytes = usize::from(self.pipe_channels) * 4;
         let mut target_bytes = max_frames * pipe_frame_bytes;
         if let Some(remaining) = self.remaining_data_bytes {
-            let cap = usize::try_from(remaining).unwrap_or(usize::MAX);
-            target_bytes = target_bytes.min(cap);
+            let pipe_cap = usize::try_from(remaining).unwrap_or(usize::MAX);
+            let total_cap = self.pending_len.saturating_add(pipe_cap);
+            target_bytes = target_bytes.min(total_cap);
             if target_bytes == 0 {
                 self.eof_reached = true;
                 self.process.wait_and_verify_clean_eof()?;
                 return Ok(0);
+            }
+            if total_cap < pipe_frame_bytes {
+                self.eof_reached = true;
+                self.process.wait_and_verify_clean_eof()?;
+                return Err(DecoderError::UpstreamIo(format!(
+                    "truncated PCM frame at stream end ({total_cap} trailing bytes)"
+                )));
             }
         }
 
