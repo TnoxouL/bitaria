@@ -239,9 +239,29 @@ export function LiquidGlassCanvas({
       img.onload = () => {
         if (disposed) return;
         try {
-          gl.bindTexture(gl.TEXTURE_2D, texture);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-          draw();
+          const off = document.createElement("canvas");
+          off.width = 360;
+          off.height = 640;
+          const octx = off.getContext("2d");
+          if (octx !== null) {
+            const scale = Math.max(off.width / img.width, off.height / img.height) * 1.24;
+            const dw = img.width * scale;
+            const dh = img.height * scale;
+            const dx = (off.width - dw) * 0.5;
+            const dy = (off.height - dh) * 0.5;
+            octx.fillStyle = light ? "#f4f3ef" : "#0b0c10";
+            octx.fillRect(0, 0, off.width, off.height);
+            octx.filter = light
+              ? "blur(44px) saturate(1.25) brightness(1.15)"
+              : "blur(40px) saturate(1.48) brightness(0.76)";
+            octx.drawImage(img, dx, dy, dw, dh);
+            octx.filter = "none";
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, off);
+            draw();
+            return;
+          }
+          uploadFallback();
         } catch {
           uploadFallback();
         }

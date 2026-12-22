@@ -5,6 +5,7 @@ interface PlaylistsGalleryViewProps {
   auth: AuthSessionStatus | null;
   playlists: PlaylistSummary[];
   onSelectPlaylist: (playlist: PlaylistSummary) => void;
+  onPlayPlaylist: (playlist: PlaylistSummary) => void;
   onOpenRecent: () => void;
   onCreatePlaylist: () => void;
   onEditPlaylist: (playlist: PlaylistSummary) => void;
@@ -15,6 +16,7 @@ export function PlaylistsGalleryView({
   auth,
   playlists,
   onSelectPlaylist,
+  onPlayPlaylist,
   onOpenRecent,
   onCreatePlaylist,
   onEditPlaylist,
@@ -78,14 +80,20 @@ export function PlaylistsGalleryView({
                     "from-black/75 via-transparent to-transparent p-3 opacity-0 transition group-hover:opacity-100"
                   }
                 >
-                  <span
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPlayPlaylist(pl);
+                    }}
                     className={
                       "flex h-9 w-9 items-center justify-center rounded-full " +
-                      "bg-white text-zinc-950 shadow-lg"
+                      "bg-white text-zinc-950 shadow-lg transition hover:scale-105"
                     }
+                    title="直接播放该歌单"
                   >
                     <Play className="ml-0.5 h-4 w-4" fill="currentColor" />
-                  </span>
+                  </button>
                   {allowManage && (
                     <div className="flex items-center gap-1">
                       <button
@@ -140,45 +148,33 @@ export function PlaylistsGalleryView({
             </p>
             <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">我的唱片架</h1>
           </div>
-          {auth?.logged_in && (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onCreatePlaylist}
+              onClick={onOpenRecent}
               className={
-                "flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs " +
-                "font-semibold text-zinc-950 transition hover:bg-zinc-200"
+                "flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-2 text-xs " +
+                "font-medium text-zinc-200 transition hover:bg-white/[0.15]"
               }
             >
-              <Plus className="h-3.5 w-3.5" />
-              <span>新建歌单</span>
+              <Clock className="h-3.5 w-3.5" />
+              <span>最近播放</span>
             </button>
-          )}
+            {auth?.logged_in && (
+              <button
+                type="button"
+                onClick={onCreatePlaylist}
+                className={
+                  "flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs " +
+                  "font-semibold text-zinc-950 transition hover:bg-zinc-200"
+                }
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>新建歌单</span>
+              </button>
+            )}
+          </div>
         </div>
-
-        <section>
-          <button
-            type="button"
-            onClick={onOpenRecent}
-            className={
-              "squircle-card group flex w-full max-w-sm items-center gap-4 " +
-              "bg-gradient-to-r from-indigo-500/20 via-white/[0.04] to-transparent p-4 " +
-              "text-left transition hover:bg-white/[0.08]"
-            }
-          >
-            <div
-              className={
-                "flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl " +
-                "bg-indigo-500/20 text-indigo-300"
-              }
-            >
-              <Clock className="h-6 w-6" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-white">最近播放歌单</div>
-              <div className="mt-0.5 text-xs text-zinc-400">查看最近听过的曲目记录并随时续播</div>
-            </div>
-          </button>
-        </section>
 
         {playlists.length === 0 ? (
           <div className="rounded-3xl bg-white/[0.03] px-8 py-16 text-center text-sm text-zinc-500">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bitariaApi, subscribeCoreEvents } from "./api";
 import { type CommentTarget } from "./components/CommentsPanel";
 import { CloseIcon } from "./components/Icons";
@@ -8,7 +8,6 @@ import { PlaylistModal, type PlaylistModalState } from "./components/PlaylistMod
 import { SettingsView } from "./components/SettingsView";
 import type { NavView } from "./components/Sidebar";
 import { SignalPathBar } from "./components/SignalPathBar";
-import { TransportBar } from "./components/TransportBar";
 import { BitAriaPluginProvider, PluginSlot } from "./plugins/registry";
 import type { BitAriaPluginContextValue } from "./plugins/sdk";
 import { BUILTIN_SLOT_PLUGINS, DEFAULT_SLOT_IDS } from "./skins";
@@ -36,6 +35,8 @@ import type {
 import { DEFAULT_SETTINGS, EMPTY_LOCAL_LIBRARY, EMPTY_PROGRESS } from "./utils/defaults";
 import { localTrackToPlayableItem } from "./utils/format";
 import { resolveItemLyrics } from "./utils/lyricFallback";
+import { extendRoamingQueue, fetchIntelligenceTracks, type RoamingSession } from "./utils/roamingExtend";
+import { useAppShortcuts } from "./utils/useAppShortcuts";
 
 export function App() {
   const [progress, setProgress] = useState<PlaybackProgressSnapshot>(EMPTY_PROGRESS);
@@ -68,9 +69,14 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerTab, setDrawerTab] = useState<"queue" | "comments" | "together">("queue");
   const [desktopLyricsVisible, setDesktopLyricsVisible] = useState<boolean>(false);
-  const [desktopLyricsLocked, setDesktopLyricsLocked] = useState<boolean>(false);
   const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
   const [modal, setModal] = useState<PlaylistModalState>(null);
+  const [navHistory, setNavHistory] = useState<Array<{ view: NavView; playlistId: string | null }>>([]);
+  const [roamingAppendSeq, setRoamingAppendSeq] = useState<number>(0);
+  const roamingSessionRef = useRef<RoamingSession | null>(null);
+  const extendingRef = useRef<boolean>(false);
+  const queueRef = useRef<QueueSnapshot>(queue);
+  queueRef.current = queue;
 
   const localTrackMap = useMemo(() => {
     const map = new Map<string, LocalTrackEntry>();
@@ -79,6 +85,8 @@ export function App() {
     }
     return map;
   }, [localLibrary.tracks]);
+  const localTrackMapRef = useRef(localTrackMap);
+  localTrackMapRef.current = localTrackMap;
 
   const refreshLikedIds = useCallback((status: AuthSessionStatus | null) => {
     if (status === null || !status.logged_in) {
@@ -111,28 +119,49 @@ export function App() {
       return;
     }
     if (item.source_type === "provider_track") {
-      setCommentTarget({
-        resourceType: item.track.is_podcast ? "podcast" : "track",
-        resourceId: item.track.id,
-        title: item.track.title,
-      });
+      const nextId = item.track.id;
+      const nextType = item.track.is_podcast ? "podcast" : "track";
+      setCommentTarget((prev) =>
+        prev !== null && prev.resourceId === nextId && prev.resourceType === nextType
+          ? prev
+          : { resourceType: nextType, resourceId: nextId, title: item.track.title },
+      );
       void bitariaApi
-        .getTrackQualities(item.track.id)
+        .getTrackQualities(nextId)
         .then((opts) => setAvailableQualities(opts.length > 0 ? opts : null))
         .catch(() => setAvailableQualities(null));
     } else {
       setAvailableQualities(null);
     }
-    const local = item.source_type === "local_file" ? localTrackMap.get(item.path) : undefined;
+    const local = item.source_type === "local_file" ? localTrackMapRef.current.get(item.path) : undefined;
     void resolveItemLyrics(item, local, (id, isCloud) => bitariaApi.getLyric(id, isCloud))
       .then(setLyric)
       .catch(() => setLyric(null));
-  }, [localTrackMap]);
+  }, []);
+
+  const maybeExtendRoaming = useCallback((currentIndex: number | null) => {
+    const session = roamingSessionRef.current;
+    if (session === null || currentIndex === null || extendingRef.current) return;
+    const snap = queueRef.current;
+    if (snap.items.length === 0 || currentIndex < snap.items.length - 2) return;
+    extendingRef.current = true;
+    void extendRoamingQueue(session, snap.items)
+      .then((res) => {
+        if (res.queue !== null) setQueue(res.queue);
+        if (res.added.length > 0) setRoamingAppendSeq((s) => s + 1);
+      })
+      .catch(() => {})
+      .finally(() => {
+        extendingRef.current = false;
+      });
+  }, []);
 
   useEffect(() => {
+    let disposed = false;
     void bitariaApi
       .getInitialState()
       .then((init) => {
+        if (disposed) return;
         setProgress(init.progress);
         setQueue(init.queue);
         setSettings(init.settings);
@@ -145,6 +174,7 @@ export function App() {
     void bitariaApi
       .authStatus()
       .then((status) => {
+        if (disposed) return;
         setAuth(status);
         refreshLikedIds(status);
         refreshUserPlaylists(status);
@@ -154,23 +184,27 @@ export function App() {
     void bitariaApi
       .getDesktopLyricsState()
       .then((st) => {
+        if (disposed) return;
         setDesktopLyricsVisible(st.visible);
-        setDesktopLyricsLocked(st.locked);
       })
       .catch(() => {});
 
     void bitariaApi
       .getLocalLibrary()
-      .then(setLocalLibrary)
+      .then((lib) => {
+        if (!disposed) setLocalLibrary(lib);
+      })
       .catch(() => {});
 
     let unlisten: (() => void) | null = null;
     void subscribeCoreEvents((evt) => {
+      if (disposed) return;
       if (evt.event === "progress") {
         setProgress(evt.snapshot);
       } else if (evt.event === "track_changed") {
         setQueue((prev) => ({ ...prev, current_index: evt.queue_index }));
         loadLyricForItem(evt.item);
+        maybeExtendRoaming(evt.queue_index);
       } else if (evt.event === "stream_recovered") {
         setStatusMessage(`直链过期已自动无感续播 (${Math.round(evt.position_ms / 1000)}s)`);
       } else if (evt.event === "auth_changed") {
@@ -184,15 +218,20 @@ export function App() {
         setStatusMessage(evt.message);
       }
     }).then((fn) => {
-      unlisten = fn;
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
     });
 
     return () => {
+      disposed = true;
       if (unlisten !== null) {
         unlisten();
       }
     };
-  }, [loadLyricForItem, refreshLikedIds, refreshUserPlaylists]);
+  }, [loadLyricForItem, maybeExtendRoaming, refreshLikedIds, refreshUserPlaylists]);
 
   const handleAuthUpdated = useCallback(
     (next: AuthSessionStatus) => {
@@ -212,34 +251,43 @@ export function App() {
     [],
   );
 
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName ?? "";
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
-      if (e.code === "Space" && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        e.preventDefault();
-        if (progress.phase.state === "playing") void bitariaApi.pausePlayback().then(setProgress).catch(() => {});
-        else if (progress.phase.state === "paused") void bitariaApi.resumePlayback().then(setProgress).catch(() => {});
-      } else if (e.altKey && e.code === "ArrowRight") {
-        e.preventDefault();
-        void bitariaApi.nextTrack().then(setProgress).catch(() => {});
-      } else if (e.altKey && e.code === "ArrowLeft") {
-        e.preventDefault();
-        void bitariaApi.prevTrack().then(setProgress).catch(() => {});
-      } else if (e.ctrlKey && e.shiftKey && e.code === "KeyL") {
-        e.preventDefault();
-        void bitariaApi.toggleDesktopLyrics().then((st) => {
-          setDesktopLyricsVisible(st.visible);
-          setDesktopLyricsLocked(st.locked);
-        }).catch(() => {});
-      }
+  useAppShortcuts(progress.phase.state, setProgress, (visible) => {
+    setDesktopLyricsVisible(visible);
+  });
+
+  function pushHistory(nextView: NavView, nextPlaylistId: string | null) {
+    if (activeView === nextView && activePlaylistId === nextPlaylistId) return;
+    setNavHistory((prev) => [...prev.slice(-19), { view: activeView, playlistId: activePlaylistId }]);
+  }
+
+  function handleGoBack() {
+    if (nowPlayingOpen) {
+      setNowPlayingOpen(false);
+      return;
     }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [progress.phase.state]);
+    if (navHistory.length === 0) return;
+    const prevEntry = navHistory[navHistory.length - 1];
+    setNavHistory((prev) => prev.slice(0, -1));
+    setActiveView(prevEntry.view);
+    setActivePlaylistId(prevEntry.playlistId);
+    if (prevEntry.view === "playlist_detail" && prevEntry.playlistId !== null) {
+      const pid = prevEntry.playlistId;
+      setNavRequest((p) => ({ view: "playlist_detail", playlistId: pid, seq: p.seq + 1 }));
+    } else if (
+      prevEntry.view !== "home" &&
+      prevEntry.view !== "playlists" &&
+      prevEntry.view !== "local" &&
+      prevEntry.view !== "downloads" &&
+      prevEntry.view !== "settings" &&
+      prevEntry.view !== "playlist_detail"
+    ) {
+      const targetView = prevEntry.view;
+      setNavRequest((p) => ({ view: targetView, seq: p.seq + 1 }));
+    }
+  }
 
   function handleSelectView(view: Exclude<NavView, "playlist_detail">) {
+    pushHistory(view, null);
     setActiveView(view);
     setActivePlaylistId(null);
     setNowPlayingOpen(false);
@@ -255,6 +303,7 @@ export function App() {
   }
 
   function handleSelectPlaylist(playlist: PlaylistSummary) {
+    pushHistory("playlist_detail", playlist.id);
     setActiveView("playlist_detail");
     setActivePlaylistId(playlist.id);
     setNowPlayingOpen(false);
@@ -270,6 +319,7 @@ export function App() {
     if (kw === "") {
       return;
     }
+    pushHistory("search", null);
     setActiveView("search");
     setActivePlaylistId(null);
     setNowPlayingOpen(false);
@@ -288,11 +338,8 @@ export function App() {
       .then(() => {
         setLikedIds((prev) => {
           const next = new Set(prev);
-          if (nextLike) {
-            next.add(track.id);
-          } else {
-            next.delete(track.id);
-          }
+          if (nextLike) next.add(track.id);
+          else next.delete(track.id);
           return next;
         });
         setStatusMessage(nextLike ? `已红心喜欢: ${track.title}` : `已取消喜欢: ${track.title}`);
@@ -307,9 +354,8 @@ export function App() {
   }
 
   function handleToggleDrawerTab(tab: "queue" | "comments" | "together") {
-    if (drawerOpen && drawerTab === tab) {
-      setDrawerOpen(false);
-    } else {
+    if (drawerOpen && drawerTab === tab) setDrawerOpen(false);
+    else {
       setDrawerTab(tab);
       setDrawerOpen(true);
     }
@@ -322,24 +368,11 @@ export function App() {
       return;
     }
     const cur = progress.current_item;
-    let seedId = track?.id ?? (cur?.source_type === "provider_track" ? cur.track.id : "");
-    if (seedId === "") {
-      try {
-        const detail = await bitariaApi.playlistDetail(likedPlaylist.id);
-        seedId = detail.tracks[0]?.id ?? "";
-      } catch (err: unknown) {
-        setStatusMessage(`读取红心种子失败: ${String(err)}`);
-        return;
-      }
-    }
-    if (seedId === "") {
-      setStatusMessage("红心歌单为空，无法开启心动模式");
-      return;
-    }
+    const seedId = track?.id ?? (cur?.source_type === "provider_track" ? cur.track.id : "");
     try {
-      const list = await bitariaApi.intelligenceList(seedId, likedPlaylist.id, seedId, 1);
+      const list = await fetchIntelligenceTracks(likedPlaylist.id, seedId);
       if (list.length === 0) {
-        setStatusMessage("心动模式未返回推荐曲目");
+        setStatusMessage("红心歌单为空或心动模式未返回曲目");
         return;
       }
       handlePlayTracks(list, 0);
@@ -349,11 +382,45 @@ export function App() {
     }
   }
 
-  function handlePlayTracks(tracks: TrackSummary[], startIndex: number) {
-    const items: PlayableItem[] = tracks.map((track) => ({
-      source_type: "provider_track",
-      track,
-    }));
+  const handlePlayTracks = useCallback(
+    (tracks: TrackSummary[], startIndex: number, roamingMeta?: RoamingSession) => {
+      roamingSessionRef.current = roamingMeta ?? null;
+      const items: PlayableItem[] = tracks.map((track) => ({
+        source_type: "provider_track",
+        track,
+      }));
+      setQueue((prev) => ({ ...prev, items, current_index: startIndex }));
+      setStatusMessage(null);
+      void bitariaApi
+        .replaceQueueAndPlay(items, startIndex)
+        .then((snap) => {
+          setProgress(snap);
+          loadLyricForItem(items[startIndex] ?? null);
+          if (roamingMeta && startIndex >= items.length - 2) {
+            maybeExtendRoaming(startIndex);
+          }
+        })
+        .catch((err: unknown) => setStatusMessage(`起播失败: ${String(err)}`));
+    },
+    [loadLyricForItem, maybeExtendRoaming],
+  );
+
+  function handlePlayPlaylistDirect(playlist: PlaylistSummary) {
+    void bitariaApi
+      .playlistDetail(playlist.id)
+      .then((detail) => {
+        if (detail.tracks.length === 0) {
+          setStatusMessage(`歌单「${playlist.title}」暂无可播放曲目`);
+          return;
+        }
+        handlePlayTracks(detail.tracks, 0);
+      })
+      .catch((err: unknown) => setStatusMessage(`播放歌单失败: ${String(err)}`));
+  }
+
+  function handlePlayLocalTracks(tracks: LocalTrackEntry[], startIndex: number) {
+    roamingSessionRef.current = null;
+    const items: PlayableItem[] = tracks.map(localTrackToPlayableItem);
     setQueue((prev) => ({ ...prev, items, current_index: startIndex }));
     setStatusMessage(null);
     void bitariaApi
@@ -362,24 +429,11 @@ export function App() {
         setProgress(snap);
         loadLyricForItem(items[startIndex] ?? null);
       })
-      .catch((err: unknown) => setStatusMessage(`起播失败: ${String(err)}`));
-  }
-
-  function handlePlayLocalTracks(tracks: LocalTrackEntry[], startIndex: number) {
-    const items: PlayableItem[] = tracks.map(localTrackToPlayableItem);
-    setQueue((prev) => ({ ...prev, items, current_index: startIndex }));
-    setStatusMessage(null);
-    void bitariaApi
-      .replaceQueueAndPlay(items, startIndex)
-      .then((snap) => {
-        setProgress(snap);
-        setLyric(null);
-        setAvailableQualities(null);
-      })
       .catch((err: unknown) => setStatusMessage(`本地播放失败: ${String(err)}`));
   }
 
   function handlePlayLocalFilePath(path: string) {
+    roamingSessionRef.current = null;
     setStatusMessage(null);
     const localItem: PlayableItem = { source_type: "local_file", path, title: null };
     void bitariaApi
@@ -395,20 +449,14 @@ export function App() {
   function handleEnqueueItem(item: PlayableItem) {
     void bitariaApi
       .enqueueItem(item)
-      .then((nextQueue) => {
-        setQueue(nextQueue);
-        setStatusMessage(`已追加到播放队列 (共 ${nextQueue.items.length} 首)`);
-      })
+      .then((q) => { setQueue(q); setStatusMessage(`已追加到播放队列 (共 ${q.items.length} 首)`); })
       .catch((err: unknown) => setStatusMessage(`入队失败: ${String(err)}`));
   }
 
   function handleQualityChange(tier: AudioQualityTier) {
     void bitariaApi
       .setQualityTier(tier)
-      .then((next) => {
-        setSettings(next);
-        setStatusMessage(`音质档位已实时切换为 ${tier}`);
-      })
+      .then((next) => { setSettings(next); setStatusMessage(`音质档位已实时切换为 ${tier}`); })
       .catch((err: unknown) => setStatusMessage(`切换音质失败: ${String(err)}`));
   }
 
@@ -418,17 +466,12 @@ export function App() {
       .setShowAiQualities(enabled)
       .then(async (next) => {
         if (!enabled && aiTiers.has(next.quality_tier)) {
-          const reset = await bitariaApi.setQualityTier("hires");
-          setSettings(reset);
-          setStatusMessage("已隐藏 AI 音质并自动切回最高非 AI 原生无损 (Hi-Res / SQ)");
+          setSettings(await bitariaApi.setQualityTier("hires"));
+          setStatusMessage("已隐藏 AI 音质并自动切回最高非 AI 原生无损");
           return;
         }
         setSettings(next);
-        setStatusMessage(
-          enabled
-            ? "已显示 AI 增强音质（高清臻音 / 沉浸环绕声 / 全景声 / 杜比 / 母带）"
-            : "已隐藏 AI 增强音质，默认优先最高非 AI 原生音质",
-        );
+        setStatusMessage(enabled ? "已显示 AI 增强音质" : "已隐藏 AI 增强音质");
       })
       .catch((err: unknown) => setStatusMessage(`更新 AI 音质设置失败: ${String(err)}`));
   }
@@ -555,7 +598,9 @@ export function App() {
           auth={auth}
           activeView={activeView}
           nowPlayingOpen={nowPlayingOpen}
+          canGoBack={nowPlayingOpen || navHistory.length > 0}
           searchKeywords={searchKeywords}
+          onGoBack={handleGoBack}
           onSelectView={handleSelectView}
           onSearchKeywordsChange={setSearchKeywords}
           onSearchSubmit={handleTopSearchSubmit}
@@ -605,6 +650,7 @@ export function App() {
                 auth={auth}
                 playlists={userPlaylists}
                 likedIds={likedIds}
+                roamingAppendSeq={roamingAppendSeq}
                 onToggleLike={handleToggleLike}
                 onAddToPlaylist={(track) => setModal({ mode: "add_track", tracks: [track] })}
                 onOpenComments={(track) =>
@@ -624,6 +670,7 @@ export function App() {
                 auth={auth}
                 playlists={userPlaylists}
                 onSelectPlaylist={handleSelectPlaylist}
+                onPlayPlaylist={handlePlayPlaylistDirect}
                 onOpenRecent={() => handleSelectView("recent")}
                 onCreatePlaylist={() => setModal({ mode: "create" })}
                 onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
@@ -691,10 +738,7 @@ export function App() {
             onToggleDesktopLyrics={() =>
               void bitariaApi
                 .toggleDesktopLyrics()
-                .then((st) => {
-                  setDesktopLyricsVisible(st.visible);
-                  setDesktopLyricsLocked(st.locked);
-                })
+                .then((st) => setDesktopLyricsVisible(st.visible))
                 .catch((err: unknown) => setStatusMessage(`切换桌面歌词失败: ${String(err)}`))
             }
           />
@@ -735,65 +779,18 @@ export function App() {
           }}
           onUpdated={(id) => {
             refreshUserPlaylists(auth);
-            if (activePlaylistId === id) {
-              setPlaylistRefreshSeq((s) => s + 1);
-            }
+            if (activePlaylistId === id) setPlaylistRefreshSeq((s) => s + 1);
           }}
           onDeleted={(id) => {
             refreshUserPlaylists(auth);
-            if (activePlaylistId === id) {
-              handleSelectView("daily");
-            }
+            if (activePlaylistId === id) handleSelectView("home");
           }}
           onTracksAdded={(playlistId) => {
             refreshUserPlaylists(auth);
-            if (activePlaylistId === playlistId) {
-              setPlaylistRefreshSeq((s) => s + 1);
-            }
+            if (activePlaylistId === playlistId) setPlaylistRefreshSeq((s) => s + 1);
           }}
           onNotice={setStatusMessage}
         />
-
-        <div className="min-[900px]:hidden">
-          <TransportBar
-            progress={progress}
-            queue={queue}
-            settings={settings}
-            lyric={lyric}
-            availableQualities={availableQualities}
-            localTrackMap={localTrackMap}
-            likedIds={likedIds}
-            nowPlayingOpen={nowPlayingOpen}
-            drawerOpen={drawerOpen}
-            drawerTab={drawerTab}
-            desktopLyricsVisible={desktopLyricsVisible}
-            desktopLyricsLocked={desktopLyricsLocked}
-            onToggleDesktopLyrics={() =>
-              void bitariaApi.toggleDesktopLyrics().then((st) => {
-                setDesktopLyricsVisible(st.visible);
-                setDesktopLyricsLocked(st.locked);
-              }).catch(() => {})
-            }
-            onUnlockDesktopLyrics={() =>
-              void bitariaApi.setDesktopLyricsLocked(false).then((st) => {
-                setDesktopLyricsVisible(st.visible);
-                setDesktopLyricsLocked(st.locked);
-              }).catch(() => {})
-            }
-            onToggleNowPlaying={() => setNowPlayingOpen((o) => !o)}
-            onToggleDrawerTab={handleToggleDrawerTab}
-            onToggleLike={handleToggleLike}
-            onCyclePlayMode={handleCyclePlayMode}
-            onPause={() => runTransport(bitariaApi.pausePlayback(), "暂停播放")}
-            onResume={() => runTransport(bitariaApi.resumePlayback(), "恢复播放")}
-            onStop={() => runTransport(bitariaApi.stopPlayback(), "停止播放")}
-            onPrev={() => runTransport(bitariaApi.prevTrack(), "切换上一首")}
-            onNext={() => runTransport(bitariaApi.nextTrack(), "切换下一首")}
-            onSeek={(ms) => runTransport(bitariaApi.seekPlayback(ms), "跳转进度")}
-            onQualityChange={handleQualityChange}
-            onPlayQueueIndex={(idx) => runTransport(bitariaApi.playQueueIndex(idx), "播放队列曲目")}
-          />
-        </div>
       </div>
     </BitAriaPluginProvider>
   );

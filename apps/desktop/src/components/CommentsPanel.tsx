@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { bitariaApi } from "../api";
 import type {
   CommentFloorPage,
@@ -51,6 +51,9 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [floorMap, setFloorMap] = useState<Record<string, CommentFloorPage>>({});
+  const noticeRef = useRef(onNotice);
+  noticeRef.current = onNotice;
+  const loadedKeyRef = useRef<string>("");
 
   const loadComments = useCallback(
     async (
@@ -79,16 +82,21 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
           setFloorMap({});
         }
       } catch (err: unknown) {
-        onNotice(`加载评论失败: ${String(err)}`);
+        noticeRef.current(`加载评论失败: ${String(err)}`);
       } finally {
         setLoading(false);
       }
     },
-    [onNotice],
+    [],
   );
 
+  const targetType = target?.resourceType ?? "";
+  const targetId = target?.resourceId ?? "";
+  const targetTitle = target?.title ?? "";
+
   useEffect(() => {
-    if (target === null) {
+    if (targetType === "" || targetId === "") {
+      loadedKeyRef.current = "";
       setComments([]);
       setTotal(0);
       setHasMore(false);
@@ -96,8 +104,19 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
       setFloorMap({});
       return;
     }
-    void loadComments(target, sort, 1, null, false);
-  }, [target, sort, loadComments]);
+    const key = `${targetType}:${targetId}:${sort}`;
+    if (loadedKeyRef.current === key) {
+      return;
+    }
+    loadedKeyRef.current = key;
+    void loadComments(
+      { resourceType: targetType as CommentResourceType, resourceId: targetId, title: targetTitle },
+      sort,
+      1,
+      null,
+      false,
+    );
+  }, [targetType, targetId, targetTitle, sort, loadComments]);
 
   async function loadFloor(commentId: string) {
     if (target === null) {

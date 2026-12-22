@@ -8,6 +8,7 @@ import {
   Play,
   Radar,
   Radio,
+  RefreshCw,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -16,18 +17,41 @@ import { RoamingModeBar } from "../components/RoamingModeBar";
 import type { AuthSessionStatus, PlayableItem, PlaylistSummary, TrackSummary } from "../types";
 import { formatDurationMs } from "../utils/format";
 
-type HomeDeckKey = "liked" | "roaming" | "daily" | "radar";
+export type HomeDeckKey = "liked" | "roaming" | "daily" | "radar";
+
+const sessionDeckCache = new Map<string, TrackSummary[]>();
+let sessionDailyCover: string | null = null;
+let sessionActiveDeck: HomeDeckKey = "liked";
+
+export function appendTracksToHomeCache(cacheKey: string, nextTracks: TrackSummary[]): void {
+  const existing = sessionDeckCache.get(cacheKey);
+  if (!existing) return;
+  const seen = new Set(existing.map((t) => t.id));
+  const merged = [...existing];
+  for (const t of nextTracks) {
+    if (!seen.has(t.id)) {
+      seen.add(t.id);
+      merged.push(t);
+    }
+  }
+  sessionDeckCache.set(cacheKey, merged);
+}
 
 interface HomeGalleryViewProps {
   auth: AuthSessionStatus | null;
   playlists: PlaylistSummary[];
   likedIds: Set<string>;
+  roamingAppendSeq: number;
   onToggleLike: (track: TrackSummary) => void;
   onAddToPlaylist: (track: TrackSummary) => void;
   onOpenComments: (track: TrackSummary) => void;
   onEnqueueItem: (item: PlayableItem) => void;
   onStartHeartbeat: () => void;
-  onPlayTracks: (tracks: TrackSummary[], startIndex: number) => void;
+  onPlayTracks: (
+    tracks: TrackSummary[],
+    startIndex: number,
+    roamingMeta?: { mode: string; subMode: string | null; cacheKey: string },
+  ) => void;
   onNotice: (msg: string) => void;
 }
 
@@ -35,6 +59,7 @@ export function HomeGalleryView({
   auth,
   playlists,
   likedIds,
+  roamingAppendSeq,
   onToggleLike,
   onAddToPlaylist,
   onOpenComments,
@@ -43,68 +68,99 @@ export function HomeGalleryView({
   onPlayTracks,
   onNotice,
 }: HomeGalleryViewProps) {
-  const [activeDeck, setActiveDeck] = useState<HomeDeckKey>("liked");
+  const [activeDeck, setActiveDeckState] = useState<HomeDeckKey>(sessionActiveDeck);
   const [tracks, setTracks] = useState<TrackSummary[]>([]);
   const [visibleCount, setVisibleCount] = useState(30);
   const [loading, setLoading] = useState(false);
   const [roamingMode, setRoamingMode] = useState("DEFAULT");
   const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
   const [roamingLabel, setRoamingLabel] = useState("默认漫游");
-  const [dailyCover, setDailyCover] = useState<string | null>(null);
-  const loadedKeyRef = useRef<string>("");
+  const [dailyCover, setDailyCover] = useState<string | null>(sessionDailyCover);
   const noticeRef = useRef(onNotice);
   noticeRef.current = onNotice;
 
   const likedPlaylist = playlists[0] ?? null;
   const likedPlaylistId = likedPlaylist?.id ?? null;
   const todayNum = new Date().getDate();
+  const isLoggedIn = auth?.logged_in === true;
+
+  function setActiveDeck(next: HomeDeckKey) {
+    sessionActiveDeck = next;
+    setActiveDeckState(next);
+  }
+
+  const getCacheKey = useCallback(
+    (deck: HomeDeckKey, rMode: string, rSub: string | null): string => {
+      if (deck === "liked") return `liked:${likedPlaylistId ?? ""}`;
+      if (deck === "roaming") return `roaming:${rMode}:${rSub ?? ""}`;
+      return deck;
+    },
+    [likedPlaylistId],
+  );
 
   const loadDeck = useCallback(
-    async (deck: HomeDeckKey, rMode: string, rSub: string | null) => {
-      if (!auth?.logged_in) {
-        loadedKeyRef.current = "";
+    async (deck: HomeDeckKey, rMode: string, rSub: string | null, forceRefresh: boolean) => {
+      if (!isLoggedIn) {
         setTracks([]);
         return;
       }
-      const key = `${deck}:${likedPlaylistId ?? ""}:${rMode}:${rSub ?? ""}`;
-      if (loadedKeyRef.current === key) {
+      if (deck === "liked" && likedPlaylistId === null) {
+        setTracks([]);
         return;
       }
-      loadedKeyRef.current = key;
+      const cacheKey = getCacheKey(deck, rMode, rSub);
+      if (!forceRefresh && sessionDeckCache.has(cacheKey)) {
+        const cached = sessionDeckCache.get(cacheKey) ?? [];
+        setTracks(cached);
+        setVisibleCount((prev) => Math.max(30, Math.min(prev, cached.length || 30)));
+        return;
+      }
       setLoading(true);
       setVisibleCount(30);
       try {
-        if (deck === "liked") {
-          if (likedPlaylistId === null) {
-            setTracks([]);
-            return;
-          }
+        let fetched: TrackSummary[] = [];
+        if (deck === "liked" && likedPlaylistId !== null) {
           const detail = await bitariaApi.playlistDetail(likedPlaylistId);
-          setTracks(detail.tracks);
+          fetched = detail.tracks;
         } else if (deck === "roaming") {
-          const list = await bitariaApi.personalFmMode(rMode, rSub, 12);
-          setTracks(list);
+          fetched = await bitariaApi.personalFmMode(rMode, rSub, 12);
         } else if (deck === "daily") {
-          const list = await bitariaApi.dailyRecommend();
-          setTracks(list);
-          if (list[0]?.cover_url) setDailyCover(list[0].cover_url);
+          fetched = await bitariaApi.dailyRecommend();
+          if (fetched[0]?.cover_url) {
+            sessionDailyCover = fetched[0].cover_url;
+            setDailyCover(fetched[0].cover_url);
+          }
         } else {
-          const list = await bitariaApi.personalFmMode("EXPLORE", null, 12);
-          setTracks(list);
+          fetched = await bitariaApi.personalFmMode("EXPLORE", null, 12);
+        }
+        sessionDeckCache.set(cacheKey, fetched);
+        setTracks(fetched);
+        if (forceRefresh && (deck === "roaming" || deck === "radar") && fetched.length > 0) {
+          const modeForMeta = deck === "radar" ? "EXPLORE" : rMode;
+          const subForMeta = deck === "radar" ? null : rSub;
+          onPlayTracks(fetched, 0, { mode: modeForMeta, subMode: subForMeta, cacheKey });
         }
       } catch (err: unknown) {
-        loadedKeyRef.current = "";
         noticeRef.current(`加载首页内容失败: ${String(err)}`);
       } finally {
         setLoading(false);
       }
     },
-    [auth?.logged_in, likedPlaylistId],
+    [isLoggedIn, likedPlaylistId, getCacheKey, onPlayTracks],
   );
 
   useEffect(() => {
-    void loadDeck(activeDeck, roamingMode, roamingSubMode);
+    void loadDeck(activeDeck, roamingMode, roamingSubMode, false);
   }, [activeDeck, roamingMode, roamingSubMode, loadDeck]);
+
+  useEffect(() => {
+    if (roamingAppendSeq === 0) return;
+    const key = getCacheKey(activeDeck, roamingMode, roamingSubMode);
+    const cached = sessionDeckCache.get(key);
+    if (cached) {
+      setTracks([...cached]);
+    }
+  }, [roamingAppendSeq, activeDeck, roamingMode, roamingSubMode, getCacheKey]);
 
   const visibleTracks = tracks.slice(0, visibleCount);
   const hasMore = visibleCount < tracks.length;
@@ -117,13 +173,30 @@ export function HomeGalleryView({
     }
   }
 
+  function handlePlayDeck(startIndex: number) {
+    if (tracks.length === 0) return;
+    if (activeDeck === "roaming" || activeDeck === "radar") {
+      const modeForMeta = activeDeck === "radar" ? "EXPLORE" : roamingMode;
+      const subForMeta = activeDeck === "radar" ? null : roamingSubMode;
+      const cacheKey = getCacheKey(activeDeck, roamingMode, roamingSubMode);
+      onPlayTracks(tracks, startIndex, { mode: modeForMeta, subMode: subForMeta, cacheKey });
+      return;
+    }
+    onPlayTracks(tracks, startIndex);
+  }
+
   async function handleTrashRoaming(track: TrackSummary) {
     try {
       await bitariaApi.fmTrash(track.id);
-      setTracks((prev) => prev.filter((item) => item.id !== track.id));
-      onNotice(`已将「${track.title}」移出漫游推荐`);
+      const key = getCacheKey(activeDeck, roamingMode, roamingSubMode);
+      setTracks((prev) => {
+        const next = prev.filter((item) => item.id !== track.id);
+        sessionDeckCache.set(key, next);
+        return next;
+      });
+      noticeRef.current(`已将「${track.title}」移出漫游推荐`);
     } catch (err: unknown) {
-      onNotice(`不喜欢操作失败: ${String(err)}`);
+      noticeRef.current(`不喜欢操作失败: ${String(err)}`);
     }
   }
 
@@ -145,7 +218,7 @@ export function HomeGalleryView({
               HOME · FOR YOU
             </p>
             <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">
-              {auth?.logged_in ? `欢迎回来，${auth.nickname ?? "聆听者"}` : "开始你的无损聆听"}
+              {isLoggedIn ? `欢迎回来，${auth?.nickname ?? "聆听者"}` : "开始你的无损聆听"}
             </h1>
           </div>
           <button
@@ -237,7 +310,7 @@ export function HomeGalleryView({
                   <Radio className="h-4 w-4 text-sky-100" />
                 </span>
                 <span className="rounded-full bg-black/35 px-2.5 py-1 text-[10px] text-sky-100 backdrop-blur-md">
-                  FM 漫游
+                  无限续播
                 </span>
               </div>
               <div>
@@ -310,7 +383,7 @@ export function HomeGalleryView({
                   <Radar className="h-4 w-4 text-emerald-100" />
                 </span>
                 <span className="rounded-full bg-black/35 px-2.5 py-1 text-[10px] text-emerald-200 backdrop-blur-md">
-                  宝藏雷达
+                  自动衍生
                 </span>
               </div>
               <div>
@@ -326,22 +399,43 @@ export function HomeGalleryView({
             <div>
               <h2 className="text-lg font-semibold text-white">{deckHeading}</h2>
               <p className="mt-0.5 text-xs text-zinc-500">
-                {loading ? "正在加载曲目..." : `共 ${tracks.length} 首曲目 · 点击上方卡片原地切换`}
+                {loading
+                  ? "正在加载曲目..."
+                  : activeDeck === "roaming" || activeDeck === "radar"
+                    ? `当前已缓存 ${tracks.length} 首 · 播至末尾自动衍生续播`
+                    : `共 ${tracks.length} 首曲目 · 点击上方卡片原地切换`}
               </p>
             </div>
-            {tracks.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onPlayTracks(tracks, 0)}
-                className={
-                  "flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs " +
-                  "font-semibold text-zinc-950 transition hover:bg-zinc-200"
-                }
-              >
-                <Play className="h-3.5 w-3.5" fill="currentColor" />
-                <span>播放全部 ({tracks.length})</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {isLoggedIn && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void loadDeck(activeDeck, roamingMode, roamingSubMode, true)}
+                  className={
+                    "flex items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 py-1.5 text-xs " +
+                    "text-zinc-200 transition hover:bg-white/[0.14] disabled:opacity-50"
+                  }
+                  title="刷新当前列表（漫游/雷达将重新起播新批次）"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+                  <span>刷新</span>
+                </button>
+              )}
+              {tracks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handlePlayDeck(0)}
+                  className={
+                    "flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs " +
+                    "font-semibold text-zinc-950 transition hover:bg-zinc-200"
+                  }
+                >
+                  <Play className="h-3.5 w-3.5" fill="currentColor" />
+                  <span>播放全部 ({tracks.length})</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {activeDeck === "roaming" && (
@@ -357,12 +451,22 @@ export function HomeGalleryView({
             />
           )}
 
-          {!auth?.logged_in ? (
-            <div className="squircle-card bg-white/[0.03] px-8 py-12 text-center text-xs text-zinc-500">
+          {!isLoggedIn ? (
+            <div
+              className={
+                "rounded-2xl border border-white/[0.07] bg-white/[0.03] " +
+                "px-8 py-12 text-center text-xs text-zinc-500"
+              }
+            >
               点击右上角登录后，首页将自动加载你的红心歌单、私人漫游、每日推荐与私人雷达
             </div>
           ) : tracks.length === 0 && !loading ? (
-            <div className="squircle-card bg-white/[0.03] px-8 py-12 text-center text-xs text-zinc-500">
+            <div
+              className={
+                "rounded-2xl border border-white/[0.07] bg-white/[0.03] " +
+                "px-8 py-12 text-center text-xs text-zinc-500"
+              }
+            >
               当前栏目暂无可展示曲目
             </div>
           ) : (
@@ -377,7 +481,7 @@ export function HomeGalleryView({
                 return (
                   <div
                     key={`${t.id}-${idx}`}
-                    onDoubleClick={() => onPlayTracks(tracks, idx)}
+                    onDoubleClick={() => handlePlayDeck(idx)}
                     className={
                       "group flex items-center gap-3.5 rounded-2xl px-3 py-2.5 " +
                       "text-xs transition hover:bg-white/[0.05]"
@@ -413,7 +517,7 @@ export function HomeGalleryView({
                     <div className="flex items-center gap-1.5 opacity-80 transition group-hover:opacity-100">
                       <button
                         type="button"
-                        onClick={() => onPlayTracks(tracks, idx)}
+                        onClick={() => handlePlayDeck(idx)}
                         className={
                           "flex items-center gap-1 rounded-full bg-white px-3 py-1 " +
                           "text-[11px] font-semibold text-zinc-950 hover:bg-zinc-200"

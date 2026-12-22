@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ChevronLeft,
   Disc3,
   History,
   Minus,
@@ -55,7 +56,9 @@ interface SignalPathBarProps {
   auth: AuthSessionStatus | null;
   activeView: NavView;
   nowPlayingOpen: boolean;
+  canGoBack: boolean;
   searchKeywords: string;
+  onGoBack: () => void;
   onSelectView: (view: Exclude<NavView, "playlist_detail">) => void;
   onSearchKeywordsChange: (keywords: string) => void;
   onSearchSubmit: (overrideKeywords?: string) => void;
@@ -71,7 +74,9 @@ export function SignalPathBar({
   auth,
   activeView,
   nowPlayingOpen,
+  canGoBack,
   searchKeywords,
+  onGoBack,
   onSelectView,
   onSearchKeywordsChange,
   onSearchSubmit,
@@ -172,7 +177,7 @@ export function SignalPathBar({
         "border-b border-[var(--ba-border-subtle)] bg-[var(--ba-bg-base)]/95 pl-5 pr-2 backdrop-blur-xl"
       }
     >
-      <div className="flex min-w-0 items-center gap-5">
+      <div className="flex min-w-0 items-center gap-4">
         <button
           type="button"
           onClick={() => onSelectView("home")}
@@ -180,6 +185,21 @@ export function SignalPathBar({
         >
           <Disc3 className="h-4 w-4 text-[var(--ba-accent)]" />
           <span className="text-sm font-semibold tracking-wide text-[var(--ba-text-primary)]">BitAria</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!canGoBack}
+          onClick={onGoBack}
+          title="返回上一页"
+          className={
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition " +
+            (canGoBack
+              ? "bg-white/[0.08] text-zinc-200 hover:bg-white/[0.16]"
+              : "cursor-default bg-white/[0.03] text-zinc-600")
+          }
+        >
+          <ChevronLeft className="h-4 w-4" />
         </button>
 
         <nav className="flex items-center gap-1">
