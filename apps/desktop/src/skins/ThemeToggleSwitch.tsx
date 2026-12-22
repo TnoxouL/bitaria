@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { Moon, Sun } from "lucide-react";
 import { usePluginManager } from "../plugins/registry";
 
@@ -6,7 +7,20 @@ export function ThemeToggleSwitch() {
   const isDark = mgr.activeTheme.colorScheme === "dark";
 
   function handleToggle() {
-    mgr.setActiveThemeId(isDark ? "builtin.swiss-paper" : "builtin.obsidian-gallery");
+    const nextId = isDark ? "builtin.swiss-paper" : "builtin.obsidian-gallery";
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => unknown;
+    };
+    const reduced = document.documentElement.dataset.baReduceMotion === "true";
+    if (!reduced && typeof doc.startViewTransition === "function") {
+      doc.startViewTransition(() => {
+        flushSync(() => {
+          mgr.setActiveThemeId(nextId);
+        });
+      });
+    } else {
+      mgr.setActiveThemeId(nextId);
+    }
   }
 
   return (

@@ -5,6 +5,7 @@ import {
   Heart,
   HeartPulse,
   Languages,
+  ListOrdered,
   ListPlus,
   MessageSquare,
   Minimize2,
@@ -21,6 +22,7 @@ import type { SlotComponentProps } from "../plugins/sdk";
 import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
 import { ArtistTextLink } from "../components/ArtistTextLink";
+import { TonearmSvg } from "../ui/TonearmSvg";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
@@ -160,50 +162,11 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
       >
         <section className="col-span-6 flex flex-col items-start">
           <div className="relative flex items-center pt-6">
-            <svg
-              width="126"
-              height="164"
-              viewBox="0 0 126 164"
-              fill="none"
-              aria-hidden="true"
-              style={{ transformOrigin: "26px 24px" }}
-              className={
-                "pointer-events-none absolute -top-5 left-[292px] z-20 drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] " +
-                "transition-transform duration-700 [transition-timing-function:var(--ba-ease-s)] " +
-                (isPlaying ? "rotate-[6deg]" : "-rotate-[22deg]")
-              }
-            >
-              <circle cx="26" cy="24" r="18" fill="#272420" stroke="#a8a29e" strokeOpacity="0.45" strokeWidth="2" />
-              <circle cx="26" cy="24" r="9" fill="#d6d3d1" />
-              <circle cx="26" cy="24" r="3.5" fill="#1c1917" />
-              <path
-                d="M28 38 L52 104 L42 134"
-                stroke="#e7e5e4"
-                strokeWidth="5.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M28 38 L52 104 L42 134"
-                stroke="#78716c"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <rect
-                x="30"
-                y="126"
-                width="16"
-                height="24"
-                rx="4"
-                transform="rotate(20 38 138)"
-                fill="#292524"
-                stroke="#fcd34d"
-                strokeOpacity="0.65"
-                strokeWidth="1.4"
-              />
-              <circle cx="35" cy="146" r="2" fill="#fde68a" />
-            </svg>
+            <TonearmSvg
+              playing={isPlaying}
+              light={isLight}
+              className="absolute -top-6 left-[274px] z-20"
+            />
 
             <div
               className={
@@ -337,14 +300,24 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   "ba-btn flex h-10 w-10 items-center justify-center rounded-full " +
                   "text-stone-400 hover:bg-white/8 hover:text-stone-100"
                 }
-                title="切换播放模式"
+                title={
+                  settings.play_mode === "shuffle"
+                    ? "随机播放"
+                    : settings.play_mode === "repeat_one"
+                      ? "单曲循环"
+                      : settings.play_mode === "repeat_all"
+                        ? "列表循环"
+                        : "顺序播放"
+                }
               >
                 {settings.play_mode === "shuffle" ? (
                   <Shuffle className="h-4 w-4" />
                 ) : settings.play_mode === "repeat_one" ? (
                   <Repeat1 className="h-4 w-4" />
-                ) : (
+                ) : settings.play_mode === "repeat_all" ? (
                   <Repeat className="h-4 w-4" />
+                ) : (
+                  <ListOrdered className="h-4 w-4" />
                 )}
               </button>
 

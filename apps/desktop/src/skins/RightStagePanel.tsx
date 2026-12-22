@@ -5,6 +5,7 @@ import {
   HeartPulse,
   Languages,
   ListMusic,
+  ListOrdered,
   Maximize2,
   MessageSquare,
   Pause,
@@ -260,8 +261,10 @@ export function RightStagePanel({
               <Shuffle className="h-4 w-4" />
             ) : settings.play_mode === "repeat_one" ? (
               <Repeat1 className="h-4 w-4" />
-            ) : (
+            ) : settings.play_mode === "repeat_all" ? (
               <Repeat className="h-4 w-4" />
+            ) : (
+              <ListOrdered className="h-4 w-4" />
             )}
           </button>
 

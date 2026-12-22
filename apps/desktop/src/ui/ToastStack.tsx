@@ -7,12 +7,17 @@ export interface ToastItem {
   id: number;
   message: string;
   kind: ToastKind;
+  exiting: boolean;
 }
 
 type ToastListener = (items: ToastItem[]) => void;
 
+const TOAST_LIFETIME_MS = 3800;
+const TOAST_EXIT_MS = 240;
+
 let nextToastId = 1;
 let toastStore: ToastItem[] = [];
+let hoverPaused = false;
 const listeners = new Set<ToastListener>();
 const timers = new Map<number, number>();
 
@@ -30,14 +35,33 @@ function inferToastKind(message: string): ToastKind {
   return "info";
 }
 
+function scheduleDismiss(id: number, delayMs: number) {
+  const old = timers.get(id);
+  if (old !== undefined) window.clearTimeout(old);
+  const timer = window.setTimeout(() => {
+    if (hoverPaused) {
+      scheduleDismiss(id, 900);
+      return;
+    }
+    dismissToast(id);
+  }, delayMs);
+  timers.set(id, timer);
+}
+
 export function dismissToast(id: number) {
-  const timer = timers.get(id);
-  if (timer !== undefined) {
-    window.clearTimeout(timer);
+  const old = timers.get(id);
+  if (old !== undefined) {
+    window.clearTimeout(old);
     timers.delete(id);
   }
-  toastStore = toastStore.filter((item) => item.id !== id);
+  const target = toastStore.find((t) => t.id === id);
+  if (!target || target.exiting) return;
+  toastStore = toastStore.map((t) => (t.id === id ? { ...t, exiting: true } : t));
   notifyListeners();
+  window.setTimeout(() => {
+    toastStore = toastStore.filter((t) => t.id !== id);
+    notifyListeners();
+  }, TOAST_EXIT_MS);
 }
 
 export function pushToast(message: string | null, kind?: ToastKind) {
@@ -48,18 +72,19 @@ export function pushToast(message: string | null, kind?: ToastKind) {
     id,
     message: clean,
     kind: kind ?? inferToastKind(clean),
+    exiting: false,
   };
-  toastStore = [...toastStore.slice(-4), item];
+  const active = toastStore.filter((t) => !t.exiting);
+  if (active.length >= 4) {
+    dismissToast(active[0].id);
+  }
+  toastStore = [...toastStore, item];
   notifyListeners();
-  const timer = window.setTimeout(() => {
-    dismissToast(id);
-  }, 4200);
-  timers.set(id, timer);
+  scheduleDismiss(id, TOAST_LIFETIME_MS);
 }
 
 export function ToastStack() {
   const [items, setItems] = useState<ToastItem[]>(toastStore);
-  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     listeners.add(setItems);
@@ -72,19 +97,26 @@ export function ToastStack() {
 
   return (
     <div
-      onMouseEnter={() => setExpanded(true)}
-      onMouseLeave={() => setExpanded(false)}
+      onMouseEnter={() => {
+        hoverPaused = true;
+      }}
+      onMouseLeave={() => {
+        hoverPaused = false;
+      }}
       className={
-        "pointer-events-none fixed bottom-6 left-1/2 z-[90] flex w-[min(420px,92vw)] " +
-        "-translate-x-1/2 flex-col-reverse items-center"
+        "pointer-events-none fixed bottom-6 left-1/2 z-[90] flex w-[min(430px,92vw)] " +
+        "-translate-x-1/2 flex-col items-center gap-2"
       }
     >
-      {items.map((toast, idx) => {
-        const fromFront = items.length - 1 - idx;
-        const scale = expanded ? 1 : Math.max(0.88, 1 - fromFront * 0.045);
-        const offsetY = expanded ? 0 : fromFront * 10;
-        const opacity = expanded ? 1 : Math.max(0.45, 1 - fromFront * 0.22);
-
+      {items.map((toast) => {
+        const barColor =
+          toast.kind === "success"
+            ? "bg-emerald-400"
+            : toast.kind === "error"
+              ? "bg-rose-400"
+              : toast.kind === "warning"
+                ? "bg-amber-400"
+                : "bg-sky-400";
         const icon =
           toast.kind === "success" ? (
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
@@ -99,24 +131,20 @@ export function ToastStack() {
         return (
           <div
             key={toast.id}
-            style={{
-              transform: `translateY(${offsetY}px) scale(${scale})`,
-              opacity,
-              marginBottom: expanded ? 8 : fromFront === 0 ? 0 : -44,
-              zIndex: 100 - fromFront,
-            }}
             className={
               "pointer-events-auto w-full transition-all duration-300 " +
-              "[transition-timing-function:var(--ba-ease-spring)]"
+              "[transition-timing-function:var(--ba-ease-spring)] " +
+              (toast.exiting ? "ba-pcl-toast-out" : "ba-pcl-toast-in")
             }
           >
             <div
               className={
-                "squircle-card flex items-center gap-3 border border-white/10 " +
-                "bg-[var(--ba-bg-elevated)]/95 px-4 py-3 text-xs text-[var(--ba-text-primary)] " +
-                "shadow-[0_14px_38px_rgba(0,0,0,0.28)] backdrop-blur-2xl"
+                "squircle-card relative flex items-center gap-3 overflow-hidden border border-white/10 " +
+                "bg-[var(--ba-bg-elevated)]/95 py-2.5 pl-4 pr-3 text-xs text-[var(--ba-text-primary)] " +
+                "shadow-[0_12px_32px_rgba(0,0,0,0.26)] backdrop-blur-2xl"
               }
             >
+              <span className={`absolute bottom-2 left-1.5 top-2 w-[3.5px] rounded-full ${barColor}`} />
               {icon}
               <span className="min-w-0 flex-1 leading-snug">{toast.message}</span>
               <button
