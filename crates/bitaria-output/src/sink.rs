@@ -40,6 +40,8 @@ pub trait AudioOutputSink: Send {
 
     fn pause(&mut self) -> Result<SignalPathSnapshot, OutputError>;
 
+    fn resume(&mut self) -> Result<SignalPathSnapshot, OutputError>;
+
     fn flush(&mut self) -> Result<SignalPathSnapshot, OutputError>;
 
     fn refresh_signal_path(&mut self) -> SignalPathSnapshot;
@@ -146,9 +148,13 @@ pub struct DualModeAudioOutput<T, F> {
     current_format: Option<AuthoritativeStreamFormat>,
     last_host_state: Option<WireSignalPathState>,
     active_generation: u64,
+    is_paused: bool,
+    consecutive_zero_writes: u32,
     requested_quality: Option<AudioQualityTier>,
     source_origin: SourceOriginTag,
 }
+
+const ZERO_WRITE_HEALTH_PROBE_THRESHOLD: u32 = 16;
 
 impl<T, F> DualModeAudioOutput<T, F>
 where
@@ -167,6 +173,8 @@ where
             current_format: None,
             last_host_state: None,
             active_generation: 0,
+            is_paused: false,
+            consecutive_zero_writes: 0,
             requested_quality: None,
             source_origin: SourceOriginTag::OfficialOriginal,
         }
@@ -290,6 +298,7 @@ where
 
         if !self.transport.is_connected() {
             if self.connect_and_handshake().is_err() {
+                self.last_host_state = None;
                 return Ok(None);
             }
             match self.query_host_signal_path() {
@@ -301,26 +310,32 @@ where
                 }
                 Err(_) => {
                     self.transport.disconnect();
+                    self.last_host_state = None;
                     return Ok(None);
                 }
             }
-        } else if self.active_route == ActiveOutputRoute::FallbackShared {
+        } else {
             let state = match self.query_host_signal_path() {
                 Ok(s) => s,
                 Err(_) => {
                     if self.connect_and_handshake().is_err() {
+                        self.last_host_state = None;
                         return Ok(None);
                     }
                     match self.query_host_signal_path() {
                         Ok(s) => s,
                         Err(_) => {
                             self.transport.disconnect();
+                            self.last_host_state = None;
                             return Ok(None);
                         }
                     }
                 }
             };
             if state.operating_mode == WireOperatingMode::GamingBypass {
+                if self.active_route == ActiveOutputRoute::ExternalHost {
+                    self.quiesce_host_before_gaming_bypass();
+                }
                 self.last_host_state = Some(state);
                 return Ok(None);
             }
@@ -331,6 +346,7 @@ where
             Ok(next_gen) => next_gen,
             Err(_) => {
                 self.transport.disconnect();
+                self.last_host_state = None;
                 return Ok(None);
             }
         };
@@ -343,20 +359,34 @@ where
             Ok(resp) => resp,
             Err(_) => {
                 self.transport.disconnect();
+                self.last_host_state = None;
                 return Ok(None);
             }
         };
-        let state = match self.expect_signal_path_response(response) {
+        let mut state = match self.expect_signal_path_response(response) {
             Ok(s) => s,
             Err(_) => {
                 self.transport.disconnect();
+                self.last_host_state = None;
                 return Ok(None);
             }
         };
 
         if state.operating_mode == WireOperatingMode::GamingBypass {
+            let _ = self.transport.send_control(&HostControlRequest::Pause);
             self.last_host_state = Some(state);
             return Ok(None);
+        }
+
+        if self.is_paused
+            && let Ok(resp) = self.transport.send_control(&HostControlRequest::Pause)
+            && let Ok(paused_state) = self.expect_signal_path_response(resp)
+        {
+            if paused_state.operating_mode == WireOperatingMode::GamingBypass {
+                self.last_host_state = Some(paused_state);
+                return Ok(None);
+            }
+            state = paused_state;
         }
 
         if self.fallback_configured {
@@ -366,6 +396,7 @@ where
         }
 
         self.active_route = ActiveOutputRoute::ExternalHost;
+        self.consecutive_zero_writes = 0;
         self.active_generation = if state.generation != 0 {
             state.generation
         } else {
@@ -375,8 +406,48 @@ where
         Ok(Some(state))
     }
 
-    fn activate_fallback(&mut self, bump_generation: bool) -> Result<(), OutputError> {
+    fn quiesce_host_before_gaming_bypass(&mut self) {
+        if let Some(ref fmt) = self.current_format {
+            let wf = WireStreamFormat::from_authoritative(fmt);
+            if let Ok(next_gen) = self.transport.reset_ring_generation(wf) {
+                let _ = self.transport.send_control(&HostControlRequest::Flush {
+                    generation: next_gen,
+                });
+            }
+        }
+        let _ = self.transport.send_control(&HostControlRequest::Pause);
+    }
+
+    fn demote_to_gaming_bypass(
+        &mut self,
+        state: WireSignalPathState,
+        bump_generation: bool,
+    ) -> Result<(), OutputError> {
+        if self.active_route == ActiveOutputRoute::ExternalHost {
+            self.quiesce_host_before_gaming_bypass();
+        }
         self.active_route = ActiveOutputRoute::FallbackShared;
+        self.consecutive_zero_writes = 0;
+        self.last_host_state = Some(state);
+        self.last_probe_instant = Some(Instant::now());
+        if bump_generation || self.active_generation == 0 {
+            self.active_generation = self.active_generation.wrapping_add(1).max(1);
+        }
+        if let Some(ref fmt) = self.current_format
+            && !self.fallback_configured
+        {
+            self.fallback.configure_stream(fmt)?;
+            self.fallback_configured = true;
+            if self.is_paused {
+                let _ = self.fallback.pause();
+            }
+        }
+        Ok(())
+    }
+
+    fn activate_disconnected_fallback(&mut self, bump_generation: bool) -> Result<(), OutputError> {
+        self.active_route = ActiveOutputRoute::FallbackShared;
+        self.consecutive_zero_writes = 0;
         self.last_host_state = None;
         self.last_probe_instant = Some(Instant::now());
         if bump_generation || self.active_generation == 0 {
@@ -387,8 +458,48 @@ where
         {
             self.fallback.configure_stream(fmt)?;
             self.fallback_configured = true;
+            if self.is_paused {
+                let _ = self.fallback.pause();
+            }
         }
         Ok(())
+    }
+
+    fn unpause_external_host(&mut self) -> Result<Option<WireSignalPathState>, OutputError> {
+        let Some(ref fmt) = self.current_format else {
+            return Ok(None);
+        };
+        let wire_format = WireStreamFormat::from_authoritative(fmt);
+        let generation = self.active_generation.max(1);
+        let req = HostControlRequest::ConfigureStream {
+            format: wire_format,
+            generation,
+        };
+        match self.transport.send_control(&req) {
+            Ok(resp) => match self.expect_signal_path_response(resp) {
+                Ok(state) if state.operating_mode != WireOperatingMode::GamingBypass => {
+                    if state.generation != 0 {
+                        self.active_generation = state.generation;
+                    }
+                    self.last_host_state = Some(state.clone());
+                    Ok(Some(state))
+                }
+                Ok(state) => {
+                    self.demote_to_gaming_bypass(state, false)?;
+                    Ok(None)
+                }
+                Err(_) => {
+                    self.transport.disconnect();
+                    self.activate_disconnected_fallback(false)?;
+                    Ok(None)
+                }
+            },
+            Err(_) => {
+                self.transport.disconnect();
+                self.activate_disconnected_fallback(false)?;
+                Ok(None)
+            }
+        }
     }
 
     fn try_promote_if_due(&mut self) {
@@ -403,11 +514,13 @@ where
         }
 
         if !self.transport.is_connected() && self.connect_and_handshake().is_err() {
+            self.last_host_state = None;
             return;
         }
         match self.query_host_signal_path() {
             Ok(state) if state.operating_mode != WireOperatingMode::GamingBypass => {
                 self.active_route = ActiveOutputRoute::ExternalHost;
+                self.consecutive_zero_writes = 0;
                 if state.generation != 0 {
                     self.active_generation = state.generation;
                 }
@@ -418,6 +531,7 @@ where
             }
             Err(_) => {
                 self.transport.disconnect();
+                self.last_host_state = None;
             }
         }
     }
@@ -456,14 +570,24 @@ where
     }
 
     fn build_fallback_snapshot(&self) -> SignalPathSnapshot {
+        let gaming_bypass_connected = self.transport.is_connected()
+            && self
+                .last_host_state
+                .as_ref()
+                .is_some_and(|s| s.operating_mode == WireOperatingMode::GamingBypass);
+        let (host_state, external_host_connected) = if gaming_bypass_connected {
+            (HostOperatingState::GamingBypass, true)
+        } else {
+            (HostOperatingState::OfflineSharedFallback, false)
+        };
         SignalPathSnapshot {
             requested_quality: self.requested_quality,
             source_origin: self.source_origin,
             authoritative_format: self.current_format.clone(),
             hardware_sample_rate_hz: self.fallback.hardware_sample_rate_hz(),
             output_route: OutputRouteKind::WindowsSharedFallback,
-            host_state: HostOperatingState::OfflineSharedFallback,
-            external_host_connected: false,
+            host_state,
+            external_host_connected,
             stream_generation: self.active_generation,
         }
     }
@@ -480,6 +604,8 @@ where
     ) -> Result<SignalPathSnapshot, OutputError> {
         format.validate()?;
         self.current_format = Some(format.clone());
+        self.is_paused = false;
+        self.consecutive_zero_writes = 0;
 
         if let Some(host_state) = self.try_configure_external_host(format)? {
             return Ok(self.build_host_snapshot(&host_state));
@@ -488,7 +614,6 @@ where
         self.fallback.configure_stream(format)?;
         self.fallback_configured = true;
         self.active_route = ActiveOutputRoute::FallbackShared;
-        self.last_host_state = None;
         self.last_probe_instant = Some(Instant::now());
         self.active_generation = self.active_generation.wrapping_add(1).max(1);
         Ok(self.build_fallback_snapshot())
@@ -499,30 +624,61 @@ where
             return Err(OutputError::StreamNotConfigured);
         }
 
+        if self.is_paused {
+            let _ = self.resume()?;
+        }
+
         if self.active_route == ActiveOutputRoute::FallbackShared {
             self.try_promote_if_due();
         } else if self.probe_due() {
             self.last_probe_instant = Some(Instant::now());
             match self.query_host_signal_path() {
                 Ok(state) if state.operating_mode == WireOperatingMode::GamingBypass => {
-                    self.activate_fallback(false)?;
+                    self.demote_to_gaming_bypass(state, false)?;
                 }
                 Ok(state) => {
                     self.last_host_state = Some(state);
                 }
                 Err(_) => {
                     self.transport.disconnect();
-                    self.activate_fallback(false)?;
+                    self.activate_disconnected_fallback(false)?;
                 }
             }
         }
 
         if self.active_route == ActiveOutputRoute::ExternalHost {
             match self.transport.write_ring_samples(samples) {
-                Ok(written) => return Ok(written),
+                Ok(0) if samples.len() >= 2 => {
+                    self.consecutive_zero_writes = self.consecutive_zero_writes.saturating_add(1);
+                    if self.consecutive_zero_writes >= ZERO_WRITE_HEALTH_PROBE_THRESHOLD {
+                        self.consecutive_zero_writes = 0;
+                        self.last_probe_instant = Some(Instant::now());
+                        match self.query_host_signal_path() {
+                            Ok(state)
+                                if state.operating_mode == WireOperatingMode::GamingBypass =>
+                            {
+                                self.demote_to_gaming_bypass(state, false)?;
+                            }
+                            Ok(state) => {
+                                self.last_host_state = Some(state);
+                                return Ok(0);
+                            }
+                            Err(_) => {
+                                self.transport.disconnect();
+                                self.activate_disconnected_fallback(false)?;
+                            }
+                        }
+                    } else {
+                        return Ok(0);
+                    }
+                }
+                Ok(written) => {
+                    self.consecutive_zero_writes = 0;
+                    return Ok(written);
+                }
                 Err(_) => {
                     self.transport.disconnect();
-                    self.activate_fallback(false)?;
+                    self.activate_disconnected_fallback(false)?;
                 }
             }
         }
@@ -537,6 +693,8 @@ where
     }
 
     fn pause(&mut self) -> Result<SignalPathSnapshot, OutputError> {
+        self.is_paused = true;
+        self.consecutive_zero_writes = 0;
         if self.active_route == ActiveOutputRoute::ExternalHost {
             match self.transport.send_control(&HostControlRequest::Pause) {
                 Ok(resp) => match self.expect_signal_path_response(resp) {
@@ -544,17 +702,17 @@ where
                         self.last_host_state = Some(state.clone());
                         return Ok(self.build_host_snapshot(&state));
                     }
-                    Ok(_) => {
-                        self.activate_fallback(false)?;
+                    Ok(state) => {
+                        self.demote_to_gaming_bypass(state, false)?;
                     }
                     Err(_) => {
                         self.transport.disconnect();
-                        self.activate_fallback(false)?;
+                        self.activate_disconnected_fallback(false)?;
                     }
                 },
                 Err(_) => {
                     self.transport.disconnect();
-                    self.activate_fallback(false)?;
+                    self.activate_disconnected_fallback(false)?;
                 }
             }
         }
@@ -565,7 +723,34 @@ where
         Ok(self.build_fallback_snapshot())
     }
 
+    fn resume(&mut self) -> Result<SignalPathSnapshot, OutputError> {
+        if self.current_format.is_none() {
+            return Err(OutputError::StreamNotConfigured);
+        }
+        self.is_paused = false;
+        self.consecutive_zero_writes = 0;
+
+        if self.active_route == ActiveOutputRoute::FallbackShared {
+            self.try_promote_if_due();
+        }
+
+        if self.active_route == ActiveOutputRoute::ExternalHost
+            && let Some(state) = self.unpause_external_host()?
+        {
+            return Ok(self.build_host_snapshot(&state));
+        }
+
+        if !self.fallback_configured
+            && let Some(ref fmt) = self.current_format
+        {
+            self.fallback.configure_stream(fmt)?;
+            self.fallback_configured = true;
+        }
+        Ok(self.build_fallback_snapshot())
+    }
+
     fn flush(&mut self) -> Result<SignalPathSnapshot, OutputError> {
+        self.consecutive_zero_writes = 0;
         if self.active_route == ActiveOutputRoute::ExternalHost {
             let wire_format = self
                 .current_format
@@ -590,23 +775,23 @@ where
                                     self.last_host_state = Some(state.clone());
                                     return Ok(self.build_host_snapshot(&state));
                                 }
-                                Ok(_) => {
-                                    self.activate_fallback(true)?;
+                                Ok(state) => {
+                                    self.demote_to_gaming_bypass(state, true)?;
                                 }
                                 Err(_) => {
                                     self.transport.disconnect();
-                                    self.activate_fallback(true)?;
+                                    self.activate_disconnected_fallback(true)?;
                                 }
                             },
                             Err(_) => {
                                 self.transport.disconnect();
-                                self.activate_fallback(true)?;
+                                self.activate_disconnected_fallback(true)?;
                             }
                         }
                     }
                     Err(_) => {
                         self.transport.disconnect();
-                        self.activate_fallback(true)?;
+                        self.activate_disconnected_fallback(true)?;
                     }
                 }
             }
@@ -632,13 +817,13 @@ where
                     self.last_host_state = Some(state);
                     return snap;
                 }
-                Ok(_) => {
-                    let _ = self.activate_fallback(false);
+                Ok(state) => {
+                    let _ = self.demote_to_gaming_bypass(state, false);
                     return self.build_fallback_snapshot();
                 }
                 Err(_) => {
                     self.transport.disconnect();
-                    let _ = self.activate_fallback(false);
+                    let _ = self.activate_disconnected_fallback(false);
                     return self.build_fallback_snapshot();
                 }
             }

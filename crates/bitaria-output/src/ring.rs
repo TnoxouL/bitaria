@@ -51,6 +51,21 @@ const _: () = assert!(std::mem::size_of::<RingHeader>() == RING_HEADER_BYTES);
 #[derive(Clone, Copy)]
 struct AlignedCacheLine([u8; 64]);
 
+struct OwnedAlignedRingStorage(*mut [AlignedCacheLine]);
+
+unsafe impl Send for OwnedAlignedRingStorage {}
+unsafe impl Sync for OwnedAlignedRingStorage {}
+
+impl Drop for OwnedAlignedRingStorage {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                drop(Box::from_raw(self.0));
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PcmReadOutcome {
     pub samples_read: usize,
@@ -99,7 +114,7 @@ fn parse_bit_depth(raw: u32) -> Result<SampleBitDepth, OutputError> {
 }
 
 pub fn required_ring_bytes(capacity_samples: u32) -> Result<usize, OutputError> {
-    if capacity_samples == 0 || !capacity_samples.is_power_of_two() {
+    if capacity_samples < 2 || !capacity_samples.is_power_of_two() {
         return Err(OutputError::InvalidRingCapacity(capacity_samples));
     }
     let slots_bytes = (capacity_samples as usize)
@@ -118,8 +133,9 @@ impl SharedPcmRing {
         validate_wire_format(initial_format)?;
         let total_bytes = required_ring_bytes(capacity_samples)?;
         let line_count = total_bytes.div_ceil(64);
-        let mut storage = vec![AlignedCacheLine([0_u8; 64]); line_count].into_boxed_slice();
-        let base_ptr = storage.as_mut_ptr().cast::<u8>();
+        let storage = vec![AlignedCacheLine([0_u8; 64]); line_count].into_boxed_slice();
+        let raw_slice = Box::into_raw(storage);
+        let base_ptr = (raw_slice as *mut AlignedCacheLine).cast::<u8>();
 
         let header = unsafe { &*base_ptr.cast::<RingHeader>() };
         header.meta.magic.store(RING_MAGIC, Ordering::Relaxed);
@@ -150,7 +166,7 @@ impl SharedPcmRing {
                 base_ptr,
                 byte_len: total_bytes,
                 capacity_samples,
-                _keepalive: Some(Box::new(storage)),
+                _keepalive: Some(Box::new(OwnedAlignedRingStorage(raw_slice))),
             }),
         })
     }
@@ -198,6 +214,11 @@ impl SharedPcmRing {
             return Err(OutputError::InvalidSharedRing(format!(
                 "mapped ring bytes {len} smaller than required {needed_bytes}"
             )));
+        }
+        if header.meta.meta_seq.load(Ordering::Acquire) < 2 {
+            return Err(OutputError::InvalidSharedRing(
+                "shared ring metadata sequence is uninitialized".into(),
+            ));
         }
 
         Ok(Self {
@@ -315,7 +336,11 @@ impl PcmRingProducer {
         }
 
         let available = (cap - used) as usize;
-        let to_write = samples.len().min(available);
+        let ch = (header.meta.channels.load(Ordering::Relaxed) as usize).max(1);
+        let to_write = (samples.len().min(available) / ch) * ch;
+        if to_write == 0 {
+            return 0;
+        }
         for (offset, &sample) in samples[..to_write].iter().enumerate() {
             let slot_index = ((write_idx as usize).wrapping_add(offset)) & mask;
             slots[slot_index].store(sample, Ordering::Relaxed);
@@ -343,6 +368,11 @@ impl PcmRingConsumer {
         let mut spins = 0_u32;
         loop {
             let seq1 = header.meta.meta_seq.load(Ordering::Acquire);
+            if seq1 < 2 {
+                return Err(OutputError::InvalidSharedRing(
+                    "shared ring metadata sequence is uninitialized".into(),
+                ));
+            }
             if seq1 & 1 != 0 {
                 spins += 1;
                 if spins > 1_000_000 {
@@ -424,7 +454,20 @@ impl PcmRingConsumer {
             }
 
             let available = (write_idx - read_idx).min(self.ring.capacity_samples() as u64);
-            let to_read = (available as usize).min(out.len());
+            let ch = usize::from(format.channels.max(1));
+            let to_read = ((available as usize).min(out.len()) / ch) * ch;
+            if to_read == 0 {
+                fence(Ordering::Acquire);
+                if header.meta.meta_seq.load(Ordering::Acquire) != seq1 {
+                    std::hint::spin_loop();
+                    continue;
+                }
+                return Ok(PcmReadOutcome {
+                    samples_read: 0,
+                    generation: seq1 >> 1,
+                    format,
+                });
+            }
             for (offset, dst) in out[..to_read].iter_mut().enumerate() {
                 let slot_index = ((read_idx as usize).wrapping_add(offset)) & mask;
                 *dst = slots[slot_index].load(Ordering::Relaxed);

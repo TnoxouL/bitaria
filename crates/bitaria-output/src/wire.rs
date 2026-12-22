@@ -7,6 +7,7 @@ pub const DEFAULT_CONTROL_PIPE_NAME: &str = r"\\.\pipe\daclock-control-v1";
 pub const DEFAULT_SHARED_RING_NAME: &str = r"Local\daclock-pcm-ring-v1";
 pub const HOST_IPC_PROTOCOL_VERSION: u32 = 1;
 pub const DEFAULT_CLIENT_NAME: &str = "bitaria";
+pub const TRANSPORT_STEREO_CHANNELS: u16 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireStreamFormat {
@@ -20,8 +21,22 @@ impl WireStreamFormat {
         Self {
             sample_rate_hz: format.sample_rate_hz,
             bit_depth: format.bit_depth,
-            channels: format.channels,
+            channels: TRANSPORT_STEREO_CHANNELS,
         }
+    }
+
+    pub fn validate(&self) -> Result<(), OutputError> {
+        if self.sample_rate_hz == 0 {
+            return Err(OutputError::FrameCodec(
+                "wire sample_rate_hz must be non-zero".into(),
+            ));
+        }
+        if self.channels == 0 {
+            return Err(OutputError::FrameCodec(
+                "wire channels must be non-zero".into(),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -94,6 +109,9 @@ pub enum HostControlResponse {
 }
 
 pub fn encode_control_request_line(request: &HostControlRequest) -> Result<String, OutputError> {
+    if let HostControlRequest::ConfigureStream { format, .. } = request {
+        format.validate()?;
+    }
     let mut line =
         serde_json::to_string(request).map_err(|err| OutputError::FrameCodec(err.to_string()))?;
     line.push('\n');
@@ -107,10 +125,20 @@ pub fn decode_control_request_line(line: &str) -> Result<HostControlRequest, Out
             "empty control request frame".into(),
         ));
     }
-    serde_json::from_str(trimmed).map_err(|err| OutputError::FrameCodec(err.to_string()))
+    let parsed: HostControlRequest =
+        serde_json::from_str(trimmed).map_err(|err| OutputError::FrameCodec(err.to_string()))?;
+    if let HostControlRequest::ConfigureStream { ref format, .. } = parsed {
+        format.validate()?;
+    }
+    Ok(parsed)
 }
 
 pub fn encode_control_response_line(response: &HostControlResponse) -> Result<String, OutputError> {
+    if let HostControlResponse::SignalPath { state } = response
+        && let Some(fmt) = &state.source_format
+    {
+        fmt.validate()?;
+    }
     let mut line =
         serde_json::to_string(response).map_err(|err| OutputError::FrameCodec(err.to_string()))?;
     line.push('\n');
@@ -124,5 +152,12 @@ pub fn decode_control_response_line(line: &str) -> Result<HostControlResponse, O
             "empty control response frame".into(),
         ));
     }
-    serde_json::from_str(trimmed).map_err(|err| OutputError::FrameCodec(err.to_string()))
+    let parsed: HostControlResponse =
+        serde_json::from_str(trimmed).map_err(|err| OutputError::FrameCodec(err.to_string()))?;
+    if let HostControlResponse::SignalPath { ref state } = parsed
+        && let Some(ref fmt) = state.source_format
+    {
+        fmt.validate()?;
+    }
+    Ok(parsed)
 }

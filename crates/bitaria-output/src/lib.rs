@@ -25,8 +25,9 @@ pub use windows_wasapi::WindowsWasapiSharedFallbackSink;
 pub use wire::{
     DEFAULT_CLIENT_NAME, DEFAULT_CONTROL_PIPE_NAME, DEFAULT_SHARED_RING_NAME,
     HOST_IPC_PROTOCOL_VERSION, HostControlErrorPayload, HostControlRequest, HostControlResponse,
-    WireOperatingMode, WireSignalPathState, WireStreamFormat, decode_control_request_line,
-    decode_control_response_line, encode_control_request_line, encode_control_response_line,
+    TRANSPORT_STEREO_CHANNELS, WireOperatingMode, WireSignalPathState, WireStreamFormat,
+    decode_control_request_line, decode_control_response_line, encode_control_request_line,
+    encode_control_response_line,
 };
 
 #[cfg(windows)]

@@ -1,8 +1,6 @@
 use std::mem::size_of;
 
-use windows::Win32::Foundation::{
-    CloseHandle, ERROR_PIPE_BUSY, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
-};
+use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_BUSY, HANDLE, INVALID_HANDLE_VALUE};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_NONE,
     OPEN_EXISTING, ReadFile, WriteFile,
@@ -114,8 +112,7 @@ impl WindowsExternalHostTransport {
         let handle = match attempt_open() {
             Ok(h) => h,
             Err(first_err) => {
-                let last_err = unsafe { GetLastError() };
-                if last_err == ERROR_PIPE_BUSY {
+                if first_err.code() == ERROR_PIPE_BUSY.to_hresult() {
                     let waited = unsafe { WaitNamedPipeW(PCWSTR(wide_name.as_ptr()), 150) };
                     if waited.as_bool() {
                         attempt_open()

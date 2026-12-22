@@ -103,7 +103,6 @@ struct ActiveWasapiStream {
     audio_client: IAudioClient,
     render_client: IAudioRenderClient,
     buffer_frames: u32,
-    source_channels: u16,
     started: bool,
 }
 
@@ -114,7 +113,7 @@ impl ActiveWasapiStream {
                 .map_err(|err| OutputError::FallbackSink(err.to_string()))?;
         let endpoint = unsafe { enumerator.GetDefaultAudioEndpoint(eRender, eConsole) }
             .map_err(|err| OutputError::FallbackSink(err.to_string()))?;
-        let audio_client = activate_audio_client(&endpoint)?;
+        let mut audio_client = activate_audio_client(&endpoint)?;
 
         let mix_rate_hz = match unsafe { audio_client.GetMixFormat() } {
             Ok(mix_ptr) if !mix_ptr.is_null() => {
@@ -128,7 +127,10 @@ impl ActiveWasapiStream {
         };
 
         let block_align = OUTPUT_CHANNELS * (OUTPUT_BITS_PER_SAMPLE / 8);
-        let avg_bytes_per_sec = format.sample_rate_hz * u32::from(block_align);
+        let avg_bytes_per_sec = format
+            .sample_rate_hz
+            .checked_mul(u32::from(block_align))
+            .ok_or_else(|| OutputError::FallbackSink("sample_rate_hz overflow".into()))?;
 
         let extensible = WAVEFORMATEXTENSIBLE {
             Format: WAVEFORMATEX {
@@ -159,6 +161,7 @@ impl ActiveWasapiStream {
         };
 
         if init_ext.is_err() {
+            audio_client = activate_audio_client(&endpoint)?;
             let basic = WAVEFORMATEX {
                 wFormatTag: WAVE_FORMAT_PCM as u16,
                 nChannels: OUTPUT_CHANNELS,
@@ -191,7 +194,6 @@ impl ActiveWasapiStream {
                 audio_client,
                 render_client,
                 buffer_frames,
-                source_channels: format.channels,
                 started: false,
             },
             mix_rate_hz,
@@ -202,8 +204,8 @@ impl ActiveWasapiStream {
         if samples.is_empty() {
             return Ok(0);
         }
-        let src_ch = usize::from(self.source_channels.max(1));
-        let input_frames = samples.len() / src_ch;
+        let ch = usize::from(OUTPUT_CHANNELS);
+        let input_frames = samples.len() / ch;
         if input_frames == 0 {
             return Ok(0);
         }
@@ -223,23 +225,17 @@ impl ActiveWasapiStream {
 
         let dst_bytes = unsafe { self.render_client.GetBuffer(frames_to_write as u32) }
             .map_err(|err| OutputError::FallbackSink(err.to_string()))?;
-        let dst_samples =
-            unsafe { std::slice::from_raw_parts_mut(dst_bytes.cast::<i32>(), frames_to_write * 2) };
-
-        if src_ch == 2 {
-            dst_samples.copy_from_slice(&samples[..frames_to_write * 2]);
-        } else if src_ch == 1 {
-            for (frame_idx, &mono) in samples[..frames_to_write].iter().enumerate() {
-                dst_samples[frame_idx * 2] = mono;
-                dst_samples[frame_idx * 2 + 1] = mono;
-            }
-        } else {
-            for frame_idx in 0..frames_to_write {
-                let base = frame_idx * src_ch;
-                dst_samples[frame_idx * 2] = samples[base];
-                dst_samples[frame_idx * 2 + 1] = samples[base + 1];
-            }
+        if dst_bytes.is_null() || !(dst_bytes as usize).is_multiple_of(std::mem::align_of::<i32>())
+        {
+            let _ = unsafe { self.render_client.ReleaseBuffer(0, 0) };
+            return Err(OutputError::FallbackSink(
+                "WASAPI GetBuffer returned null or unaligned PCM pointer".into(),
+            ));
         }
+        let sample_count = frames_to_write * ch;
+        let dst_samples =
+            unsafe { std::slice::from_raw_parts_mut(dst_bytes.cast::<i32>(), sample_count) };
+        dst_samples.copy_from_slice(&samples[..sample_count]);
 
         unsafe { self.render_client.ReleaseBuffer(frames_to_write as u32, 0) }
             .map_err(|err| OutputError::FallbackSink(err.to_string()))?;
@@ -250,7 +246,7 @@ impl ActiveWasapiStream {
             self.started = true;
         }
 
-        Ok(frames_to_write * src_ch)
+        Ok(sample_count)
     }
 
     fn pause(&mut self) -> Result<(), OutputError> {

@@ -17,10 +17,16 @@ use bitaria_protocol::{
     SignalPathSnapshot,
 };
 
-fn assert_fallback_snapshot(snap: &SignalPathSnapshot) {
+fn assert_offline_fallback_snapshot(snap: &SignalPathSnapshot) {
     assert!(!snap.external_host_connected);
     assert_eq!(snap.output_route, OutputRouteKind::WindowsSharedFallback);
     assert_eq!(snap.host_state, HostOperatingState::OfflineSharedFallback);
+}
+
+fn assert_gaming_bypass_snapshot(snap: &SignalPathSnapshot) {
+    assert!(snap.external_host_connected);
+    assert_eq!(snap.output_route, OutputRouteKind::WindowsSharedFallback);
+    assert_eq!(snap.host_state, HostOperatingState::GamingBypass);
 }
 
 fn sample_format(
@@ -232,6 +238,7 @@ fn shared_ring_preserves_16_24_32_bit_exact_integer_samples() {
         (-32_768) << 16,
         12_345,
         -23_456,
+        99_999,
     ];
     let p24: &[i32] = &[
         0x1234_5600,
@@ -241,7 +248,7 @@ fn shared_ring_preserves_16_24_32_bit_exact_integer_samples() {
         0x100,
         -0x100,
     ];
-    let p32: &[i32] = &[i32::MIN, -1, 0, 1, 0x55AA_55AA, -0x2555_AAAB, i32::MAX];
+    let p32: &[i32] = &[i32::MIN, -1, 0, 1, 0x55AA_55AA, -0x2555_AAAB, i32::MAX, 42];
     let cases = [
         (wire_fmt(44_100, SampleBitDepth::Pcm16, 2), 16_u32, p16),
         (wire_fmt(96_000, SampleBitDepth::Pcm24, 2), 24_u32, p24),
@@ -364,7 +371,7 @@ fn shared_ring_concurrent_wraparound_and_cross_generation_isolation() {
 
         let mut offset = 0;
         while offset < samples.len() {
-            let end = (offset + 17).min(samples.len());
+            let end = (offset + 18).min(samples.len());
             let written = producer.write_samples(&samples[offset..end]);
             if written == 0 {
                 thread::yield_now();
@@ -381,6 +388,7 @@ fn shared_ring_concurrent_wraparound_and_cross_generation_isolation() {
 
 struct MockHostState {
     online: bool,
+    paused: bool,
     hardware_sample_rate_hz: u32,
     integer_downsampled: bool,
     operating_mode: WireOperatingMode,
@@ -396,6 +404,7 @@ impl MockHostState {
             .expect("create mock host ring");
         Self {
             online,
+            paused: false,
             hardware_sample_rate_hz: 96_000,
             integer_downsampled: false,
             operating_mode: WireOperatingMode::SilentBypassBitPerfect,
@@ -501,15 +510,18 @@ impl ExternalHostTransport for MockExternalHostTransport {
             HostControlRequest::ConfigureStream { format, generation } => {
                 guard.source_format = Some(*format);
                 guard.generation = *generation;
+                guard.paused = false;
                 Ok(guard.signal_path_response())
             }
             HostControlRequest::Flush { generation } => {
                 guard.generation = *generation;
                 Ok(guard.signal_path_response())
             }
-            HostControlRequest::Pause | HostControlRequest::GetSignalPath => {
+            HostControlRequest::Pause => {
+                guard.paused = true;
                 Ok(guard.signal_path_response())
             }
+            HostControlRequest::GetSignalPath => Ok(guard.signal_path_response()),
         }
     }
 
@@ -656,7 +668,7 @@ fn dual_mode_fallbacks_on_gaming_bypass_or_disconnect_and_recovers_automatically
     let snap_offline = sink
         .configure_stream(&fmt_44k)
         .expect("configure while offline");
-    assert_fallback_snapshot(&snap_offline);
+    assert_offline_fallback_snapshot(&snap_offline);
 
     sink.write_all_samples(&[11, 22, 33, 44])
         .expect("write to fallback");
@@ -694,7 +706,7 @@ fn dual_mode_fallbacks_on_gaming_bypass_or_disconnect_and_recovers_automatically
     host_state.lock().unwrap().operating_mode = WireOperatingMode::GamingBypass;
 
     let snap_gaming = sink.refresh_signal_path();
-    assert_fallback_snapshot(&snap_gaming);
+    assert_gaming_bypass_snapshot(&snap_gaming);
 
     sink.write_all_samples(&[77, 88])
         .expect("write during gaming bypass");
@@ -726,7 +738,7 @@ fn dual_mode_fallbacks_on_gaming_bypass_or_disconnect_and_recovers_automatically
     sink.write_all_samples(&[99, 100])
         .expect("seamless fallback when pipe drops mid-stream");
     let snap_dropped = sink.refresh_signal_path();
-    assert_fallback_snapshot(&snap_dropped);
+    assert_offline_fallback_snapshot(&snap_dropped);
     assert_eq!(
         fallback_state.lock().unwrap().written_samples,
         vec![11, 22, 33, 44, 77, 88, 99, 100]
@@ -765,6 +777,27 @@ fn non_integer_rate_adapted_and_platform_default_sink_lifecycle() {
     assert_eq!(snap.host_state, HostOperatingState::SoftLimitedMixing);
     let paused_host = sink.pause().expect("pause external host");
     assert!(paused_host.external_host_connected);
+    assert!(host_state.lock().unwrap().paused);
+    let resumed_host = sink.resume().expect("resume external host");
+    assert!(resumed_host.external_host_connected);
+    assert_eq!(
+        resumed_host.stream_generation,
+        paused_host.stream_generation
+    );
+    assert!(!host_state.lock().unwrap().paused);
+
+    let mono_fmt = sample_format(48_000, 16, SampleBitDepth::Pcm16, 1);
+    let mono_snap = sink
+        .configure_stream(&mono_fmt)
+        .expect("configure mono source");
+    assert_eq!(
+        mono_snap.authoritative_format.as_ref().map(|f| f.channels),
+        Some(1)
+    );
+    assert_eq!(
+        host_state.lock().unwrap().source_format.map(|f| f.channels),
+        Some(2)
+    );
 
     let mut platform_sink = new_platform_dual_mode_output();
     let p_snap = platform_sink
