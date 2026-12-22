@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bitariaApi, subscribeCoreEvents } from "./api";
-import { type CommentTarget } from "./components/CommentsPanel";
+import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
 import { CloseIcon } from "./components/Icons";
+import { ListenTogetherPanel } from "./components/ListenTogetherPanel";
 import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
 import { LocalLibraryView } from "./components/LocalLibraryView";
 import { PlaylistModal, type PlaylistModalState } from "./components/PlaylistModal";
@@ -68,7 +69,6 @@ export function App() {
 
   const [nowPlayingOpen, setNowPlayingOpen] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
-  const [drawerTab, setDrawerTab] = useState<"queue" | "comments" | "together">("queue");
   const [desktopLyricsVisible, setDesktopLyricsVisible] = useState<boolean>(false);
   const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
   const [modal, setModal] = useState<PlaylistModalState>(null);
@@ -284,6 +284,8 @@ export function App() {
       prevEntry.view !== "local" &&
       prevEntry.view !== "downloads" &&
       prevEntry.view !== "settings" &&
+      prevEntry.view !== "comments" &&
+      prevEntry.view !== "together" &&
       prevEntry.view !== "playlist_detail"
     ) {
       const targetView = prevEntry.view;
@@ -301,7 +303,9 @@ export function App() {
       view !== "playlists" &&
       view !== "local" &&
       view !== "downloads" &&
-      view !== "settings"
+      view !== "settings" &&
+      view !== "comments" &&
+      view !== "together"
     ) {
       setNavRequest((prev) => ({ view, seq: prev.seq + 1 }));
     }
@@ -354,16 +358,13 @@ export function App() {
 
   function handleOpenComments(target: CommentTarget) {
     setCommentTarget(target);
-    setDrawerTab("comments");
-    setDrawerOpen(true);
+    setDrawerOpen(false);
+    handleSelectView("comments");
   }
 
-  function handleToggleDrawerTab(tab: "queue" | "comments" | "together") {
-    if (drawerOpen && drawerTab === tab) setDrawerOpen(false);
-    else {
-      setDrawerTab(tab);
-      setDrawerOpen(true);
-    }
+  function handleOpenListenTogether() {
+    setDrawerOpen(false);
+    handleSelectView("together");
   }
 
   async function handleStartIntelligenceFromTrack(track?: TrackSummary) {
@@ -571,10 +572,7 @@ export function App() {
         }),
       addToPlaylist: (track) => setModal({ mode: "add_track", tracks: [track] }),
       startIntelligence: handleStartIntelligenceFromTrack,
-      openListenTogether: () => {
-        setDrawerTab("together");
-        setDrawerOpen(true);
-      },
+      openListenTogether: handleOpenListenTogether,
       openNowPlaying: () => setNowPlayingOpen(true),
       closeNowPlaying: () => setNowPlayingOpen(false),
     },
@@ -698,6 +696,14 @@ export function App() {
                 onEnqueueItem={handleEnqueueItem}
                 onNotice={setStatusMessage}
               />
+            ) : activeView === "comments" ? (
+              <div className="flex min-h-0 flex-1 flex-col px-6 py-4">
+                <CommentsPanel target={commentTarget} onNotice={setStatusMessage} />
+              </div>
+            ) : activeView === "together" ? (
+              <div className="flex min-h-0 flex-1 flex-col px-6 py-4">
+                <ListenTogetherPanel auth={auth} progress={progress} queue={queue} onNotice={setStatusMessage} />
+              </div>
             ) : activeView === "settings" ? (
               <SettingsView
                 settings={settings}
@@ -737,9 +743,8 @@ export function App() {
           <RightStagePanel
             ctx={pluginContextValue}
             drawerOpen={drawerOpen}
-            drawerTab={drawerTab}
             desktopLyricsVisible={desktopLyricsVisible}
-            onToggleDrawerTab={handleToggleDrawerTab}
+            onToggleQueueDrawer={() => setDrawerOpen((v) => !v)}
             onToggleDesktopLyrics={() =>
               void bitariaApi
                 .toggleDesktopLyrics()
@@ -754,18 +759,12 @@ export function App() {
         )}
         <RightOverlayDrawer
           open={drawerOpen}
-          tab={drawerTab}
-          auth={auth}
-          progress={progress}
           queue={queue}
           playMode={settings.play_mode}
           localTrackMap={localTrackMap}
-          commentTarget={commentTarget}
-          onSelectTab={setDrawerTab}
           onClose={() => setDrawerOpen(false)}
           onPlayQueueIndex={(idx) => runTransport(bitariaApi.playQueueIndex(idx), "播放队列曲目")}
           onStop={() => runTransport(bitariaApi.stopPlayback(), "停止播放")}
-          onNotice={setStatusMessage}
         />
 
         <PlaylistModal

@@ -15,6 +15,8 @@ export type NavView =
   | "local"
   | "downloads"
   | "settings"
+  | "comments"
+  | "together"
   | "playlist_detail";
 
 export type AudioQualityTier =

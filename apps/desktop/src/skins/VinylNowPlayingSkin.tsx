@@ -10,14 +10,24 @@ import {
   Minimize2,
   Pause,
   Play,
+  Repeat,
+  Repeat1,
+  Shuffle,
   SkipBack,
   SkipForward,
   Users,
 } from "lucide-react";
 import type { SlotComponentProps } from "../plugins/sdk";
+import type { PlayMode } from "../types";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { SmoothScrubBar } from "./SmoothScrubBar";
+
+const MODE_ORDER: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
+
+function nextPlayMode(mode: PlayMode): PlayMode {
+  return MODE_ORDER[(MODE_ORDER.indexOf(mode) + 1) % MODE_ORDER.length];
+}
 
 export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const [showTranslation, setShowTranslation] = useState(true);
@@ -213,11 +223,42 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
           </div>
 
           <div className="relative z-30 mt-7 w-full max-w-[440px]">
-            <div className="truncate text-[11px] uppercase tracking-[0.22em] text-amber-300/80">{album}</div>
-            <h1 className="font-editorial mt-1 truncate text-3xl font-semibold tracking-tight text-stone-50">
-              {title}
-            </h1>
-            <p className="mt-1 truncate text-sm text-stone-400">{artist}</p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[11px] uppercase tracking-[0.22em] text-amber-300/80">{album}</div>
+                <h1 className="font-editorial mt-1 truncate text-2xl font-semibold tracking-tight text-stone-50">
+                  {title}
+                </h1>
+                <p className="mt-1 truncate text-xs text-stone-400">{artist}</p>
+              </div>
+              {providerTrack && (
+                <div className="mt-4 flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => actions.toggleLike(providerTrack)}
+                    className={`ba-btn flex h-9 w-9 items-center justify-center rounded-full ${
+                      isLiked
+                        ? "bg-rose-500/20 text-rose-400"
+                        : "bg-white/[0.06] text-stone-300 hover:bg-white/12 hover:text-white"
+                    }`}
+                    title={isLiked ? "取消红心" : "红心喜欢"}
+                  >
+                    <Heart className="h-4 w-4" fill={isLiked ? "currentColor" : "none"} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => actions.openComments(providerTrack)}
+                    className={
+                      "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
+                      "bg-white/[0.06] text-stone-300 hover:bg-white/12 hover:text-white"
+                    }
+                    title="查看歌曲评论"
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+            </div>
 
             <div className="mt-5">
               <SmoothScrubBar
@@ -236,97 +277,119 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
               />
             </div>
 
-            <div className="mt-4 flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <button
-                  type="button"
-                  onClick={actions.prev}
-                  className="text-stone-400 transition hover:text-stone-100"
-                  title="上一首"
-                >
-                  <SkipBack className="h-5 w-5" fill="currentColor" />
-                </button>
-                <button
-                  type="button"
-                  onClick={actions.togglePlay}
-                  className={
-                    "flex h-12 w-12 items-center justify-center rounded-full " +
-                    "bg-amber-200 text-stone-950 shadow-lg transition hover:bg-amber-100"
-                  }
-                  title={isPlaying ? "暂停" : "播放"}
-                >
-                  {isPlaying ? (
-                    <Pause className="h-5 w-5" fill="currentColor" />
-                  ) : (
-                    <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={actions.next}
-                  className="text-stone-400 transition hover:text-stone-100"
-                  title="下一首"
-                >
-                  <SkipForward className="h-5 w-5" fill="currentColor" />
-                </button>
+            <div className="mt-5 flex items-center justify-between px-2">
+              <button
+                type="button"
+                onClick={() => actions.cyclePlayMode(nextPlayMode(settings.play_mode))}
+                className={
+                  "ba-btn flex h-10 w-10 items-center justify-center rounded-full " +
+                  "text-stone-400 hover:bg-white/8 hover:text-stone-100"
+                }
+                title="切换播放模式"
+              >
+                {settings.play_mode === "shuffle" ? (
+                  <Shuffle className="h-4 w-4" />
+                ) : settings.play_mode === "repeat_one" ? (
+                  <Repeat1 className="h-4 w-4" />
+                ) : (
+                  <Repeat className="h-4 w-4" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={actions.prev}
+                className={
+                  "ba-btn flex h-10 w-10 items-center justify-center rounded-full " +
+                  "text-stone-300 hover:bg-white/8 hover:text-stone-50"
+                }
+                title="上一首"
+              >
+                <SkipBack className="h-5 w-5" fill="currentColor" />
+              </button>
+
+              <button
+                type="button"
+                onClick={actions.togglePlay}
+                className={
+                  "ba-btn flex h-14 w-14 items-center justify-center rounded-full " +
+                  "bg-amber-200 text-stone-950 shadow-xl hover:bg-amber-100"
+                }
+                title={isPlaying ? "暂停" : "播放"}
+              >
+                {isPlaying ? (
+                  <Pause className="h-6 w-6" fill="currentColor" />
+                ) : (
+                  <Play className="ml-0.5 h-6 w-6" fill="currentColor" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={actions.next}
+                className={
+                  "ba-btn flex h-10 w-10 items-center justify-center rounded-full " +
+                  "text-stone-300 hover:bg-white/8 hover:text-stone-50"
+                }
+                title="下一首"
+              >
+                <SkipForward className="h-5 w-5" fill="currentColor" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => providerTrack && actions.startIntelligence(providerTrack)}
+                disabled={!providerTrack}
+                className={
+                  "ba-btn flex h-10 w-10 items-center justify-center rounded-full " +
+                  "text-stone-400 hover:bg-white/8 hover:text-rose-300 disabled:opacity-30"
+                }
+                title="以当前曲目开启心动模式"
+              >
+                <HeartPulse className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3.5">
+              <div className="flex items-center gap-2">
+                <SignalPathPopover
+                  phase={progress.phase}
+                  currentItem={item}
+                  signalPath={progress.signal_path}
+                  direction="up"
+                  align="left"
+                />
+                <QualityPopover
+                  currentTier={settings.quality_tier}
+                  availableQualities={availableQualities}
+                  showAiQualities={settings.show_ai_qualities}
+                  onSelectTier={actions.setQuality}
+                  onToggleAi={actions.setShowAiQualities}
+                  direction="up"
+                  align="left"
+                />
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {providerTrack && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => actions.toggleLike(providerTrack)}
-                      className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
-                        isLiked
-                          ? "bg-rose-500/20 text-rose-400"
-                          : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
-                      }`}
-                      title={isLiked ? "取消红心" : "红心喜欢"}
-                    >
-                      <Heart className="h-4 w-4" fill={isLiked ? "currentColor" : "none"} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => actions.startIntelligence(providerTrack)}
-                      className={
-                        "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
-                        "bg-white/[0.06] text-stone-400 hover:text-rose-300"
-                      }
-                      title="以当前曲目开启心动模式"
-                    >
-                      <HeartPulse className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => actions.addToPlaylist(providerTrack)}
-                      className={
-                        "flex h-9 w-9 items-center justify-center rounded-full " +
-                        "bg-white/[0.06] text-stone-400 transition hover:text-stone-100"
-                      }
-                      title="收藏到歌单"
-                    >
-                      <ListPlus className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => actions.openComments(providerTrack)}
-                      className={
-                        "flex h-9 w-9 items-center justify-center rounded-full " +
-                        "bg-white/[0.06] text-stone-400 transition hover:text-stone-100"
-                      }
-                      title="查看评论"
-                    >
-                      <MessageSquare className="h-4 w-4" />
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => actions.addToPlaylist(providerTrack)}
+                    className={
+                      "ba-btn flex h-8 w-8 items-center justify-center rounded-full " +
+                      "bg-white/[0.06] text-stone-300 hover:bg-white/12 hover:text-white"
+                    }
+                    title="收藏到歌单"
+                  >
+                    <ListPlus className="h-3.5 w-3.5" />
+                  </button>
                 )}
                 <button
                   type="button"
                   onClick={actions.openListenTogether}
                   className={
-                    "flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full " +
-                    "bg-white/[0.06] px-3 text-xs text-stone-300 transition hover:bg-white/[0.12]"
+                    "ba-btn flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full " +
+                    "bg-white/[0.06] px-3 text-xs text-stone-300 hover:bg-white/12 hover:text-white"
                   }
                   title="一起听"
                 >
@@ -334,25 +397,6 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   <span>一起听</span>
                 </button>
               </div>
-            </div>
-
-            <div className="mt-4 flex items-center gap-2.5">
-              <SignalPathPopover
-                phase={progress.phase}
-                currentItem={item}
-                signalPath={progress.signal_path}
-                direction="up"
-                align="left"
-              />
-              <QualityPopover
-                currentTier={settings.quality_tier}
-                availableQualities={availableQualities}
-                showAiQualities={settings.show_ai_qualities}
-                onSelectTier={actions.setQuality}
-                onToggleAi={actions.setShowAiQualities}
-                direction="up"
-                align="left"
-              />
             </div>
           </div>
         </section>
@@ -364,6 +408,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
             showTranslation={showTranslation}
             showRomanization={showRomanization}
             copyMode={copyMode}
+            isLoading={progress.phase.state === "loading"}
             accentGlow="#fde68a"
             onSeek={actions.seek}
           />

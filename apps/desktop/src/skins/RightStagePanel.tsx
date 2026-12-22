@@ -42,18 +42,16 @@ function playModeTitle(mode: PlayMode): string {
 interface RightStagePanelProps {
   ctx: BitAriaPluginContextValue;
   drawerOpen: boolean;
-  drawerTab: "queue" | "comments" | "together";
   desktopLyricsVisible: boolean;
-  onToggleDrawerTab: (tab: "queue" | "comments" | "together") => void;
+  onToggleQueueDrawer: () => void;
   onToggleDesktopLyrics: () => void;
 }
 
 export function RightStagePanel({
   ctx,
   drawerOpen,
-  drawerTab,
   desktopLyricsVisible,
-  onToggleDrawerTab,
+  onToggleQueueDrawer,
   onToggleDesktopLyrics,
 }: RightStagePanelProps) {
   const [showTranslation, setShowTranslation] = useState(true);
@@ -88,13 +86,13 @@ export function RightStagePanel({
         <LiquidGlassCanvas imageUrl={coverUrl} cornerRadius={24} light={isLight} />
       </div>
 
-      <div className="relative z-10 flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+      <div className="relative z-10 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
             type="button"
             onClick={actions.openNowPlaying}
             className={
-              "group relative h-[76px] w-[76px] shrink-0 overflow-hidden rounded-2xl " +
+              "group relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl " +
               "bg-zinc-900 shadow-xl ring-1 ring-white/12"
             }
             title="展开黑胶沉浸播放页"
@@ -107,7 +105,7 @@ export function RightStagePanel({
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center">
-                <Disc3 className="h-8 w-8 text-zinc-600" />
+                <Disc3 className="h-7 w-7 text-zinc-600" />
               </div>
             )}
           </button>
@@ -116,78 +114,54 @@ export function RightStagePanel({
             <button
               type="button"
               onClick={actions.openNowPlaying}
-              className="block w-full truncate text-left text-base font-semibold text-white hover:underline"
+              className="block w-full truncate text-left text-[15px] font-semibold text-white hover:underline"
             >
               {title}
             </button>
             <div className="mt-0.5 truncate text-xs text-zinc-400">{artist}</div>
-            <div className="mt-2.5 flex items-center gap-1.5">
-              {providerTrack && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => actions.toggleLike(providerTrack)}
-                    className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
-                      isLiked
-                        ? "bg-rose-500/20 text-rose-400"
-                        : "bg-white/[0.06] text-zinc-400 hover:text-white"
-                    }`}
-                    title={isLiked ? "取消红心" : "红心喜欢"}
-                  >
-                    <Heart className="h-3.5 w-3.5" fill={isLiked ? "currentColor" : "none"} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => actions.startIntelligence(providerTrack)}
-                    className={
-                      "ba-btn flex h-7 w-7 items-center justify-center rounded-full " +
-                      "bg-white/[0.06] text-zinc-400 hover:text-rose-300"
-                    }
-                    title="开启心动模式"
-                  >
-                    <HeartPulse className="h-3.5 w-3.5" />
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowTranslation((v) => !v)}
-                className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
-                  showTranslation
-                    ? "bg-white/14 text-white"
-                    : "bg-white/[0.06] text-zinc-500 hover:text-white"
-                }`}
-                title="切换双语译文"
-              >
-                <Languages className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={onToggleDesktopLyrics}
-                className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
-                  desktopLyricsVisible
-                    ? "bg-sky-500/25 text-sky-300"
-                    : "bg-white/[0.06] text-zinc-400 hover:text-white"
-                }`}
-                title="切换桌面悬浮歌词 (Ctrl+Shift+L)"
-              >
-                <Subtitles className="h-3.5 w-3.5" />
-              </button>
-            </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={actions.openNowPlaying}
-          className={
-            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.08] " +
-            "text-zinc-200 transition hover:bg-white/[0.18]"
-          }
-          title="放大进入沉浸播放页"
-        >
-          <Maximize2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {providerTrack && (
+            <>
+              <button
+                type="button"
+                onClick={() => actions.toggleLike(providerTrack)}
+                className={`ba-btn flex h-8 w-8 items-center justify-center rounded-full ${
+                  isLiked
+                    ? "bg-rose-500/20 text-rose-400"
+                    : "text-zinc-400 hover:bg-white/8 hover:text-white"
+                }`}
+                title={isLiked ? "取消红心" : "红心喜欢"}
+              >
+                <Heart className="h-4 w-4" fill={isLiked ? "currentColor" : "none"} />
+              </button>
+              <button
+                type="button"
+                onClick={() => actions.openComments(providerTrack)}
+                className={
+                  "ba-btn flex h-8 w-8 items-center justify-center rounded-full " +
+                  "text-zinc-400 hover:bg-white/8 hover:text-white"
+                }
+                title="在左侧打开歌曲评论区"
+              >
+                <MessageSquare className="h-4 w-4" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={actions.openNowPlaying}
+            className={
+              "ba-btn flex h-8 w-8 items-center justify-center rounded-full " +
+              "bg-white/[0.08] text-zinc-200 hover:bg-white/[0.16]"
+            }
+            title="放大进入沉浸播放页"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="relative z-10 my-3 min-h-0 flex-1 border-y border-white/[0.06]">
@@ -195,20 +169,41 @@ export function RightStagePanel({
           lyric={lyric}
           positionMs={progress.position_ms}
           showTranslation={showTranslation}
+          isLoading={progress.phase.state === "loading"}
           compact
           onSeek={actions.seek}
         />
       </div>
 
-      <div className="relative z-30 shrink-0 space-y-3 pt-1">
+      <div className="relative z-30 shrink-0 space-y-3 pt-0.5">
         <div className="flex items-center justify-between gap-2">
-          <SignalPathPopover
-            phase={progress.phase}
-            currentItem={item}
-            signalPath={progress.signal_path}
-            direction="up"
-            align="left"
-          />
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowTranslation((v) => !v)}
+              className={`ba-btn flex h-7 items-center gap-1 rounded-full px-2 text-[11px] ${
+                showTranslation
+                  ? "bg-white/14 text-white"
+                  : "bg-white/[0.05] text-zinc-400 hover:text-white"
+              }`}
+              title="切换双语译文"
+            >
+              <Languages className="h-3 w-3" />
+              <span>译</span>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleDesktopLyrics}
+              className={`ba-btn flex h-7 w-7 items-center justify-center rounded-full ${
+                desktopLyricsVisible
+                  ? "bg-sky-500/25 text-sky-300"
+                  : "bg-white/[0.05] text-zinc-400 hover:text-white"
+              }`}
+              title="切换桌面悬浮歌词 (Ctrl+Shift+L)"
+            >
+              <Subtitles className="h-3.5 w-3.5" />
+            </button>
+          </div>
           <QualityPopover
             currentTier={settings.quality_tier}
             availableQualities={availableQualities}
@@ -235,12 +230,12 @@ export function RightStagePanel({
           onSeek={actions.seek}
         />
 
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between px-1">
           <button
             type="button"
             onClick={() => actions.cyclePlayMode(nextPlayMode(settings.play_mode))}
             className={
-              "flex h-8 w-8 items-center justify-center rounded-full " +
+              "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
               "text-zinc-400 hover:bg-white/8 hover:text-white"
             }
             title={playModeTitle(settings.play_mode)}
@@ -254,77 +249,95 @@ export function RightStagePanel({
             )}
           </button>
 
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={actions.prev}
-              className="text-zinc-300 transition hover:text-white"
-              title="上一首 (Alt+←)"
-            >
-              <SkipBack className="h-4 w-4" fill="currentColor" />
-            </button>
-            <button
-              type="button"
-              onClick={actions.togglePlay}
-              className={
-                "flex h-10 w-10 items-center justify-center rounded-full " +
-                "bg-white text-zinc-950 shadow-lg transition hover:scale-105"
-              }
-              title="播放 / 暂停 (Space)"
-            >
-              {isPlaying ? (
-                <Pause className="h-4 w-4" fill="currentColor" />
-              ) : (
-                <Play className="ml-0.5 h-4 w-4" fill="currentColor" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={actions.next}
-              className="text-zinc-300 transition hover:text-white"
-              title="下一首 (Alt+→)"
-            >
-              <SkipForward className="h-4 w-4" fill="currentColor" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={actions.prev}
+            className={
+              "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
+              "text-zinc-200 hover:bg-white/8 hover:text-white"
+            }
+            title="上一首 (Alt+←)"
+          >
+            <SkipBack className="h-5 w-5" fill="currentColor" />
+          </button>
 
-          <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={actions.togglePlay}
+            className={
+              "ba-btn flex h-12 w-12 items-center justify-center rounded-full " +
+              "bg-white text-zinc-950 shadow-lg hover:scale-105"
+            }
+            title="播放 / 暂停 (Space)"
+          >
+            {isPlaying ? (
+              <Pause className="h-5 w-5" fill="currentColor" />
+            ) : (
+              <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={actions.next}
+            className={
+              "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
+              "text-zinc-200 hover:bg-white/8 hover:text-white"
+            }
+            title="下一首 (Alt+→)"
+          >
+            <SkipForward className="h-5 w-5" fill="currentColor" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleQueueDrawer}
+            className={`ba-btn flex h-9 items-center gap-1 rounded-full px-2 text-[11px] ${
+              drawerOpen
+                ? "bg-white/15 text-white"
+                : "text-zinc-400 hover:bg-white/8 hover:text-white"
+            }`}
+            title="当前播放队列"
+          >
+            <ListMusic className="h-4 w-4" />
+            <span className="tabular-nums">{queue.items.length}</span>
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between border-t border-white/[0.06] pt-2.5">
+          <SignalPathPopover
+            phase={progress.phase}
+            currentItem={item}
+            signalPath={progress.signal_path}
+            direction="up"
+            align="left"
+          />
+          <div className="flex items-center gap-1.5">
+            {providerTrack && (
+              <button
+                type="button"
+                onClick={() => actions.startIntelligence(providerTrack)}
+                className={
+                  "ba-btn flex h-7 items-center gap-1 rounded-full bg-white/[0.05] " +
+                  "px-2.5 text-[11px] text-zinc-300 hover:bg-white/12 hover:text-rose-300"
+                }
+                title="开启心动模式"
+              >
+                <HeartPulse className="h-3.5 w-3.5" />
+                <span>心动</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => onToggleDrawerTab("queue")}
-              className={`flex h-8 items-center gap-1 rounded-full px-2 text-[11px] transition ${
-                drawerOpen && drawerTab === "queue"
-                  ? "bg-white/15 text-white"
-                  : "text-zinc-400 hover:bg-white/8 hover:text-white"
-              }`}
-              title="播放队列"
-            >
-              <ListMusic className="h-3.5 w-3.5" />
-              <span className="tabular-nums">{queue.items.length}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleDrawerTab("comments")}
-              className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
-                drawerOpen && drawerTab === "comments"
-                  ? "bg-white/15 text-white"
-                  : "text-zinc-400 hover:bg-white/8 hover:text-white"
-              }`}
-              title="评论区"
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleDrawerTab("together")}
-              className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
-                drawerOpen && drawerTab === "together"
-                  ? "bg-sky-500/25 text-sky-300"
-                  : "text-zinc-400 hover:bg-white/8 hover:text-white"
-              }`}
-              title="一起听"
+              onClick={actions.openListenTogether}
+              className={
+                "ba-btn flex h-7 items-center gap-1 rounded-full bg-white/[0.05] " +
+                "px-2.5 text-[11px] text-zinc-300 hover:bg-white/12 hover:text-white"
+              }
+              title="在左侧打开一起听"
             >
               <Users className="h-3.5 w-3.5" />
+              <span>一起听</span>
             </button>
           </div>
         </div>

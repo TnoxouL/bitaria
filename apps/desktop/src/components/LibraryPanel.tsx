@@ -13,7 +13,10 @@ import {
 } from "./Icons";
 
 export interface LibraryNavigationRequest {
-  view: Exclude<NavView, "home" | "playlists" | "local" | "downloads" | "settings">;
+  view: Exclude<
+    NavView,
+    "home" | "playlists" | "local" | "downloads" | "settings" | "comments" | "together"
+  >;
   playlistId?: string;
   searchKeywords?: string;
   searchCategory?: SearchCategory;
