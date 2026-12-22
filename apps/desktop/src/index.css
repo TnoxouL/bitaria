@@ -18,6 +18,10 @@
 }
 
 @layer base {
+  html {
+    font-size: 17px;
+  }
+
   html,
   body,
   #root {
@@ -271,11 +275,37 @@
   color: #18181b;
 }
 
+[data-ba-scheme="light"] .text-white\/75 {
+  color: #3f3f46;
+}
+
+[data-ba-scheme="light"] .text-white\/50,
+[data-ba-scheme="light"] .text-white\/45 {
+  color: #71717a;
+}
+
+[data-ba-scheme="light"] .ba-amll-dot {
+  background-color: #27272a;
+}
+
 [data-ba-scheme="light"] .preserve-light-text,
 [data-ba-scheme="light"] .preserve-light-text .text-white,
 [data-ba-scheme="light"] .preserve-light-text .text-zinc-100,
 [data-ba-scheme="light"] .preserve-light-text .text-zinc-200 {
   color: #f4f4f5;
+}
+
+[data-ba-scheme="light"] .preserve-light-text .text-white\/75 {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+[data-ba-scheme="light"] .preserve-light-text .text-white\/50,
+[data-ba-scheme="light"] .preserve-light-text .text-white\/45 {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+[data-ba-scheme="light"] .preserve-light-text .ba-amll-dot {
+  background-color: #ffffff;
 }
 
 [data-ba-scheme="light"] .preserve-light-text .text-zinc-400 {
@@ -326,11 +356,42 @@
   background-color: rgba(24, 24, 27, 0.11);
 }
 
-[data-ba-scheme="light"] .bg-zinc-900,
+[data-ba-scheme="light"] [class*="bg-[#0"] {
+  background-color: transparent;
+}
+
+[data-ba-scheme="light"] [class*="bg-zinc-950"] {
+  background-color: #ffffff;
+  color: #18181b;
+}
+
+[data-ba-scheme="light"] [class*="bg-zinc-900"] {
+  background-color: rgba(24, 24, 27, 0.045);
+  color: #18181b;
+}
+
+[data-ba-scheme="light"] [class*="bg-zinc-800"] {
+  background-color: rgba(24, 24, 27, 0.08);
+  color: #18181b;
+}
+
+[data-ba-scheme="light"] [class*="border-white"] {
+  border-color: rgba(24, 24, 27, 0.1);
+}
+
 [data-ba-scheme="light"] .bg-zinc-950\/95,
 [data-ba-scheme="light"] .bg-zinc-950\/96 {
-  background-color: rgba(255, 255, 255, 0.94);
+  background-color: rgba(255, 255, 255, 0.96);
   color: #18181b;
+}
+
+[data-ba-scheme="light"] .preserve-light-text [class*="bg-zinc-900"] {
+  background-color: rgba(24, 24, 27, 0.65);
+  color: #f4f4f5;
+}
+
+[data-ba-scheme="light"] .preserve-light-text [class*="border-white"] {
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 [data-ba-scheme="light"] .surface-card {

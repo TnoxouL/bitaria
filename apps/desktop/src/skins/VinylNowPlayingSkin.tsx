@@ -18,9 +18,11 @@ import {
   Users,
 } from "lucide-react";
 import type { SlotComponentProps } from "../plugins/sdk";
+import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
+import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { SmoothScrubBar } from "./SmoothScrubBar";
 
 const MODE_ORDER: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
@@ -33,6 +35,8 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const [showTranslation, setShowTranslation] = useState(true);
   const [showRomanization, setShowRomanization] = useState(false);
   const [copyMode, setCopyMode] = useState(false);
+  const { activeTheme } = usePluginManager();
+  const isLight = activeTheme.colorScheme === "light";
 
   const { progress, settings, lyric, availableQualities, localTrackMap, likedIds, actions } = ctx;
   const item = progress.current_item;
@@ -56,46 +60,63 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   return (
     <div
       className={
-        "preserve-light-text fixed inset-0 z-40 flex flex-col " +
-        "overflow-hidden bg-[#0e0d0c] pt-14 text-stone-100"
+        `${isLight ? "bg-[#f6f5f0] text-zinc-900" : "preserve-light-text bg-[#0e0d0c] text-stone-100"} ` +
+        "fixed inset-0 z-40 flex flex-col overflow-hidden pt-14"
       }
     >
-      {coverUrl && (
-        <div
-          className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-22 blur-[95px]"
-          style={{ backgroundImage: `url(${coverUrl})` }}
-        />
+      {isLight ? (
+        <div className="pointer-events-none absolute inset-0">
+          <LiquidGlassCanvas imageUrl={coverUrl} cornerRadius={0} light />
+          <div className="absolute inset-0 bg-white/45 backdrop-blur-[2px]" />
+        </div>
+      ) : (
+        <>
+          {coverUrl && (
+            <div
+              className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-22 blur-[95px]"
+              style={{ backgroundImage: `url(${coverUrl})` }}
+            />
+          )}
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 26% 48%, rgba(251,191,36,0.12) 0%, " +
+                "rgba(15,14,13,0.88) 54%, rgba(9,9,8,0.97) 100%)",
+            }}
+          />
+        </>
       )}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(circle at 26% 48%, rgba(251,191,36,0.12) 0%, " +
-            "rgba(15,14,13,0.88) 54%, rgba(9,9,8,0.97) 100%)",
-        }}
-      />
 
-      <div className="absolute right-8 top-[88px] z-30 flex items-center gap-2">
+      <div className="absolute right-8 top-[100px] z-30 flex items-center gap-2">
         <button
           type="button"
           onClick={() => setCopyMode((v) => !v)}
-          className={`ba-btn flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] ${
+          className={`ba-btn flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] ${
             copyMode
-              ? "bg-amber-200/20 text-amber-200"
-              : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
+              ? isLight
+                ? "bg-zinc-900 text-white"
+                : "bg-amber-200/20 text-amber-200"
+              : isLight
+                ? "bg-zinc-900/[0.07] text-zinc-700 hover:bg-zinc-900/14"
+                : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
           }`}
-          title="切换歌词复制模式"
+          title="切换自由划词复制模式"
         >
           <Copy className="h-3.5 w-3.5" />
-          <span>复制</span>
+          <span>{copyMode ? "完成" : "选词"}</span>
         </button>
         <button
           type="button"
           onClick={() => setShowTranslation((v) => !v)}
-          className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+          className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition ${
             showTranslation
-              ? "bg-amber-200/20 text-amber-200"
-              : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
+              ? isLight
+                ? "bg-zinc-900 text-white"
+                : "bg-amber-200/20 text-amber-200"
+              : isLight
+                ? "bg-zinc-900/[0.07] text-zinc-600 hover:bg-zinc-900/14"
+                : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
           }`}
           title="切换双语译文"
         >
@@ -104,10 +125,14 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
         <button
           type="button"
           onClick={() => setShowRomanization((v) => !v)}
-          className={`flex h-8 items-center rounded-full px-2.5 text-[11px] transition ${
+          className={`flex h-8 cursor-pointer items-center rounded-full px-2.5 text-[11px] transition ${
             showRomanization
-              ? "bg-amber-200/20 text-amber-200"
-              : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
+              ? isLight
+                ? "bg-zinc-900 text-white"
+                : "bg-amber-200/20 text-amber-200"
+              : isLight
+                ? "bg-zinc-900/[0.07] text-zinc-600 hover:bg-zinc-900/14"
+                : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
           }`}
         >
           音译
@@ -115,10 +140,11 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
         <button
           type="button"
           onClick={actions.closeNowPlaying}
-          className={
-            "flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.1] " +
-            "text-stone-100 transition hover:bg-white/[0.2]"
-          }
+          className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition ${
+            isLight
+              ? "bg-zinc-900/[0.09] text-zinc-800 hover:bg-zinc-900/18"
+              : "bg-white/[0.1] text-stone-100 hover:bg-white/[0.2]"
+          }`}
           title="缩小返回主窗口"
         >
           <Minimize2 className="h-3.5 w-3.5" />
@@ -225,11 +251,23 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
           <div className="relative z-30 mt-7 w-full max-w-[440px]">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[11px] uppercase tracking-[0.22em] text-amber-300/80">{album}</div>
-                <h1 className="font-editorial mt-1 truncate text-2xl font-semibold tracking-tight text-stone-50">
+                <div
+                  className={`truncate text-[11px] uppercase tracking-[0.22em] ${
+                    isLight ? "text-amber-700/80" : "text-amber-300/80"
+                  }`}
+                >
+                  {album}
+                </div>
+                <h1
+                  className={`font-editorial mt-1 truncate text-2xl font-semibold tracking-tight ${
+                    isLight ? "text-zinc-900" : "text-stone-50"
+                  }`}
+                >
                   {title}
                 </h1>
-                <p className="mt-1 truncate text-xs text-stone-400">{artist}</p>
+                <p className={`mt-1 truncate text-xs ${isLight ? "text-zinc-600" : "text-stone-400"}`}>
+                  {artist}
+                </p>
               </div>
               {providerTrack && (
                 <div className="mt-4 flex shrink-0 items-center gap-1.5">
@@ -312,8 +350,10 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                 type="button"
                 onClick={actions.togglePlay}
                 className={
-                  "ba-btn flex h-14 w-14 items-center justify-center rounded-full " +
-                  "bg-amber-200 text-stone-950 shadow-xl hover:bg-amber-100"
+                  "ba-btn flex h-14 w-14 cursor-pointer items-center justify-center rounded-full shadow-xl " +
+                  (isLight
+                    ? "bg-zinc-900 text-white hover:bg-zinc-800"
+                    : "bg-amber-200 text-stone-950 hover:bg-amber-100")
                 }
                 title={isPlaying ? "暂停" : "播放"}
               >
