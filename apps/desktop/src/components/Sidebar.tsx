@@ -17,6 +17,7 @@ import {
 } from "./Icons";
 
 export type NavView =
+  | "home"
   | "daily"
   | "recommend"
   | "toplists"
@@ -26,7 +27,9 @@ export type NavView =
   | "podcast"
   | "recent"
   | "cloud"
+  | "playlists"
   | "local"
+  | "downloads"
   | "settings"
   | "playlist_detail";
 

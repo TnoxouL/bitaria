@@ -76,11 +76,12 @@ export function RightStagePanel({
   return (
     <aside
       className={
-        "relative hidden w-[348px] shrink-0 flex-col border-l border-[var(--ba-border-subtle)] " +
-        "bg-[var(--ba-bg-elevated)] p-5 min-[900px]:flex xl:w-[380px]"
+        "relative hidden w-[348px] shrink-0 flex-col rounded-3xl " +
+        "bg-[var(--ba-bg-elevated)] p-5 shadow-2xl ring-1 ring-[var(--ba-border-subtle)] " +
+        "min-[900px]:flex xl:w-[380px]"
       }
     >
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
         {coverUrl && (
           <div
             className="absolute -top-12 inset-x-0 h-56 bg-cover bg-center opacity-22 blur-[70px]"

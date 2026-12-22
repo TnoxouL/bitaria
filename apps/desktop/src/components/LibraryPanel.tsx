@@ -14,7 +14,7 @@ import {
 import type { NavView } from "./Sidebar";
 
 export interface LibraryNavigationRequest {
-  view: Exclude<NavView, "local" | "settings">;
+  view: Exclude<NavView, "home" | "playlists" | "local" | "downloads" | "settings">;
   playlistId?: string;
   searchKeywords?: string;
   searchCategory?: SearchCategory;

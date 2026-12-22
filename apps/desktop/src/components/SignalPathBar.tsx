@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ChevronDown,
+  Crown,
   Disc3,
+  History,
   Minus,
-  Pencil,
-  Plus,
   Search,
   Settings,
   Square,
-  Trash2,
   User,
   X,
 } from "lucide-react";
@@ -17,12 +15,36 @@ import type {
   AuthSessionStatus,
   PlayableItem,
   PlaybackPhase,
-  PlaylistSummary,
-  SearchCategory,
   SignalPathSnapshot,
 } from "../types";
 import { SignalPathPopover } from "../skins/AudioPopovers";
 import type { NavView } from "./Sidebar";
+
+const HISTORY_KEY = "bitaria.search.history";
+const HOT_SUGGESTIONS = ["周杰伦", "YOASOBI", "HOYO-MiX", "n-buna", "林俊杰", "Hi-Res 试音"];
+
+function loadSearchHistory(): string[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string").slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSearchHistory(keyword: string): string[] {
+  const clean = keyword.trim();
+  if (clean === "") return loadSearchHistory();
+  const next = [clean, ...loadSearchHistory().filter((k) => k !== clean)].slice(0, 6);
+  try {
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    return next;
+  }
+  return next;
+}
 
 interface SignalPathBarProps {
   phase: PlaybackPhase;
@@ -32,18 +54,11 @@ interface SignalPathBarProps {
   onDismissStatus: () => void;
   auth: AuthSessionStatus | null;
   activeView: NavView;
-  activePlaylistId: string | null;
-  playlists: PlaylistSummary[];
+  nowPlayingOpen: boolean;
   searchKeywords: string;
-  searchCategory: SearchCategory;
   onSelectView: (view: Exclude<NavView, "playlist_detail">) => void;
-  onSelectPlaylist: (playlist: PlaylistSummary) => void;
-  onCreatePlaylist: () => void;
-  onEditPlaylist: (playlist: PlaylistSummary) => void;
-  onDeletePlaylist: (playlist: PlaylistSummary) => void;
   onSearchKeywordsChange: (keywords: string) => void;
-  onSearchCategoryChange: (category: SearchCategory) => void;
-  onSearchSubmit: () => void;
+  onSearchSubmit: (overrideKeywords?: string) => void;
   onOpenSettings: () => void;
 }
 
@@ -55,23 +70,17 @@ export function SignalPathBar({
   onDismissStatus,
   auth,
   activeView,
-  activePlaylistId,
-  playlists,
+  nowPlayingOpen,
   searchKeywords,
-  searchCategory,
   onSelectView,
-  onSelectPlaylist,
-  onCreatePlaylist,
-  onEditPlaylist,
-  onDeletePlaylist,
   onSearchKeywordsChange,
-  onSearchCategoryChange,
   onSearchSubmit,
   onOpenSettings,
 }: SignalPathBarProps) {
   const [isMaximized, setIsMaximized] = useState(false);
-  const [playlistMenuOpen, setPlaylistMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [history, setHistory] = useState<string[]>(loadSearchHistory);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -86,6 +95,7 @@ export function SignalPathBar({
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         searchInputRef.current?.focus();
+        setSuggestOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -93,231 +103,206 @@ export function SignalPathBar({
   }, []);
 
   useEffect(() => {
-    if (!playlistMenuOpen) return undefined;
+    if (!suggestOpen) return undefined;
     const onDown = (e: MouseEvent) => {
-      if (menuRef.current !== null && !menuRef.current.contains(e.target as Node)) {
-        setPlaylistMenuOpen(false);
+      if (searchBoxRef.current !== null && !searchBoxRef.current.contains(e.target as Node)) {
+        setSuggestOpen(false);
       }
     };
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
-  }, [playlistMenuOpen]);
+  }, [suggestOpen]);
 
-  const userId = auth?.logged_in ? auth.user_id : null;
+  const isHomeActive = !nowPlayingOpen && (activeView === "home" || activeView === "daily" || activeView === "recent");
   const isDiscoverActive =
-    activeView === "daily" ||
-    activeView === "recommend" ||
-    activeView === "toplists" ||
-    activeView === "search" ||
-    activeView === "recent" ||
-    activeView === "cloud";
-  const isRoamingActive = activeView === "roaming" || activeView === "fm" || activeView === "podcast";
+    !nowPlayingOpen &&
+    (activeView === "recommend" ||
+      activeView === "toplists" ||
+      activeView === "roaming" ||
+      activeView === "fm" ||
+      activeView === "podcast");
+  const isPlaylistsActive = !nowPlayingOpen && (activeView === "playlists" || activeView === "playlist_detail");
+  const isLocalActive = !nowPlayingOpen && activeView === "local";
+  const isDownloadsActive = !nowPlayingOpen && (activeView === "downloads" || activeView === "cloud");
+
+  const navItems: Array<{
+    id: Exclude<NavView, "playlist_detail">;
+    label: string;
+    active: boolean;
+  }> = [
+    { id: "home", label: "首页", active: isHomeActive },
+    { id: "recommend", label: "发现", active: isDiscoverActive },
+    { id: "playlists", label: "歌单", active: isPlaylistsActive },
+    { id: "local", label: "本地", active: isLocalActive },
+    { id: "downloads", label: "下载", active: isDownloadsActive },
+  ];
+
+  const trimmed = searchKeywords.trim();
+  const filteredHot =
+    trimmed === ""
+      ? HOT_SUGGESTIONS
+      : HOT_SUGGESTIONS.filter((s) => s.toLowerCase().includes(trimmed.toLowerCase()));
+
+  function commitSearch(keyword: string) {
+    const target = keyword.trim();
+    if (target === "") return;
+    setHistory(saveSearchHistory(target));
+    onSearchKeywordsChange(target);
+    setSuggestOpen(false);
+    onSearchSubmit(target);
+  }
+
+  const hasVip = auth?.logged_in === true && auth.vip_type !== null && auth.vip_type > 0;
 
   return (
     <header
       data-tauri-drag-region
       onMouseDown={(e) => {
-        if (e.button === 0 && (e.target as HTMLElement).closest("button, input, select, a") === null) {
+        if (e.button === 0 && (e.target as HTMLElement).closest("button, input, a") === null) {
           void bitariaApi.windowStartDragging("main");
         }
       }}
       onDoubleClick={(e) => {
-        if ((e.target as HTMLElement).closest("button, input, select, a") === null) {
+        if ((e.target as HTMLElement).closest("button, input, a") === null) {
           void bitariaApi.windowToggleMaximize().then(setIsMaximized).catch(() => {});
         }
       }}
       className={
-        "relative z-30 flex h-14 shrink-0 select-none items-center justify-between gap-3 " +
+        "relative z-50 flex h-14 shrink-0 select-none items-center justify-between gap-3 " +
         "border-b border-[var(--ba-border-subtle)] bg-[var(--ba-bg-base)]/95 pl-5 pr-2 backdrop-blur-xl"
       }
     >
       <div className="flex min-w-0 items-center gap-5">
-        <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onSelectView("home")}
+          className="flex shrink-0 items-center gap-2 text-left"
+        >
           <Disc3 className="h-4 w-4 text-[var(--ba-accent)]" />
           <span className="text-sm font-semibold tracking-wide text-[var(--ba-text-primary)]">BitAria</span>
-        </div>
+        </button>
 
         <nav className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onSelectView("daily")}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-              isDiscoverActive
-                ? "bg-white/12 text-white"
-                : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
-            }`}
-          >
-            发现
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectView("roaming")}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-              isRoamingActive
-                ? "bg-white/12 text-white"
-                : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
-            }`}
-          >
-            漫游
-          </button>
-
-          <div ref={menuRef} className="relative">
+          {navItems.map((item) => (
             <button
+              key={item.id}
               type="button"
-              onClick={() => setPlaylistMenuOpen((v) => !v)}
-              className={`flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                activeView === "playlist_detail" || playlistMenuOpen
-                  ? "bg-white/12 text-white"
+              onClick={() => onSelectView(item.id)}
+              className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                item.active
+                  ? "bg-white/14 text-white"
                   : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
               }`}
             >
-              <span>歌单</span>
-              <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+              {item.label}
             </button>
-
-            {playlistMenuOpen && (
-              <div
-                className={
-                  "absolute left-0 top-full z-50 mt-2 w-72 rounded-2xl border border-white/12 " +
-                  "bg-zinc-950/95 p-3 text-zinc-100 shadow-2xl shadow-black/80 backdrop-blur-2xl"
-                }
-              >
-                <div className="mb-2 flex items-center justify-between px-1">
-                  <span className="text-xs font-semibold">我的歌单 ({playlists.length})</span>
-                  {auth?.logged_in && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPlaylistMenuOpen(false);
-                        onCreatePlaylist();
-                      }}
-                      className={
-                        "flex items-center gap-1 rounded-full bg-white/10 " +
-                        "px-2 py-0.5 text-[11px] hover:bg-white/18"
-                      }
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>新建</span>
-                    </button>
-                  )}
-                </div>
-                <div className="max-h-72 space-y-0.5 overflow-y-auto">
-                  {playlists.length === 0 ? (
-                    <div className="px-2 py-4 text-center text-xs text-zinc-500">
-                      {auth?.logged_in ? "暂无歌单" : "请先在设置中登录账号"}
-                    </div>
-                  ) : (
-                    playlists.map((pl) => {
-                      const isOwned = userId !== null && pl.creator_id === userId;
-                      const selected = activeView === "playlist_detail" && activePlaylistId === pl.id;
-                      return (
-                        <div
-                          key={pl.id}
-                          className={`group flex items-center justify-between rounded-xl px-2.5 py-2 text-xs ${
-                            selected ? "bg-white/12 text-white" : "text-zinc-300 hover:bg-white/[0.06]"
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPlaylistMenuOpen(false);
-                              onSelectPlaylist(pl);
-                            }}
-                            className="min-w-0 flex-1 truncate text-left"
-                          >
-                            {pl.title}
-                          </button>
-                          {isOwned && (
-                            <div className="ml-2 hidden items-center gap-1 group-hover:flex">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPlaylistMenuOpen(false);
-                                  onEditPlaylist(pl);
-                                }}
-                                className="p-1 text-zinc-400 hover:text-white"
-                                title="编辑歌单"
-                              >
-                                <Pencil className="h-3 w-3" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPlaylistMenuOpen(false);
-                                  onDeletePlaylist(pl);
-                                }}
-                                className="p-1 text-zinc-400 hover:text-rose-400"
-                                title="删除歌单"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onSelectView("local")}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-              activeView === "local"
-                ? "bg-white/12 text-white"
-                : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
-            }`}
-          >
-            本地
-          </button>
+          ))}
         </nav>
       </div>
 
       <div className="flex min-w-0 flex-1 items-center justify-center gap-3 px-2">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSearchSubmit();
-          }}
-          className={
-            "flex w-full max-w-md items-center overflow-hidden rounded-full " +
-            "bg-white/[0.05] px-3 py-1.5 ring-1 ring-white/8 focus-within:ring-white/25"
-          }
-        >
-          <select
-            value={searchCategory}
-            onChange={(e) => onSearchCategoryChange(e.target.value as SearchCategory)}
-            className="shrink-0 whitespace-nowrap bg-transparent pr-2 text-xs text-zinc-300 outline-none"
+        <div ref={searchBoxRef} className="relative w-full max-w-md">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              commitSearch(searchKeywords);
+            }}
+            className={
+              "flex w-full items-center gap-2 rounded-full bg-white/[0.06] px-3.5 py-1.5 " +
+              "ring-1 ring-white/8 transition focus-within:bg-white/[0.09] focus-within:ring-white/25"
+            }
           >
-            <option value="track" className="bg-zinc-900">
-              单曲
-            </option>
-            <option value="playlist" className="bg-zinc-900">
-              歌单
-            </option>
-            <option value="album" className="bg-zinc-900">
-              专辑
-            </option>
-            <option value="artist" className="bg-zinc-900">
-              歌手
-            </option>
-            <option value="podcast" className="bg-zinc-900">
-              播客
-            </option>
-          </select>
-          <Search className="ml-1 h-3.5 w-3.5 shrink-0 text-zinc-500" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={searchKeywords}
-            onChange={(e) => onSearchKeywordsChange(e.target.value)}
-            placeholder="搜索歌曲、艺人、专辑... (Ctrl+K)"
-            className="min-w-0 flex-1 bg-transparent px-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none"
-          />
-        </form>
+            <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchKeywords}
+              onFocus={() => setSuggestOpen(true)}
+              onChange={(e) => {
+                onSearchKeywordsChange(e.target.value);
+                setSuggestOpen(true);
+              }}
+              placeholder="搜索音乐、歌手、专辑或歌单 (Ctrl+K)"
+              className="min-w-0 flex-1 bg-transparent text-xs text-zinc-100 placeholder-zinc-500 outline-none"
+            />
+            {searchKeywords !== "" && (
+              <button
+                type="button"
+                onClick={() => onSearchKeywordsChange("")}
+                className="shrink-0 text-zinc-500 hover:text-zinc-200"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </form>
+
+          {suggestOpen && (
+            <div
+              className={
+                "absolute left-0 right-0 top-full z-50 mt-2 rounded-2xl border border-white/12 " +
+                "bg-zinc-950/96 p-3 text-xs text-zinc-200 shadow-2xl shadow-black/80 backdrop-blur-2xl"
+              }
+            >
+              {trimmed !== "" && (
+                <button
+                  type="button"
+                  onClick={() => commitSearch(trimmed)}
+                  className={
+                    "mb-2 flex w-full items-center gap-2 rounded-xl bg-white/[0.08] " +
+                    "px-3 py-2 text-left text-white hover:bg-white/[0.14]"
+                  }
+                >
+                  <Search className="h-3.5 w-3.5 text-sky-400" />
+                  <span className="truncate">回车搜索 “{trimmed}” 全部单曲、歌手、专辑与歌单</span>
+                </button>
+              )}
+
+              {history.length > 0 && (
+                <div className="mb-2.5">
+                  <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[10px] text-zinc-500">
+                    <History className="h-3 w-3" />
+                    <span>最近搜索</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {history.map((kw) => (
+                      <button
+                        key={kw}
+                        type="button"
+                        onClick={() => commitSearch(kw)}
+                        className={
+                          "rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] " +
+                          "text-zinc-300 hover:bg-white/[0.14] hover:text-white"
+                        }
+                      >
+                        {kw}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="mb-1.5 px-1 text-[10px] text-zinc-500">推荐搜索</div>
+                <div className="grid grid-cols-2 gap-1">
+                  {filteredHot.map((kw) => (
+                    <button
+                      key={kw}
+                      type="button"
+                      onClick={() => commitSearch(kw)}
+                      className={
+                        "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left " +
+                        "text-zinc-300 hover:bg-white/[0.08] hover:text-white"
+                      }
+                    >
+                      <Search className="h-3 w-3 text-zinc-500" />
+                      <span className="truncate">{kw}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
 
         {statusMessage !== null && (
           <div
@@ -360,6 +345,17 @@ export function SignalPathBar({
           <span className="max-w-24 truncate">
             {auth?.logged_in ? (auth.nickname ?? `UID ${auth.user_id}`) : "登录"}
           </span>
+          {hasVip && (
+            <span
+              className={
+                "flex items-center gap-0.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 " +
+                "to-amber-400 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-zinc-950 shadow-sm"
+              }
+            >
+              <Crown className="h-2.5 w-2.5" />
+              <span>{auth.vip_type !== null && auth.vip_type >= 11 ? "SVIP" : "VIP"}</span>
+            </span>
+          )}
         </button>
 
         <button
@@ -367,7 +363,7 @@ export function SignalPathBar({
           onClick={onOpenSettings}
           title="设置与界面插件"
           className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
-            activeView === "settings"
+            activeView === "settings" && !nowPlayingOpen
               ? "bg-white/15 text-white"
               : "text-zinc-400 hover:bg-white/10 hover:text-white"
           }`}

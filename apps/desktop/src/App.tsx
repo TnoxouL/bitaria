@@ -12,6 +12,9 @@ import { TransportBar } from "./components/TransportBar";
 import { BitAriaPluginProvider, PluginSlot } from "./plugins/registry";
 import type { BitAriaPluginContextValue } from "./plugins/sdk";
 import { BUILTIN_SLOT_PLUGINS, DEFAULT_SLOT_IDS } from "./skins";
+import { DownloadsView } from "./skins/DownloadsView";
+import { HomeGalleryView } from "./skins/HomeGalleryView";
+import { PlaylistsGalleryView } from "./skins/PlaylistsGalleryView";
 import { RightOverlayDrawer } from "./skins/RightOverlayDrawer";
 import { RightStagePanel } from "./skins/RightStagePanel";
 import { VinylNowPlayingSkin } from "./skins/VinylNowPlayingSkin";
@@ -27,7 +30,6 @@ import type {
   PlaybackSettings,
   PlaylistSummary,
   QueueSnapshot,
-  SearchCategory,
   TrackQualityOption,
   TrackSummary,
 } from "./types";
@@ -51,7 +53,7 @@ export function App() {
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const [activeView, setActiveView] = useState<NavView>("daily");
+  const [activeView, setActiveView] = useState<NavView>("home");
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
   const [navRequest, setNavRequest] = useState<LibraryNavigationRequest>({
     view: "daily",
@@ -60,7 +62,6 @@ export function App() {
   const [playlistRefreshSeq, setPlaylistRefreshSeq] = useState<number>(0);
 
   const [searchKeywords, setSearchKeywords] = useState<string>("");
-  const [searchCategory, setSearchCategory] = useState<SearchCategory>("track");
 
   const [nowPlayingOpen, setNowPlayingOpen] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
@@ -237,7 +238,13 @@ export function App() {
     setActiveView(view);
     setActivePlaylistId(null);
     setNowPlayingOpen(false);
-    if (view !== "local" && view !== "settings") {
+    if (
+      view !== "home" &&
+      view !== "playlists" &&
+      view !== "local" &&
+      view !== "downloads" &&
+      view !== "settings"
+    ) {
       setNavRequest((prev) => ({ view, seq: prev.seq + 1 }));
     }
   }
@@ -253,8 +260,9 @@ export function App() {
     }));
   }
 
-  function handleTopSearchSubmit() {
-    if (searchKeywords.trim() === "") {
+  function handleTopSearchSubmit(overrideKeywords?: string) {
+    const kw = (overrideKeywords ?? searchKeywords).trim();
+    if (kw === "") {
       return;
     }
     setActiveView("search");
@@ -262,8 +270,8 @@ export function App() {
     setNowPlayingOpen(false);
     setNavRequest((prev) => ({
       view: "search",
-      searchKeywords: searchKeywords.trim(),
-      searchCategory,
+      searchKeywords: kw,
+      searchCategory: "track",
       seq: prev.seq + 1,
     }));
   }
@@ -409,45 +417,23 @@ export function App() {
       .catch((err: unknown) => setStatusMessage(`更新 AI 音质设置失败: ${String(err)}`));
   }
 
-  function handleAllowUnblockChange(enabled: boolean) {
-    void bitariaApi
-      .setAllowUnblock(enabled)
+  const updateToggle = (req: Promise<PlaybackSettings>, onM: string, offM: string, lbl: string, on: boolean) => {
+    void req
       .then((next) => {
         setSettings(next);
-        setStatusMessage(enabled ? "已开启灰歌替换（命中将显著标注）" : "已关闭灰歌替换");
+        setStatusMessage(on ? onM : offM);
       })
-      .catch((err: unknown) => setStatusMessage(`切换灰歌替换失败: ${String(err)}`));
-  }
+      .catch((err: unknown) => setStatusMessage(`${lbl}失败: ${String(err)}`));
+  };
 
-  function handleScrobbleChange(enabled: boolean) {
-    void bitariaApi
-      .setScrobbleEnabled(enabled)
-      .then((next) => {
-        setSettings(next);
-        setStatusMessage(enabled ? "已开启听歌打卡" : "已关闭听歌打卡");
-      })
-      .catch((err: unknown) => setStatusMessage(`更新打卡设置失败: ${String(err)}`));
-  }
-
-  function handleCloseToTrayChange(enabled: boolean) {
-    void bitariaApi
-      .setCloseToTray(enabled)
-      .then((next) => {
-        setSettings(next);
-        setStatusMessage(enabled ? "关闭窗口时将最小化到系统托盘" : "关闭窗口时将直接退出");
-      })
-      .catch((err: unknown) => setStatusMessage(`更新托盘设置失败: ${String(err)}`));
-  }
-
-  function handleGlobalMediaKeysChange(enabled: boolean) {
-    void bitariaApi
-      .setGlobalMediaKeysEnabled(enabled)
-      .then((next) => {
-        setSettings(next);
-        setStatusMessage(enabled ? "已启用全局媒体快捷键" : "已禁用全局媒体快捷键");
-      })
-      .catch((err: unknown) => setStatusMessage(`更新快捷键设置失败: ${String(err)}`));
-  }
+  const handleAllowUnblockChange = (enabled: boolean) =>
+    updateToggle(bitariaApi.setAllowUnblock(enabled), "已开启灰歌替换（命中将显著标注）", "已关闭灰歌替换", "切换灰歌替换", enabled);
+  const handleScrobbleChange = (enabled: boolean) =>
+    updateToggle(bitariaApi.setScrobbleEnabled(enabled), "已开启听歌打卡", "已关闭听歌打卡", "更新打卡设置", enabled);
+  const handleCloseToTrayChange = (enabled: boolean) =>
+    updateToggle(bitariaApi.setCloseToTray(enabled), "关闭窗口时将最小化到系统托盘", "关闭窗口时将直接退出", "更新托盘设置", enabled);
+  const handleGlobalMediaKeysChange = (enabled: boolean) =>
+    updateToggle(bitariaApi.setGlobalMediaKeysEnabled(enabled), "已启用全局媒体快捷键", "已禁用全局媒体快捷键", "更新快捷键设置", enabled);
 
   function handleCyclePlayMode(nextMode: PlayMode) {
     void bitariaApi
@@ -459,46 +445,30 @@ export function App() {
       .catch((err: unknown) => setStatusMessage(`切换播放模式失败: ${String(err)}`));
   }
 
-  async function handleAddLocalFolder(path: string) {
+  async function runLocalOp(
+    work: () => Promise<LocalLibrarySnapshot>,
+    okMsg: (s: LocalLibrarySnapshot) => string,
+    errLabel: string,
+  ) {
     setLocalBusy(true);
     try {
-      const snap = await bitariaApi.addLocalFolder(path);
+      const snap = await work();
       setLocalLibrary(snap);
       setSettings((prev) => ({ ...prev, local_folders: snap.folders }));
-      setStatusMessage(`已添加目录并扫描完成 (${snap.tracks.length} 首曲目)`);
+      setStatusMessage(okMsg(snap));
     } catch (err: unknown) {
-      setStatusMessage(`添加目录失败: ${String(err)}`);
+      setStatusMessage(`${errLabel}失败: ${String(err)}`);
     } finally {
       setLocalBusy(false);
     }
   }
 
-  async function handleRemoveLocalFolder(path: string) {
-    setLocalBusy(true);
-    try {
-      const snap = await bitariaApi.removeLocalFolder(path);
-      setLocalLibrary(snap);
-      setSettings((prev) => ({ ...prev, local_folders: snap.folders }));
-      setStatusMessage(`已移除目录并刷新本地曲库 (${snap.tracks.length} 首曲目)`);
-    } catch (err: unknown) {
-      setStatusMessage(`移除目录失败: ${String(err)}`);
-    } finally {
-      setLocalBusy(false);
-    }
-  }
-
-  async function handleScanLocalLibrary() {
-    setLocalBusy(true);
-    try {
-      const snap = await bitariaApi.scanLocalLibrary();
-      setLocalLibrary(snap);
-      setStatusMessage(`本地曲库扫描完成: ${snap.tracks.length} 首 / ${snap.albums.length} 专辑`);
-    } catch (err: unknown) {
-      setStatusMessage(`扫描本地曲库失败: ${String(err)}`);
-    } finally {
-      setLocalBusy(false);
-    }
-  }
+  const handleAddLocalFolder = (p: string) =>
+    runLocalOp(() => bitariaApi.addLocalFolder(p), (s) => `已添加目录并扫描 (${s.tracks.length} 首)`, "添加目录");
+  const handleRemoveLocalFolder = (p: string) =>
+    runLocalOp(() => bitariaApi.removeLocalFolder(p), (s) => `已移除目录 (${s.tracks.length} 首)`, "移除目录");
+  const handleScanLocalLibrary = () =>
+    runLocalOp(() => bitariaApi.scanLocalLibrary(), (s) => `本地扫描完成 (${s.tracks.length} 首)`, "扫描");
 
   const pluginContextValue: BitAriaPluginContextValue = {
     progress,
@@ -546,19 +516,20 @@ export function App() {
     },
   };
 
-  const isRadioTab = activeView === "roaming" || activeView === "fm" || activeView === "podcast";
-  const subNavTabs: Array<{ id: Exclude<NavView, "playlist_detail">; label: string }> = isRadioTab
-    ? [{ id: "roaming", label: "私人漫游" }, { id: "fm", label: "私人 FM" }, { id: "podcast", label: "播客电台" }]
-    : [
-        { id: "daily", label: "每日推荐" },
-        { id: "recommend", label: "推荐歌单" },
-        { id: "toplists", label: "排行榜" },
-        { id: "recent", label: "最近播放" },
-        { id: "cloud", label: "音乐云盘" },
-      ];
+  const isDiscoverSection =
+    activeView === "recommend" ||
+    activeView === "toplists" ||
+    activeView === "roaming" ||
+    activeView === "fm" ||
+    activeView === "podcast";
 
-  const showSubNav =
-    activeView !== "local" && activeView !== "settings" && activeView !== "playlist_detail";
+  const discoverTabs: Array<{ id: Exclude<NavView, "playlist_detail">; label: string }> = [
+    { id: "recommend", label: "推荐歌单" },
+    { id: "toplists", label: "官方排行榜" },
+    { id: "roaming", label: "私人漫游" },
+    { id: "fm", label: "私人 FM" },
+    { id: "podcast", label: "播客电台" },
+  ];
 
   return (
     <BitAriaPluginProvider
@@ -575,39 +546,37 @@ export function App() {
           onDismissStatus={() => setStatusMessage(null)}
           auth={auth}
           activeView={activeView}
-          activePlaylistId={activePlaylistId}
-          playlists={userPlaylists}
+          nowPlayingOpen={nowPlayingOpen}
           searchKeywords={searchKeywords}
-          searchCategory={searchCategory}
           onSelectView={handleSelectView}
-          onSelectPlaylist={handleSelectPlaylist}
-          onCreatePlaylist={() => setModal({ mode: "create" })}
-          onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
-          onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}
           onSearchKeywordsChange={setSearchKeywords}
-          onSearchCategoryChange={setSearchCategory}
           onSearchSubmit={handleTopSearchSubmit}
           onOpenSettings={() => handleSelectView("settings")}
         />
 
-        <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            {showSubNav && (
+        <div className="relative flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
+          <div
+            className={
+              "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl " +
+              "bg-[var(--ba-bg-elevated)]/70 ring-1 ring-[var(--ba-border-subtle)]"
+            }
+          >
+            {isDiscoverSection && (
               <div
                 className={
                   "flex shrink-0 items-center justify-between gap-2 " +
-                  "border-b border-[var(--ba-border-subtle)] px-6 py-2"
+                  "border-b border-[var(--ba-border-subtle)] px-8 py-2.5"
                 }
               >
                 <div className="flex items-center gap-1.5">
-                  {subNavTabs.map((tab) => (
+                  {discoverTabs.map((tab) => (
                     <button
                       key={tab.id}
                       type="button"
                       onClick={() => handleSelectView(tab.id)}
-                      className={`rounded-full px-3 py-1 text-xs transition ${
+                      className={`rounded-full px-3.5 py-1 text-xs transition ${
                         activeView === tab.id
-                          ? "bg-white/12 font-medium text-white"
+                          ? "bg-white/14 font-medium text-white"
                           : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
                       }`}
                     >
@@ -626,7 +595,44 @@ export function App() {
               </div>
             )}
 
-            {activeView === "local" ? (
+            {activeView === "home" ? (
+              <HomeGalleryView
+                auth={auth}
+                playlists={userPlaylists}
+                onOpenLikedPlaylist={handleSelectPlaylist}
+                onOpenDaily={() => handleSelectView("daily")}
+                onOpenRoaming={() => handleSelectView("roaming")}
+                onOpenRadar={() => handleSelectView("roaming")}
+                onOpenDiscover={() => handleSelectView("recommend")}
+                onOpenPlaylists={() => handleSelectView("playlists")}
+                onStartHeartbeat={() => {
+                  const cur = progress.current_item;
+                  if (cur?.source_type === "provider_track") {
+                    handleStartIntelligenceFromTrack(cur.track);
+                  } else if (userPlaylists[0] !== undefined) {
+                    handleSelectPlaylist(userPlaylists[0]);
+                  } else {
+                    setStatusMessage("请先登录后开启心动模式");
+                  }
+                }}
+                onPlayTracks={handlePlayTracks}
+                onNotice={setStatusMessage}
+              />
+            ) : activeView === "playlists" ? (
+              <PlaylistsGalleryView
+                auth={auth}
+                playlists={userPlaylists}
+                onSelectPlaylist={handleSelectPlaylist}
+                onCreatePlaylist={() => setModal({ mode: "create" })}
+                onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
+                onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}
+              />
+            ) : activeView === "downloads" ? (
+              <DownloadsView
+                onOpenCloud={() => handleSelectView("cloud")}
+                onOpenLocal={() => handleSelectView("local")}
+              />
+            ) : activeView === "local" ? (
               <LocalLibraryView
                 snapshot={localLibrary}
                 busy={localBusy}
@@ -761,23 +767,16 @@ export function App() {
             desktopLyricsVisible={desktopLyricsVisible}
             desktopLyricsLocked={desktopLyricsLocked}
             onToggleDesktopLyrics={() =>
-              void bitariaApi
-                .toggleDesktopLyrics()
-                .then((st) => {
-                  setDesktopLyricsVisible(st.visible);
-                  setDesktopLyricsLocked(st.locked);
-                })
-                .catch((err: unknown) => setStatusMessage(`切换桌面歌词失败: ${String(err)}`))
+              void bitariaApi.toggleDesktopLyrics().then((st) => {
+                setDesktopLyricsVisible(st.visible);
+                setDesktopLyricsLocked(st.locked);
+              }).catch(() => {})
             }
             onUnlockDesktopLyrics={() =>
-              void bitariaApi
-                .setDesktopLyricsLocked(false)
-                .then((st) => {
-                  setDesktopLyricsVisible(st.visible);
-                  setDesktopLyricsLocked(st.locked);
-                  setStatusMessage("已解除桌面悬浮歌词鼠标穿透锁定");
-                })
-                .catch((err: unknown) => setStatusMessage(`解锁桌面歌词失败: ${String(err)}`))
+              void bitariaApi.setDesktopLyricsLocked(false).then((st) => {
+                setDesktopLyricsVisible(st.visible);
+                setDesktopLyricsLocked(st.locked);
+              }).catch(() => {})
             }
             onToggleNowPlaying={() => setNowPlayingOpen((o) => !o)}
             onToggleDrawerTab={handleToggleDrawerTab}
