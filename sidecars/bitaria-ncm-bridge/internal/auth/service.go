@@ -18,6 +18,7 @@ import (
 
 const (
 	defaultUpstreamBaseURL = "https://music.163.com"
+	defaultQRLoginBaseURL  = "http://music.163.com"
 	defaultHTTPTimeout     = 15 * time.Second
 	maxUpstreamBodyBytes   = 8 * 1024 * 1024
 	desktopUserAgent       = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
@@ -152,10 +153,9 @@ func (s *Service) Register(srv *rpc.Server) {
 }
 
 func (s *Service) QrCreate(ctx context.Context) (contract.QrLoginTicket, error) {
-	chainID := util.GenerateChainID(s.jar)
-	statusCode, body, err := s.postWeapi(ctx, pathQrUnikey, map[string]string{
-		"type":    "3",
-		"chainId": chainID,
+	statusCode, body, err := s.postWeapi(ctx, pathQrUnikey, map[string]any{
+		"type":         1,
+		"noCheckToken": true,
 	})
 	if err != nil {
 		return contract.QrLoginTicket{}, err
@@ -173,7 +173,8 @@ func (s *Service) QrCreate(ctx context.Context) (contract.QrLoginTicket, error) 
 			"upstream response missing unikey",
 		)
 	}
-	qrURL := defaultUpstreamBaseURL + "/login?codekey=" +
+	chainID := util.GenerateChainID(s.jar)
+	qrURL := defaultQRLoginBaseURL + "/login?codekey=" +
 		url.QueryEscape(unikey) + "&chainId=" + url.QueryEscape(chainID)
 	return contract.QrLoginTicket{
 		UniKey: unikey,
@@ -189,9 +190,11 @@ func (s *Service) QrPoll(ctx context.Context, unikey string) (contract.QrPollSta
 			"unikey must not be empty",
 		)
 	}
-	statusCode, body, err := s.postWeapi(ctx, pathQrClientPoll, map[string]string{
-		"key":  cleanedKey,
-		"type": "3",
+	util.ApplyRequestStrategy(s.jar)
+	statusCode, body, err := s.postWeapi(ctx, pathQrClientPoll, map[string]any{
+		"key":          cleanedKey,
+		"type":         1,
+		"noCheckToken": true,
 	})
 	if err != nil {
 		return contract.QrPollState{}, err
@@ -337,19 +340,22 @@ func (s *Service) hasActiveSessionCookies() bool {
 func (s *Service) postWeapi(
 	ctx context.Context,
 	endpointPath string,
-	rawParams map[string]string,
+	rawParams map[string]any,
 ) (float64, []byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	payload := make(map[string]string, len(rawParams)+1)
+	payload := make(map[string]any, len(rawParams)+1)
 	for k, v := range rawParams {
 		payload[k] = v
 	}
 	if _, hasCsrf := payload["csrf_token"]; !hasCsrf {
 		payload["csrf_token"] = util.GetCsrfToken(s.jar)
 	}
-	encrypted := util.Weapi(payload)
+	encrypted, encErr := util.ApiParamsEncode(payload)
+	if encErr != nil {
+		return 0, nil, rpc.NewErrorf(contract.ErrCodeInternalError, "encode weapi params: %v", encErr)
+	}
 	form := url.Values{}
 	form.Set("params", encrypted["params"])
 	form.Set("encSecKey", encrypted["encSecKey"])
