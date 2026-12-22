@@ -80,12 +80,12 @@ export function RightStagePanel({
   return (
     <aside
       className={
-        "squircle-card hidden w-[348px] shrink-0 flex-col " +
+        "relative hidden w-[348px] shrink-0 flex-col rounded-[24px] " +
         "bg-[var(--ba-bg-elevated)] p-5 shadow-2xl min-[900px]:flex xl:w-[380px]"
       }
     >
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
-        <LiquidGlassCanvas imageUrl={coverUrl} cornerRadius={26} light={isLight} />
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px]">
+        <LiquidGlassCanvas imageUrl={coverUrl} cornerRadius={24} light={isLight} />
       </div>
 
       <div className="relative z-10 flex items-start justify-between gap-3">

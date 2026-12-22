@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type UIEvent } from "react";
 import {
   Calendar,
   Disc3,
@@ -45,29 +45,41 @@ export function HomeGalleryView({
 }: HomeGalleryViewProps) {
   const [activeDeck, setActiveDeck] = useState<HomeDeckKey>("liked");
   const [tracks, setTracks] = useState<TrackSummary[]>([]);
+  const [visibleCount, setVisibleCount] = useState(30);
   const [loading, setLoading] = useState(false);
   const [roamingMode, setRoamingMode] = useState("DEFAULT");
   const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
   const [roamingLabel, setRoamingLabel] = useState("默认漫游");
   const [dailyCover, setDailyCover] = useState<string | null>(null);
+  const loadedKeyRef = useRef<string>("");
+  const noticeRef = useRef(onNotice);
+  noticeRef.current = onNotice;
 
   const likedPlaylist = playlists[0] ?? null;
+  const likedPlaylistId = likedPlaylist?.id ?? null;
   const todayNum = new Date().getDate();
 
   const loadDeck = useCallback(
     async (deck: HomeDeckKey, rMode: string, rSub: string | null) => {
       if (!auth?.logged_in) {
+        loadedKeyRef.current = "";
         setTracks([]);
         return;
       }
+      const key = `${deck}:${likedPlaylistId ?? ""}:${rMode}:${rSub ?? ""}`;
+      if (loadedKeyRef.current === key) {
+        return;
+      }
+      loadedKeyRef.current = key;
       setLoading(true);
+      setVisibleCount(30);
       try {
         if (deck === "liked") {
-          if (likedPlaylist === null) {
+          if (likedPlaylistId === null) {
             setTracks([]);
             return;
           }
-          const detail = await bitariaApi.playlistDetail(likedPlaylist.id);
+          const detail = await bitariaApi.playlistDetail(likedPlaylistId);
           setTracks(detail.tracks);
         } else if (deck === "roaming") {
           const list = await bitariaApi.personalFmMode(rMode, rSub, 12);
@@ -81,17 +93,29 @@ export function HomeGalleryView({
           setTracks(list);
         }
       } catch (err: unknown) {
-        onNotice(`加载首页内容失败: ${String(err)}`);
+        loadedKeyRef.current = "";
+        noticeRef.current(`加载首页内容失败: ${String(err)}`);
       } finally {
         setLoading(false);
       }
     },
-    [auth?.logged_in, likedPlaylist, onNotice],
+    [auth?.logged_in, likedPlaylistId],
   );
 
   useEffect(() => {
     void loadDeck(activeDeck, roamingMode, roamingSubMode);
   }, [activeDeck, roamingMode, roamingSubMode, loadDeck]);
+
+  const visibleTracks = tracks.slice(0, visibleCount);
+  const hasMore = visibleCount < tracks.length;
+
+  function handleScrollContainer(e: UIEvent<HTMLDivElement>) {
+    if (!hasMore) return;
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 280) {
+      setVisibleCount((prev) => Math.min(tracks.length, prev + 30));
+    }
+  }
 
   async function handleTrashRoaming(track: TrackSummary) {
     try {
@@ -113,7 +137,7 @@ export function HomeGalleryView({
           : "私人雷达 · 宝藏发现";
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
+    <div onScroll={handleScrollContainer} className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
       <div className="mx-auto max-w-5xl space-y-8">
         <div className="flex items-end justify-between gap-4">
           <div>
@@ -342,8 +366,13 @@ export function HomeGalleryView({
               当前栏目暂无可展示曲目
             </div>
           ) : (
-            <div className="squircle-card divide-y divide-white/[0.05] bg-white/[0.02] px-3 py-1">
-              {tracks.map((t, idx) => {
+            <div
+              className={
+                "divide-y divide-white/[0.05] rounded-2xl border " +
+                "border-white/[0.07] bg-white/[0.02] px-3 py-1"
+              }
+            >
+              {visibleTracks.map((t, idx) => {
                 const liked = likedIds.has(t.id);
                 return (
                   <div
@@ -442,6 +471,17 @@ export function HomeGalleryView({
                   </div>
                 );
               })}
+              {hasMore && (
+                <div className="py-4 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => Math.min(tracks.length, prev + 40))}
+                    className="rounded-full bg-white/[0.06] px-4 py-1.5 text-xs text-zinc-300 hover:bg-white/[0.12]"
+                  >
+                    已显示 {visibleTracks.length} / {tracks.length} 首 · 向下滚动或点击加载更多
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>

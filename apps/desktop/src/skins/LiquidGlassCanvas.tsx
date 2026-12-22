@@ -212,8 +212,8 @@ export function LiquidGlassCanvas({
       gl.uniform1f(gl.getUniformLocation(program, "u_thickness"), 34.0);
       gl.uniform1f(gl.getUniformLocation(program, "u_normalStrength"), 5.8);
       gl.uniform1f(gl.getUniformLocation(program, "u_transition"), 9.0);
-      gl.uniform1f(gl.getUniformLocation(program, "u_smooth"), 16.0);
-      gl.uniform1f(gl.getUniformLocation(program, "u_highlightWidth"), 3.2);
+      gl.uniform1f(gl.getUniformLocation(program, "u_smooth"), 0.0);
+      gl.uniform1f(gl.getUniformLocation(program, "u_highlightWidth"), 2.6);
       if (light) {
         gl.uniform4f(gl.getUniformLocation(program, "u_overlay"), 0.99, 0.99, 0.98, 1.0);
         gl.uniform1f(gl.getUniformLocation(program, "u_tintStrength"), 0.78);
