@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { bitariaApi, subscribeCoreEvents } from "./api";
-import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
-import { CloseIcon, CommentIcon, QueueIcon } from "./components/Icons";
+import { type CommentTarget } from "./components/CommentsPanel";
+import { CloseIcon } from "./components/Icons";
 import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
-import { ListenTogetherPanel } from "./components/ListenTogetherPanel";
 import { LocalLibraryView } from "./components/LocalLibraryView";
-import { NowPlayingView } from "./components/NowPlayingView";
 import { PlaylistModal, type PlaylistModalState } from "./components/PlaylistModal";
-import { QueueDrawer } from "./components/QueueDrawer";
 import { SettingsView } from "./components/SettingsView";
-import { Sidebar, type NavView } from "./components/Sidebar";
+import type { NavView } from "./components/Sidebar";
 import { SignalPathBar } from "./components/SignalPathBar";
 import { TransportBar } from "./components/TransportBar";
+import { BitAriaPluginProvider, PluginSlot } from "./plugins/registry";
+import type { BitAriaPluginContextValue } from "./plugins/sdk";
+import { BUILTIN_SLOT_PLUGINS, DEFAULT_SLOT_IDS } from "./skins";
+import { RightOverlayDrawer } from "./skins/RightOverlayDrawer";
+import { RightStagePanel } from "./skins/RightStagePanel";
+import { VinylNowPlayingSkin } from "./skins/VinylNowPlayingSkin";
 import type {
   AudioQualityTier,
   AuthSessionStatus,
@@ -28,46 +31,8 @@ import type {
   TrackQualityOption,
   TrackSummary,
 } from "./types";
+import { DEFAULT_SETTINGS, EMPTY_LOCAL_LIBRARY, EMPTY_PROGRESS } from "./utils/defaults";
 import { localTrackToPlayableItem } from "./utils/format";
-
-const EMPTY_PROGRESS: PlaybackProgressSnapshot = {
-  phase: { state: "idle" },
-  current_item: null,
-  position_ms: 0,
-  duration_ms: null,
-  queue_index: null,
-  queue_len: 0,
-  signal_path: {
-    requested_quality: null,
-    source_origin: { kind: "official_original" },
-    authoritative_format: null,
-    hardware_sample_rate_hz: null,
-    output_route: { kind: "windows_shared_fallback" },
-    host_state: "offline_shared_fallback",
-    external_host_connected: false,
-    stream_generation: 0,
-  },
-};
-
-const DEFAULT_SETTINGS: PlaybackSettings = {
-  quality_tier: "hires",
-  allow_unblock: false,
-  scrobble_enabled: false,
-  play_mode: "sequential",
-  show_ai_qualities: false,
-  close_to_tray: true,
-  global_media_keys_enabled: true,
-  local_folders: [],
-};
-
-const EMPTY_LOCAL_LIBRARY: LocalLibrarySnapshot = {
-  folders: [],
-  tracks: [],
-  albums: [],
-  artists: [],
-  last_scan_unix_ms: null,
-  skipped_files: [],
-};
 
 export function App() {
   const [progress, setProgress] = useState<PlaybackProgressSnapshot>(EMPTY_PROGRESS);
@@ -86,10 +51,10 @@ export function App() {
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const [activeView, setActiveView] = useState<NavView>("search");
+  const [activeView, setActiveView] = useState<NavView>("daily");
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
   const [navRequest, setNavRequest] = useState<LibraryNavigationRequest>({
-    view: "search",
+    view: "daily",
     seq: 1,
   });
   const [playlistRefreshSeq, setPlaylistRefreshSeq] = useState<number>(0);
@@ -535,263 +500,300 @@ export function App() {
     }
   }
 
-  return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#09090b] text-zinc-100">
-      <SignalPathBar
-        phase={progress.phase}
-        currentItem={progress.current_item}
-        signalPath={progress.signal_path}
-        statusMessage={statusMessage}
-        onDismissStatus={() => setStatusMessage(null)}
-        auth={auth}
-        searchKeywords={searchKeywords}
-        searchCategory={searchCategory}
-        onSearchKeywordsChange={setSearchKeywords}
-        onSearchCategoryChange={setSearchCategory}
-        onSearchSubmit={handleTopSearchSubmit}
-        onOpenSettings={() => handleSelectView("settings")}
-      />
+  const pluginContextValue: BitAriaPluginContextValue = {
+    progress,
+    queue,
+    settings,
+    lyric,
+    availableQualities,
+    localTrackMap,
+    likedIds,
+    nowPlayingOpen,
+    actions: {
+      togglePlay: () => {
+        if (progress.phase.state === "playing") {
+          runTransport(bitariaApi.pausePlayback(), "暂停播放");
+        } else if (progress.phase.state === "paused") {
+          runTransport(bitariaApi.resumePlayback(), "恢复播放");
+        } else if (queue.items.length > 0) {
+          runTransport(bitariaApi.playQueueIndex(queue.current_index ?? 0), "开始播放");
+        }
+      },
+      pause: () => runTransport(bitariaApi.pausePlayback(), "暂停播放"),
+      resume: () => runTransport(bitariaApi.resumePlayback(), "恢复播放"),
+      stop: () => runTransport(bitariaApi.stopPlayback(), "停止播放"),
+      prev: () => runTransport(bitariaApi.prevTrack(), "切换上一首"),
+      next: () => runTransport(bitariaApi.nextTrack(), "切换下一首"),
+      seek: (ms) => runTransport(bitariaApi.seekPlayback(ms), "跳转进度"),
+      setQuality: handleQualityChange,
+      setShowAiQualities: handleShowAiQualitiesChange,
+      cyclePlayMode: handleCyclePlayMode,
+      toggleLike: handleToggleLike,
+      openComments: (track) =>
+        handleOpenComments({
+          resourceType: track.is_podcast ? "podcast" : "track",
+          resourceId: track.id,
+          title: track.title,
+        }),
+      addToPlaylist: (track) => setModal({ mode: "add_track", tracks: [track] }),
+      startIntelligence: handleStartIntelligenceFromTrack,
+      openListenTogether: () => {
+        setDrawerTab("together");
+        setDrawerOpen(true);
+      },
+      openNowPlaying: () => setNowPlayingOpen(true),
+      closeNowPlaying: () => setNowPlayingOpen(false),
+    },
+  };
 
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <Sidebar
+  const isRadioTab = activeView === "roaming" || activeView === "fm" || activeView === "podcast";
+  const subNavTabs: Array<{ id: Exclude<NavView, "playlist_detail">; label: string }> = isRadioTab
+    ? [{ id: "roaming", label: "私人漫游" }, { id: "fm", label: "私人 FM" }, { id: "podcast", label: "播客电台" }]
+    : [
+        { id: "daily", label: "每日推荐" },
+        { id: "recommend", label: "推荐歌单" },
+        { id: "toplists", label: "排行榜" },
+        { id: "recent", label: "最近播放" },
+        { id: "cloud", label: "音乐云盘" },
+      ];
+
+  const showSubNav =
+    activeView !== "local" && activeView !== "settings" && activeView !== "playlist_detail";
+
+  return (
+    <BitAriaPluginProvider
+      value={pluginContextValue}
+      builtinSlotPlugins={BUILTIN_SLOT_PLUGINS}
+      defaultSlotIds={DEFAULT_SLOT_IDS}
+    >
+      <div className="flex h-screen flex-col overflow-hidden bg-[var(--ba-bg-base)] text-[var(--ba-text-primary)]">
+        <SignalPathBar
+          phase={progress.phase}
+          currentItem={progress.current_item}
+          signalPath={progress.signal_path}
+          statusMessage={statusMessage}
+          onDismissStatus={() => setStatusMessage(null)}
+          auth={auth}
           activeView={activeView}
           activePlaylistId={activePlaylistId}
-          auth={auth}
           playlists={userPlaylists}
+          searchKeywords={searchKeywords}
+          searchCategory={searchCategory}
           onSelectView={handleSelectView}
           onSelectPlaylist={handleSelectPlaylist}
           onCreatePlaylist={() => setModal({ mode: "create" })}
           onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
           onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}
+          onSearchKeywordsChange={setSearchKeywords}
+          onSearchCategoryChange={setSearchCategory}
+          onSearchSubmit={handleTopSearchSubmit}
+          onOpenSettings={() => handleSelectView("settings")}
         />
 
-        {activeView === "local" ? (
-          <LocalLibraryView
-            snapshot={localLibrary}
-            busy={localBusy}
-            onAddFolder={handleAddLocalFolder}
-            onRemoveFolder={handleRemoveLocalFolder}
-            onScanLibrary={handleScanLocalLibrary}
-            onPlayLocalTracks={handlePlayLocalTracks}
-            onPlayLocalFilePath={handlePlayLocalFilePath}
-            onEnqueueItem={handleEnqueueItem}
-            onNotice={setStatusMessage}
-          />
-        ) : activeView === "settings" ? (
-          <SettingsView
-            settings={settings}
-            auth={auth}
-            localBusy={localBusy}
-            onQualityChange={handleQualityChange}
-            onShowAiQualitiesChange={handleShowAiQualitiesChange}
-            onAllowUnblockChange={handleAllowUnblockChange}
-            onScrobbleChange={handleScrobbleChange}
-            onCloseToTrayChange={handleCloseToTrayChange}
-            onGlobalMediaKeysChange={handleGlobalMediaKeysChange}
-            onAddLocalFolder={handleAddLocalFolder}
-            onRemoveLocalFolder={handleRemoveLocalFolder}
-            onScanLocalLibrary={handleScanLocalLibrary}
-            onAuthUpdated={handleAuthUpdated}
-            onNotice={setStatusMessage}
-          />
-        ) : (
-          <LibraryPanel
-            navRequest={navRequest}
-            playlistRefreshSeq={playlistRefreshSeq}
-            auth={auth}
-            likedIds={likedIds}
-            onToggleLike={handleToggleLike}
-            onOpenComments={handleOpenComments}
-            onPlayTracks={handlePlayTracks}
-            onEnqueueItem={handleEnqueueItem}
-            onAddToPlaylist={(track) => setModal({ mode: "add_track", tracks: [track] })}
-            onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
-            onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}
-            onPlaylistMutated={() => refreshUserPlaylists(auth)}
-            onNotice={setStatusMessage}
-          />
-        )}
-      </div>
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            {showSubNav && (
+              <div
+                className={
+                  "flex shrink-0 items-center justify-between gap-2 " +
+                  "border-b border-[var(--ba-border-subtle)] px-6 py-2"
+                }
+              >
+                <div className="flex items-center gap-1.5">
+                  {subNavTabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => handleSelectView(tab.id)}
+                      className={`rounded-full px-3 py-1 text-xs transition ${
+                        activeView === tab.id
+                          ? "bg-white/12 font-medium text-white"
+                          : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                {statusMessage !== null && (
+                  <div className="flex max-w-sm items-center gap-1.5 text-[11px] text-amber-300 2xl:hidden">
+                    <span className="truncate">{statusMessage}</span>
+                    <button type="button" onClick={() => setStatusMessage(null)} className="shrink-0">
+                      <CloseIcon size={12} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
-      <NowPlayingView
-        open={nowPlayingOpen}
-        progress={progress}
-        settings={settings}
-        lyric={lyric}
-        availableQualities={availableQualities}
-        localTrackMap={localTrackMap}
-        likedIds={likedIds}
-        onClose={() => setNowPlayingOpen(false)}
-        onSeek={(ms) => runTransport(bitariaApi.seekPlayback(ms), "跳转进度")}
-        onQualityChange={handleQualityChange}
-        onToggleLike={handleToggleLike}
-        onOpenComments={(track) =>
-          handleOpenComments({
-            resourceType: track.is_podcast ? "podcast" : "track",
-            resourceId: track.id,
-            title: track.title,
-          })
-        }
-        onAddToPlaylist={(track) => setModal({ mode: "add_track", tracks: [track] })}
-        onStartIntelligence={handleStartIntelligenceFromTrack}
-        onOpenListenTogether={() => {
-          setDrawerTab("together");
-          setDrawerOpen(true);
-        }}
-      />
-
-      {drawerOpen && (
-        <aside
-          className={
-            "fixed bottom-[88px] right-0 top-14 z-40 flex w-96 max-w-full flex-col " +
-            "border-l border-white/10 bg-[#0d0d12]/95 shadow-2xl shadow-black/80 backdrop-blur-xl"
-          }
-        >
-          <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/8 px-3">
-            <div className="flex gap-1 rounded-lg border border-white/8 bg-zinc-900/70 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setDrawerTab("queue")}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1 transition ${
-                  drawerTab === "queue"
-                    ? "bg-sky-600 font-medium text-white"
-                    : "text-zinc-400 hover:text-zinc-100"
-                }`}
-              >
-                <QueueIcon size={13} />
-                <span>播放队列 ({queue.items.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDrawerTab("comments")}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1 transition ${
-                  drawerTab === "comments"
-                    ? "bg-sky-600 font-medium text-white"
-                    : "text-zinc-400 hover:text-zinc-100"
-                }`}
-              >
-                <CommentIcon size={13} />
-                <span>评论区</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDrawerTab("together")}
-                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 transition ${
-                  drawerTab === "together"
-                    ? "bg-rose-600 font-medium text-white"
-                    : "text-zinc-400 hover:text-zinc-100"
-                }`}
-              >
-                <span>一起听</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(false)}
-              title="关闭抽屉"
-              className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
-            >
-              <CloseIcon size={15} />
-            </button>
+            {activeView === "local" ? (
+              <LocalLibraryView
+                snapshot={localLibrary}
+                busy={localBusy}
+                onAddFolder={handleAddLocalFolder}
+                onRemoveFolder={handleRemoveLocalFolder}
+                onScanLibrary={handleScanLocalLibrary}
+                onPlayLocalTracks={handlePlayLocalTracks}
+                onPlayLocalFilePath={handlePlayLocalFilePath}
+                onEnqueueItem={handleEnqueueItem}
+                onNotice={setStatusMessage}
+              />
+            ) : activeView === "settings" ? (
+              <SettingsView
+                settings={settings}
+                auth={auth}
+                localBusy={localBusy}
+                onQualityChange={handleQualityChange}
+                onShowAiQualitiesChange={handleShowAiQualitiesChange}
+                onAllowUnblockChange={handleAllowUnblockChange}
+                onScrobbleChange={handleScrobbleChange}
+                onCloseToTrayChange={handleCloseToTrayChange}
+                onGlobalMediaKeysChange={handleGlobalMediaKeysChange}
+                onAddLocalFolder={handleAddLocalFolder}
+                onRemoveLocalFolder={handleRemoveLocalFolder}
+                onScanLocalLibrary={handleScanLocalLibrary}
+                onAuthUpdated={handleAuthUpdated}
+                onNotice={setStatusMessage}
+              />
+            ) : (
+              <LibraryPanel
+                navRequest={navRequest}
+                playlistRefreshSeq={playlistRefreshSeq}
+                auth={auth}
+                likedIds={likedIds}
+                onToggleLike={handleToggleLike}
+                onOpenComments={handleOpenComments}
+                onPlayTracks={handlePlayTracks}
+                onEnqueueItem={handleEnqueueItem}
+                onAddToPlaylist={(track) => setModal({ mode: "add_track", tracks: [track] })}
+                onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
+                onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}
+                onPlaylistMutated={() => refreshUserPlaylists(auth)}
+                onNotice={setStatusMessage}
+              />
+            )}
           </div>
 
-          {drawerTab === "queue" ? (
-            <QueueDrawer
-              queue={queue}
-              playMode={settings.play_mode}
-              localTrackMap={localTrackMap}
-              onPlayQueueIndex={(idx) => runTransport(bitariaApi.playQueueIndex(idx), "播放队列曲目")}
-              onStop={() => runTransport(bitariaApi.stopPlayback(), "停止播放")}
-            />
-          ) : drawerTab === "comments" ? (
-            <CommentsPanel target={commentTarget} onNotice={setStatusMessage} />
-          ) : (
-            <ListenTogetherPanel
-              auth={auth}
-              progress={progress}
-              queue={queue}
-              onNotice={setStatusMessage}
-            />
-          )}
-        </aside>
-      )}
+          <RightStagePanel
+            ctx={pluginContextValue}
+            drawerOpen={drawerOpen}
+            drawerTab={drawerTab}
+            desktopLyricsVisible={desktopLyricsVisible}
+            onToggleDrawerTab={handleToggleDrawerTab}
+            onToggleDesktopLyrics={() =>
+              void bitariaApi
+                .toggleDesktopLyrics()
+                .then((st) => {
+                  setDesktopLyricsVisible(st.visible);
+                  setDesktopLyricsLocked(st.locked);
+                })
+                .catch((err: unknown) => setStatusMessage(`切换桌面歌词失败: ${String(err)}`))
+            }
+          />
+        </div>
 
-      <PlaylistModal
-        modal={modal}
-        auth={auth}
-        playlists={userPlaylists}
-        onClose={() => setModal(null)}
-        onSwitchToCreate={() => setModal({ mode: "create" })}
-        onCreated={(created) => {
-          refreshUserPlaylists(auth);
-          handleSelectPlaylist(created);
-        }}
-        onUpdated={(id) => {
-          refreshUserPlaylists(auth);
-          if (activePlaylistId === id) {
-            setPlaylistRefreshSeq((s) => s + 1);
-          }
-        }}
-        onDeleted={(id) => {
-          refreshUserPlaylists(auth);
-          if (activePlaylistId === id) {
-            handleSelectView("search");
-          }
-        }}
-        onTracksAdded={(playlistId) => {
-          refreshUserPlaylists(auth);
-          if (activePlaylistId === playlistId) {
-            setPlaylistRefreshSeq((s) => s + 1);
-          }
-        }}
-        onNotice={setStatusMessage}
-      />
+        {nowPlayingOpen && (
+          <PluginSlot
+            slot="nowPlaying"
+            fallback={<VinylNowPlayingSkin ctx={pluginContextValue} />}
+          />
+        )}
 
-      <TransportBar
-        progress={progress}
-        queue={queue}
-        settings={settings}
-        lyric={lyric}
-        availableQualities={availableQualities}
-        localTrackMap={localTrackMap}
-        likedIds={likedIds}
-        nowPlayingOpen={nowPlayingOpen}
-        drawerOpen={drawerOpen}
-        drawerTab={drawerTab}
-        desktopLyricsVisible={desktopLyricsVisible}
-        desktopLyricsLocked={desktopLyricsLocked}
-        onToggleDesktopLyrics={() =>
-          void bitariaApi
-            .toggleDesktopLyrics()
-            .then((st) => {
-              setDesktopLyricsVisible(st.visible);
-              setDesktopLyricsLocked(st.locked);
-            })
-            .catch((err: unknown) => setStatusMessage(`切换桌面歌词失败: ${String(err)}`))
-        }
-        onUnlockDesktopLyrics={() =>
-          void bitariaApi
-            .setDesktopLyricsLocked(false)
-            .then((st) => {
-              setDesktopLyricsVisible(st.visible);
-              setDesktopLyricsLocked(st.locked);
-              setStatusMessage("已解除桌面悬浮歌词鼠标穿透锁定");
-            })
-            .catch((err: unknown) => setStatusMessage(`解锁桌面歌词失败: ${String(err)}`))
-        }
-        onToggleNowPlaying={() => setNowPlayingOpen((o) => !o)}
-        onToggleDrawerTab={handleToggleDrawerTab}
-        onToggleLike={handleToggleLike}
-        onCyclePlayMode={handleCyclePlayMode}
-        onPause={() => runTransport(bitariaApi.pausePlayback(), "暂停播放")}
-        onResume={() => runTransport(bitariaApi.resumePlayback(), "恢复播放")}
-        onStop={() => runTransport(bitariaApi.stopPlayback(), "停止播放")}
-        onPrev={() => runTransport(bitariaApi.prevTrack(), "切换上一首")}
-        onNext={() => runTransport(bitariaApi.nextTrack(), "切换下一首")}
-        onSeek={(ms) => runTransport(bitariaApi.seekPlayback(ms), "跳转进度")}
-        onQualityChange={handleQualityChange}
-        onPlayQueueIndex={(idx) => runTransport(bitariaApi.playQueueIndex(idx), "播放队列曲目")}
-      />
-    </div>
+        <RightOverlayDrawer
+          open={drawerOpen}
+          tab={drawerTab}
+          auth={auth}
+          progress={progress}
+          queue={queue}
+          playMode={settings.play_mode}
+          localTrackMap={localTrackMap}
+          commentTarget={commentTarget}
+          onSelectTab={setDrawerTab}
+          onClose={() => setDrawerOpen(false)}
+          onPlayQueueIndex={(idx) => runTransport(bitariaApi.playQueueIndex(idx), "播放队列曲目")}
+          onStop={() => runTransport(bitariaApi.stopPlayback(), "停止播放")}
+          onNotice={setStatusMessage}
+        />
+
+        <PlaylistModal
+          modal={modal}
+          auth={auth}
+          playlists={userPlaylists}
+          onClose={() => setModal(null)}
+          onSwitchToCreate={() => setModal({ mode: "create" })}
+          onCreated={(created) => {
+            refreshUserPlaylists(auth);
+            handleSelectPlaylist(created);
+          }}
+          onUpdated={(id) => {
+            refreshUserPlaylists(auth);
+            if (activePlaylistId === id) {
+              setPlaylistRefreshSeq((s) => s + 1);
+            }
+          }}
+          onDeleted={(id) => {
+            refreshUserPlaylists(auth);
+            if (activePlaylistId === id) {
+              handleSelectView("daily");
+            }
+          }}
+          onTracksAdded={(playlistId) => {
+            refreshUserPlaylists(auth);
+            if (activePlaylistId === playlistId) {
+              setPlaylistRefreshSeq((s) => s + 1);
+            }
+          }}
+          onNotice={setStatusMessage}
+        />
+
+        <div className="xl:hidden">
+          <TransportBar
+            progress={progress}
+            queue={queue}
+            settings={settings}
+            lyric={lyric}
+            availableQualities={availableQualities}
+            localTrackMap={localTrackMap}
+            likedIds={likedIds}
+            nowPlayingOpen={nowPlayingOpen}
+            drawerOpen={drawerOpen}
+            drawerTab={drawerTab}
+            desktopLyricsVisible={desktopLyricsVisible}
+            desktopLyricsLocked={desktopLyricsLocked}
+            onToggleDesktopLyrics={() =>
+              void bitariaApi
+                .toggleDesktopLyrics()
+                .then((st) => {
+                  setDesktopLyricsVisible(st.visible);
+                  setDesktopLyricsLocked(st.locked);
+                })
+                .catch((err: unknown) => setStatusMessage(`切换桌面歌词失败: ${String(err)}`))
+            }
+            onUnlockDesktopLyrics={() =>
+              void bitariaApi
+                .setDesktopLyricsLocked(false)
+                .then((st) => {
+                  setDesktopLyricsVisible(st.visible);
+                  setDesktopLyricsLocked(st.locked);
+                  setStatusMessage("已解除桌面悬浮歌词鼠标穿透锁定");
+                })
+                .catch((err: unknown) => setStatusMessage(`解锁桌面歌词失败: ${String(err)}`))
+            }
+            onToggleNowPlaying={() => setNowPlayingOpen((o) => !o)}
+            onToggleDrawerTab={handleToggleDrawerTab}
+            onToggleLike={handleToggleLike}
+            onCyclePlayMode={handleCyclePlayMode}
+            onPause={() => runTransport(bitariaApi.pausePlayback(), "暂停播放")}
+            onResume={() => runTransport(bitariaApi.resumePlayback(), "恢复播放")}
+            onStop={() => runTransport(bitariaApi.stopPlayback(), "停止播放")}
+            onPrev={() => runTransport(bitariaApi.prevTrack(), "切换上一首")}
+            onNext={() => runTransport(bitariaApi.nextTrack(), "切换下一首")}
+            onSeek={(ms) => runTransport(bitariaApi.seekPlayback(ms), "跳转进度")}
+            onQualityChange={handleQualityChange}
+            onPlayQueueIndex={(idx) => runTransport(bitariaApi.playQueueIndex(idx), "播放队列曲目")}
+          />
+        </div>
+      </div>
+    </BitAriaPluginProvider>
   );
 }

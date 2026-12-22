@@ -3,6 +3,7 @@ import { bitariaApi } from "../api";
 import type { AudioQualityTier, AuthSessionStatus, PlaybackSettings } from "../types";
 import { AuthPanel } from "./AuthPanel";
 import { FolderIcon, PlusIcon, RefreshIcon, TrashIcon } from "./Icons";
+import { PluginSettingsSection } from "../skins/PluginSettingsSection";
 
 interface SettingsViewProps {
   settings: PlaybackSettings;
@@ -103,6 +104,8 @@ export function SettingsView({
         </div>
 
         <AuthPanel auth={auth} onAuthUpdated={onAuthUpdated} onNotice={onNotice} />
+
+        <PluginSettingsSection onNotice={onNotice} />
 
         <section className="surface-card space-y-3 rounded-xl p-4">
           <h3 className="text-sm font-semibold text-zinc-100">音质与播放路由</h3>
