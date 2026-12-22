@@ -65,7 +65,7 @@ func NewService(jar *gateway.SessionCookieJar, opts ...Option) *Service {
 	if strings.TrimSpace(cfg.baseURL) != "" || cfg.httpClient != nil || cfg.transport != nil {
 		caller = newHTTPUpstream(cfg.baseURL, cfg.httpClient, cfg.transport, targetJar)
 	} else {
-		caller = &defaultNeteaseUpstream{jar: targetJar}
+		caller = newDefaultNeteaseUpstream(targetJar)
 	}
 	return &Service{
 		jar:      targetJar,

@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math/rand"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"bitaria/ncm-bridge/internal/contract"
@@ -21,24 +21,38 @@ const (
 	defaultMainOrigin      = "https://music.163.com"
 	defaultInterfaceOrigin = "https://interface3.music.163.com"
 	defaultClientLogOrigin = "https://clientlogusf.music.163.com"
+	maxCatalogBodyBytes    = 8 * 1024 * 1024
+	catalogUserAgent       = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
+		"AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
-	pathSearch         = "/weapi/cloudsearch/get/web"
-	pathAccountInfo    = "/weapi/nuser/account/get"
-	pathUserPlaylists  = "/weapi/user/playlist"
-	pathPlaylistDetail = "/api/v6/playlist/detail"
-	pathSongDetail     = "/weapi/v3/song/detail"
-	pathDailyRecommend = "/weapi/v3/discovery/recommend/songs"
-	pathPersonalFM     = "/weapi/v1/radio/get"
-	pathScrobble       = "/weapi/feedback/weblog"
-	pathUserCloud      = "/weapi/v1/cloud/get"
-	pathDjProgram      = "/weapi/dj/program/byradio"
-	pathLyricV1        = "/eapi/song/lyric/v1"
-	pathLyricV1EapiKey = "/api/song/lyric/v1"
-	pathLyricLegacy    = "/api/song/lyric"
-	pathCloudLyric     = "/eapi/cloud/lyric/get"
+	pathSearch           = "/weapi/cloudsearch/get/web"
+	pathAccountInfo      = "/weapi/nuser/account/get"
+	pathUserPlaylists    = "/weapi/user/playlist"
+	pathPlaylistDetail   = "/api/v6/playlist/detail"
+	pathPlaylistDetailWe = "/weapi/v6/playlist/detail"
+	pathSongDetail       = "/weapi/v3/song/detail"
+	pathDailyRecommend   = "/weapi/v3/discovery/recommend/songs"
+	pathPersonalFM       = "/weapi/v1/radio/get"
+	pathScrobble         = "/weapi/feedback/weblog"
+	pathUserCloud        = "/weapi/v1/cloud/get"
+	pathDjProgram        = "/weapi/dj/program/byradio"
+	pathLyricV1          = "/eapi/song/lyric/v1"
+	pathLyricV1EapiKey   = "/api/song/lyric/v1"
+	pathLyricLegacy      = "/api/song/lyric"
+	pathLyricLegacyWe    = "/weapi/song/lyric"
+	pathCloudLyric       = "/eapi/cloud/lyric/get"
+	pathCloudLyricKey    = "/api/cloud/lyric/get"
 )
 
-var neteaseGlobalMu sync.Mutex
+var canonicalMainOriginURL = mustParseCatalogURL(defaultMainOrigin)
+
+func mustParseCatalogURL(raw string) *url.URL {
+	u, err := url.Parse(raw)
+	if err != nil {
+		panic(err)
+	}
+	return u
+}
 
 type upstreamCaller interface {
 	search(ctx context.Context, keywords, categoryType string, limit, offset uint32) ([]byte, error)
@@ -103,262 +117,322 @@ func buildScrobbleLogsJSON(id, sourceID string, playedSeconds int64) string {
 }
 
 type defaultNeteaseUpstream struct {
-	jar *gateway.SessionCookieJar
+	jar    *gateway.SessionCookieJar
+	client *http.Client
 }
 
-func (u *defaultNeteaseUpstream) bindJar() {
-	if u.jar != nil {
-		util.SetGlobalCookieJar(u.jar)
+func newDefaultNeteaseUpstream(jar *gateway.SessionCookieJar) *defaultNeteaseUpstream {
+	return &defaultNeteaseUpstream{
+		jar: jar,
+		client: &http.Client{
+			Jar:     jar,
+			Timeout: 15 * time.Second,
+		},
 	}
 }
 
-func (u *defaultNeteaseUpstream) runWithJar(fn func() (float64, []byte)) ([]byte, error) {
-	neteaseGlobalMu.Lock()
-	u.bindJar()
-	code, body := fn()
-	neteaseGlobalMu.Unlock()
-	if err := gateway.InspectUpstreamResponse(code, body); err != nil {
+func (u *defaultNeteaseUpstream) postEncrypted(
+	ctx context.Context,
+	targetURL string,
+	encrypted map[string]string,
+	extraCookies []*http.Cookie,
+) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	values := url.Values{}
+	for k, v := range encrypted {
+		values.Set(k, v)
+	}
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		targetURL,
+		strings.NewReader(values.Encode()),
+	)
+	if err != nil {
+		return nil, rpc.NewErrorf(
+			contract.ErrCodeInternalError,
+			"failed to build upstream request: %v",
+			err,
+		)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", catalogUserAgent)
+	req.Header.Set("Referer", defaultMainOrigin)
+	for _, c := range extraCookies {
+		if c != nil && c.Name != "" {
+			req.AddCookie(c)
+		}
+	}
+
+	resp, err := u.client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, rpc.NewErrorf(
+			contract.ErrCodeUpstreamInvalidResponse,
+			"upstream transport error: %v",
+			err,
+		)
+	}
+	defer resp.Body.Close()
+
+	body, readErr := readLimitedBody(ctx, resp.Body)
+	if readErr != nil {
+		return nil, readErr
+	}
+	if err := gateway.InspectUpstreamResponse(float64(resp.StatusCode), body); err != nil {
 		return nil, err
 	}
 	return body, nil
 }
 
+func (u *defaultNeteaseUpstream) postWeapi(
+	ctx context.Context,
+	origin string,
+	endpointPath string,
+	rawParams map[string]string,
+	extraCookies []*http.Cookie,
+) ([]byte, error) {
+	payload := make(map[string]string, len(rawParams)+1)
+	for k, v := range rawParams {
+		payload[k] = v
+	}
+	csrfToken := util.GetCsrfToken(u.jar)
+	if _, hasCsrf := payload["csrf_token"]; !hasCsrf {
+		payload["csrf_token"] = csrfToken
+	}
+	encrypted := util.Weapi(payload)
+	target := origin + endpointPath
+	if csrfToken != "" {
+		target += "?csrf_token=" + url.QueryEscape(csrfToken)
+	}
+	return u.postEncrypted(ctx, target, encrypted, extraCookies)
+}
+
+func (u *defaultNeteaseUpstream) postEapi(
+	ctx context.Context,
+	origin string,
+	endpointPath string,
+	eapiKey string,
+	rawParams map[string]string,
+) ([]byte, error) {
+	jarCookies := u.jar.Cookies(canonicalMainOriginURL)
+	csrfToken := util.CookieValueByName(jarCookies, "__csrf", "")
+	musicU := util.CookieValueByName(jarCookies, "MUSIC_U", "")
+	musicA := util.CookieValueByName(jarCookies, "MUSIC_A", "")
+	sDeviceID := util.CookieValueByName(jarCookies, "sDeviceId", "")
+
+	now := time.Now()
+	header := map[string]string{
+		"osver":       "17.4.1",
+		"deviceId":    sDeviceID,
+		"appver":      "",
+		"versioncode": "140",
+		"mobilename":  "",
+		"buildver":    strconv.FormatInt(now.Unix(), 10),
+		"resolution":  "1920x1080",
+		"__csrf":      csrfToken,
+		"os":          "pc",
+		"channel":     "",
+		"requestId":   strconv.FormatInt(now.UnixMilli(), 10) + "_" + strconv.Itoa(rand.Intn(1000)),
+	}
+	if musicU != "" {
+		header["MUSIC_U"] = musicU
+	}
+	if musicA != "" {
+		header["MUSIC_A"] = musicA
+	}
+
+	eapiData := make(map[string]any, len(rawParams)+1)
+	for k, v := range rawParams {
+		eapiData[k] = v
+	}
+	eapiData["header"] = header
+	encrypted := util.Eapi(eapiKey, eapiData)
+
+	extraCookies := make([]*http.Cookie, 0, len(header))
+	for k, v := range header {
+		if v != "" {
+			extraCookies = append(extraCookies, &http.Cookie{Name: k, Value: v})
+		}
+	}
+	return u.postEncrypted(ctx, origin+endpointPath, encrypted, extraCookies)
+}
+
 func (u *defaultNeteaseUpstream) search(
-	_ context.Context,
+	ctx context.Context,
 	keywords string,
 	categoryType string,
 	limit uint32,
 	offset uint32,
 ) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{Crypto: "weapi"}
-		data := map[string]string{
-			"s":      keywords,
-			"type":   categoryType,
-			"limit":  formatUint32(limit),
-			"offset": formatUint32(offset),
-		}
-		target := defaultMainOrigin + "/api/cloudsearch/pc"
-		code, body, _ := util.CreateRequest(http.MethodPost, target, data, opts)
-		return code, body
-	})
+	return u.postWeapi(ctx, defaultMainOrigin, pathSearch, map[string]string{
+		"s":      keywords,
+		"type":   categoryType,
+		"limit":  formatUint32(limit),
+		"offset": formatUint32(offset),
+	}, nil)
 }
 
-func (u *defaultNeteaseUpstream) accountInfo(_ context.Context) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{Crypto: "weapi"}
-		target := defaultMainOrigin + "/api/nuser/account/get"
-		code, body, _ := util.CreateRequest(http.MethodPost, target, map[string]string{}, opts)
-		return code, body
-	})
+func (u *defaultNeteaseUpstream) accountInfo(ctx context.Context) ([]byte, error) {
+	return u.postWeapi(ctx, defaultMainOrigin, pathAccountInfo, nil, nil)
 }
 
 func (u *defaultNeteaseUpstream) userPlaylists(
-	_ context.Context,
+	ctx context.Context,
 	uid string,
 	limit uint32,
 	offset uint32,
 ) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{Crypto: "weapi"}
-		data := map[string]string{
-			"uid":    uid,
-			"limit":  formatUint32(limit),
-			"offset": formatUint32(offset),
-		}
-		target := defaultMainOrigin + pathUserPlaylists
-		code, body, _ := util.CreateRequest(http.MethodPost, target, data, opts)
-		return code, body
-	})
+	return u.postWeapi(ctx, defaultMainOrigin, pathUserPlaylists, map[string]string{
+		"uid":    uid,
+		"limit":  formatUint32(limit),
+		"offset": formatUint32(offset),
+	}, nil)
 }
 
-func (u *defaultNeteaseUpstream) playlistDetail(_ context.Context, id string) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{Crypto: "weapi"}
-		data := map[string]string{
-			"id": id,
-			"n":  "100000",
-			"s":  "8",
-		}
-		target := defaultMainOrigin + pathPlaylistDetail
-		code, body, _ := util.CreateRequest(http.MethodPost, target, data, opts)
-		return code, body
-	})
+func (u *defaultNeteaseUpstream) playlistDetail(ctx context.Context, id string) ([]byte, error) {
+	return u.postWeapi(ctx, defaultMainOrigin, pathPlaylistDetailWe, map[string]string{
+		"id": id,
+		"n":  "100000",
+		"s":  "8",
+	}, nil)
 }
 
-func (u *defaultNeteaseUpstream) songDetail(_ context.Context, ids []string) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{
-			Crypto:  "weapi",
-			Cookies: []*http.Cookie{{Name: "os", Value: "pc"}},
-		}
-		cJSON, idsBracket := buildSongDetailParams(ids)
-		data := map[string]string{
-			"c":   cJSON,
-			"ids": idsBracket,
-		}
-		target := defaultMainOrigin + pathSongDetail
-		code, body, _ := util.CreateRequest(http.MethodPost, target, data, opts)
-		return code, body
-	})
+func (u *defaultNeteaseUpstream) songDetail(ctx context.Context, ids []string) ([]byte, error) {
+	cJSON, idsBracket := buildSongDetailParams(ids)
+	return u.postWeapi(
+		ctx,
+		defaultMainOrigin,
+		pathSongDetail,
+		map[string]string{"c": cJSON, "ids": idsBracket},
+		[]*http.Cookie{{Name: "os", Value: "pc"}},
+	)
 }
 
-func (u *defaultNeteaseUpstream) recommendSongs(_ context.Context) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{
-			Crypto:  "weapi",
-			Cookies: []*http.Cookie{{Name: "os", Value: "ios"}},
-		}
-		target := defaultMainOrigin + "/api/v3/discovery/recommend/songs"
-		code, body, _ := util.CreateRequest(http.MethodPost, target, map[string]string{}, opts)
-		return code, body
-	})
+func (u *defaultNeteaseUpstream) recommendSongs(ctx context.Context) ([]byte, error) {
+	return u.postWeapi(
+		ctx,
+		defaultMainOrigin,
+		pathDailyRecommend,
+		nil,
+		[]*http.Cookie{{Name: "os", Value: "ios"}},
+	)
 }
 
-func (u *defaultNeteaseUpstream) personalFM(_ context.Context) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{Crypto: "weapi"}
-		target := defaultMainOrigin + pathPersonalFM
-		code, body, _ := util.CreateRequest(http.MethodPost, target, map[string]string{}, opts)
-		return code, body
-	})
+func (u *defaultNeteaseUpstream) personalFM(ctx context.Context) ([]byte, error) {
+	return u.postWeapi(ctx, defaultMainOrigin, pathPersonalFM, nil, nil)
 }
 
 func (u *defaultNeteaseUpstream) scrobble(
-	_ context.Context,
+	ctx context.Context,
 	id string,
 	sourceID string,
 	playedSeconds int64,
 ) ([]byte, error) {
-	csrfToken := util.GetCsrfToken(u.jar)
-	data := map[string]any{
-		"logs":       buildScrobbleLogsJSON(id, sourceID, playedSeconds),
-		"csrf_token": csrfToken,
-	}
-	target := defaultClientLogOrigin + pathScrobble + "?csrf_token=" + csrfToken
-	var (
-		code    float64
-		body    []byte
-		callErr error
-	)
-	if u.jar != nil {
-		code, body, callErr = util.CallWeapi(target, data, u.jar)
-	} else {
-		neteaseGlobalMu.Lock()
-		u.bindJar()
-		code, body, callErr = util.CallWeapi(target, data)
-		neteaseGlobalMu.Unlock()
-	}
-	if len(body) > 0 {
-		if err := gateway.InspectUpstreamResponse(code, body); err != nil {
-			return nil, err
-		}
-		return body, nil
-	}
-	if callErr != nil {
-		return nil, rpc.NewErrorf(
-			contract.ErrCodeUpstreamInvalidResponse,
-			"upstream scrobble request failed: %v",
-			callErr,
-		)
-	}
-	if err := gateway.InspectUpstreamResponse(code, body); err != nil {
-		return nil, err
-	}
-	return body, nil
+	return u.postWeapi(ctx, defaultClientLogOrigin, pathScrobble, map[string]string{
+		"logs": buildScrobbleLogsJSON(id, sourceID, playedSeconds),
+	}, nil)
 }
 
 func (u *defaultNeteaseUpstream) userCloud(
-	_ context.Context,
+	ctx context.Context,
 	limit uint32,
 	offset uint32,
 ) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{
-			Crypto:  "weapi",
-			Cookies: []*http.Cookie{{Name: "os", Value: "pc"}},
-		}
-		data := map[string]string{
+	return u.postWeapi(
+		ctx,
+		defaultMainOrigin,
+		pathUserCloud,
+		map[string]string{
 			"limit":  formatUint32(limit),
 			"offset": formatUint32(offset),
-		}
-		target := defaultMainOrigin + pathUserCloud
-		code, body, _ := util.CreateRequest(http.MethodPost, target, data, opts)
-		return code, body
-	})
+		},
+		[]*http.Cookie{{Name: "os", Value: "pc"}},
+	)
 }
 
 func (u *defaultNeteaseUpstream) djProgram(
-	_ context.Context,
+	ctx context.Context,
 	radioID string,
 	limit uint32,
 	offset uint32,
 ) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{Crypto: "weapi"}
-		data := map[string]string{
-			"radioId": radioID,
-			"limit":   formatUint32(limit),
-			"offset":  formatUint32(offset),
-			"asc":     "",
-		}
-		target := defaultMainOrigin + pathDjProgram
-		code, body, _ := util.CreateRequest(http.MethodPost, target, data, opts)
-		return code, body
-	})
+	return u.postWeapi(ctx, defaultMainOrigin, pathDjProgram, map[string]string{
+		"radioId": radioID,
+		"limit":   formatUint32(limit),
+		"offset":  formatUint32(offset),
+		"asc":     "",
+	}, nil)
 }
 
-func (u *defaultNeteaseUpstream) lyricV1(_ context.Context, id string) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{
-			Crypto: "eapi",
-			Url:    pathLyricV1EapiKey,
-		}
-		data := lyricV1FormParams(id)
-		target := defaultInterfaceOrigin + pathLyricV1
-		code, body, _ := util.CreateRequest(http.MethodPost, target, data, opts)
-		return code, body
-	})
+func (u *defaultNeteaseUpstream) lyricV1(ctx context.Context, id string) ([]byte, error) {
+	return u.postEapi(
+		ctx,
+		defaultInterfaceOrigin,
+		pathLyricV1,
+		pathLyricV1EapiKey,
+		lyricV1FormParams(id),
+	)
 }
 
-func (u *defaultNeteaseUpstream) lyricLegacy(_ context.Context, id string) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{
-			Crypto:  "weapi",
-			Cookies: []*http.Cookie{{Name: "os", Value: "pc"}},
-		}
-		data := map[string]string{
+func (u *defaultNeteaseUpstream) lyricLegacy(ctx context.Context, id string) ([]byte, error) {
+	return u.postWeapi(
+		ctx,
+		defaultMainOrigin,
+		pathLyricLegacyWe,
+		map[string]string{
 			"id": id,
 			"lv": "-1",
 			"kv": "-1",
 			"tv": "-1",
-		}
-		target := defaultMainOrigin + pathLyricLegacy
-		code, body, _ := util.CreateRequest(http.MethodPost, target, data, opts)
-		return code, body
-	})
+		},
+		[]*http.Cookie{{Name: "os", Value: "pc"}},
+	)
 }
 
 func (u *defaultNeteaseUpstream) cloudLyric(
-	_ context.Context,
+	ctx context.Context,
 	songID string,
 	userID string,
 ) ([]byte, error) {
-	return u.runWithJar(func() (float64, []byte) {
-		opts := &util.Options{
-			Crypto: "eapi",
-			Url:    "/api/cloud/lyric/get",
-		}
-		data := map[string]string{
+	return u.postEapi(
+		ctx,
+		defaultMainOrigin,
+		pathCloudLyric,
+		pathCloudLyricKey,
+		map[string]string{
 			"userId": userID,
 			"songId": songID,
 			"lv":     "-1",
 			"kv":     "-1",
+		},
+	)
+}
+
+func readLimitedBody(ctx context.Context, r io.Reader) ([]byte, error) {
+	limited := io.LimitReader(r, maxCatalogBodyBytes+1)
+	body, err := io.ReadAll(limited)
+	if err != nil {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
-		target := defaultMainOrigin + pathCloudLyric
-		code, body, _ := util.CreateRequest(http.MethodPost, target, data, opts)
-		return code, body
-	})
+		return nil, rpc.NewErrorf(
+			contract.ErrCodeUpstreamInvalidResponse,
+			"failed to read upstream response: %v",
+			err,
+		)
+	}
+	if len(body) > maxCatalogBodyBytes {
+		return nil, rpc.NewError(
+			contract.ErrCodeUpstreamInvalidResponse,
+			"upstream response exceeds size limit",
+		)
+	}
+	return body, nil
 }
 
 type httpUpstream struct {
@@ -432,6 +506,9 @@ func (u *httpUpstream) postForm(
 
 	resp, err := u.client.Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, rpc.NewErrorf(
 			contract.ErrCodeUpstreamInvalidResponse,
 			"upstream transport error: %v",
@@ -440,13 +517,9 @@ func (u *httpUpstream) postForm(
 	}
 	defer resp.Body.Close()
 
-	body, readErr := io.ReadAll(resp.Body)
+	body, readErr := readLimitedBody(ctx, resp.Body)
 	if readErr != nil {
-		return nil, rpc.NewErrorf(
-			contract.ErrCodeUpstreamInvalidResponse,
-			"failed to read upstream response: %v",
-			readErr,
-		)
+		return nil, readErr
 	}
 	if err := gateway.InspectUpstreamResponse(float64(resp.StatusCode), body); err != nil {
 		return nil, err

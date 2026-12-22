@@ -104,6 +104,9 @@ func (s *Service) PlaylistDetail(
 	}
 
 	for start := 0; start < len(missingIDs); start += PlaylistSongDetailBatchSize {
+		if ctx != nil && ctx.Err() != nil {
+			return contract.PlaylistDetail{}, ctx.Err()
+		}
 		end := start + PlaylistSongDetailBatchSize
 		if end > len(missingIDs) {
 			end = len(missingIDs)

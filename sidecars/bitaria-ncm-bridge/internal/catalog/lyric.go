@@ -231,6 +231,9 @@ func (s *Service) tryFetchCloudLyric(
 }
 
 func isHardUpstreamError(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
 	var rpcErr *rpc.RpcError
 	if errors.As(err, &rpcErr) && rpcErr != nil {
 		return rpcErr.Code == contract.ErrCodeRateLimited ||
