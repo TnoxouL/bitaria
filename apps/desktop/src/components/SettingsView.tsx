@@ -1,9 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { bitariaApi } from "../api";
-import type { AudioQualityTier, AuthSessionStatus, PlaybackSettings } from "../types";
+import { PluginSettingsSection } from "../skins/PluginSettingsSection";
+import type {
+  AudioQualityTier,
+  AuthSessionStatus,
+  DesktopLyricsState,
+  PlaybackSettings,
+  StoragePathsInfo,
+} from "../types";
+import { cancelSleepTimer, startSleepTimer, useSleepTimer } from "../utils/useAppPreferences";
 import { AuthPanel } from "./AuthPanel";
 import { FolderIcon, PlusIcon, RefreshIcon, TrashIcon } from "./Icons";
-import { PluginSettingsSection } from "../skins/PluginSettingsSection";
 
 interface SettingsViewProps {
   settings: PlaybackSettings;
@@ -22,18 +29,75 @@ interface SettingsViewProps {
   onNotice: (msg: string) => void;
 }
 
-const QUALITY_OPTIONS: Array<{ value: AudioQualityTier; label: string; isAi: boolean }> = [
-  { value: "standard", label: "标准音质 (Standard)", isAi: false },
-  { value: "higher", label: "较高音质 (Higher)", isAi: false },
-  { value: "exhigh", label: "极高音质 (HQ 320k)", isAi: false },
-  { value: "lossless", label: "无损 FLAC (SQ 16-bit)", isAi: false },
-  { value: "hires", label: "高解析度无损 (Hi-Res 24-bit)", isAi: false },
-  { value: "jyeffect", label: "高清臻音 [AI]", isAi: true },
-  { value: "sky", label: "沉浸环绕声 [AI]", isAi: true },
-  { value: "vivid", label: "臻音全景声 [AI]", isAi: true },
-  { value: "dolby", label: "杜比全景声 [AI]", isAi: true },
-  { value: "jymaster", label: "超清母带 [AI / Master]", isAi: true },
+type SettingsSection =
+  | "general"
+  | "system"
+  | "playback"
+  | "shortcuts"
+  | "audio_cache"
+  | "lyrics"
+  | "plugins"
+  | "about";
+
+const SECTIONS: Array<{ id: SettingsSection; label: string }> = [
+  { id: "general", label: "账号与常规" },
+  { id: "system", label: "系统" },
+  { id: "playback", label: "播放" },
+  { id: "shortcuts", label: "快捷键" },
+  { id: "audio_cache", label: "音质与缓存" },
+  { id: "lyrics", label: "桌面歌词" },
+  { id: "plugins", label: "插件与商店" },
+  { id: "about", label: "关于" },
 ];
+
+const QUALITY_OPTIONS: Array<{
+  value: AudioQualityTier;
+  label: string;
+  badge?: "VIP" | "SVIP";
+  isAi: boolean;
+}> = [
+  { value: "standard", label: "标准音质", isAi: false },
+  { value: "higher", label: "较高音质", isAi: false },
+  { value: "exhigh", label: "极高 (HQ 320k)", isAi: false },
+  { value: "lossless", label: "无损 (SQ 16-bit)", badge: "VIP", isAi: false },
+  { value: "hires", label: "高解析度无损 (Hi-Res)", badge: "VIP", isAi: false },
+  { value: "jyeffect", label: "高清臻音 [AI]", badge: "VIP", isAi: true },
+  { value: "sky", label: "沉浸环绕声 [AI]", badge: "SVIP", isAi: true },
+  { value: "vivid", label: "臻音全景声 [AI]", badge: "SVIP", isAi: true },
+  { value: "dolby", label: "杜比全景声 [AI]", badge: "SVIP", isAi: true },
+  { value: "jymaster", label: "超清母带 [AI]", badge: "SVIP", isAi: true },
+];
+
+const FONT_OPTIONS: Array<{ label: string; value: string }> = [
+  { label: "系统默认字体", value: "" },
+  { label: "微软雅黑 (Microsoft YaHei)", value: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif' },
+  { label: "苹方 / 思源黑体", value: '"PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif' },
+  { label: "现代几何无衬线 (Inter)", value: '"Inter", "PingFang SC", "Microsoft YaHei", sans-serif' },
+];
+
+const SHORTCUT_ROWS: Array<{ action: string; appKey: string; globalKey: string }> = [
+  { action: "播放 / 暂停", appKey: "Space", globalKey: "硬件 MediaPlayPause" },
+  { action: "上一首", appKey: "Alt + ←", globalKey: "硬件 MediaPreviousTrack" },
+  { action: "下一首", appKey: "Alt + →", globalKey: "硬件 MediaNextTrack" },
+  { action: "全局搜索", appKey: "Ctrl + K", globalKey: "—" },
+  { action: "打开 / 关闭桌面歌词", appKey: "Ctrl + Shift + L", globalKey: "—" },
+  { action: "退出沉浸播放页", appKey: "Esc", globalKey: "—" },
+];
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
 
 export function SettingsView({
   settings,
@@ -51,8 +115,26 @@ export function SettingsView({
   onAuthUpdated,
   onNotice,
 }: SettingsViewProps) {
+  const [section, setSection] = useState<SettingsSection>("general");
   const [folderInput, setFolderInput] = useState<string>("");
-  const [settingsTab, setSettingsTab] = useState<"player" | "plugins">("player");
+  const [storageInfo, setStorageInfo] = useState<StoragePathsInfo | null>(null);
+  const [clearingCache, setClearingCache] = useState<boolean>(false);
+  const [lyricsState, setLyricsState] = useState<DesktopLyricsState>({ visible: false, locked: false });
+  const [timerHours, setTimerHours] = useState<number>(0);
+  const [timerMinutes, setTimerMinutes] = useState<number>(30);
+  const [timerAction, setTimerAction] = useState<"pause" | "quit">("pause");
+  const sleepTimer = useSleepTimer();
+
+  useEffect(() => {
+    void bitariaApi.getStorageInfo().then(setStorageInfo).catch(() => {});
+    void bitariaApi.getDesktopLyricsState().then(setLyricsState).catch(() => {});
+  }, [section]);
+
+  function updateGeneral(patch: Parameters<typeof bitariaApi.updateGeneralSettings>[0]) {
+    void bitariaApi
+      .updateGeneralSettings(patch)
+      .catch((err: unknown) => onNotice(`保存设置失败: ${String(err)}`));
+  }
 
   async function handlePickFolder() {
     try {
@@ -67,6 +149,19 @@ export function SettingsView({
     }
   }
 
+  async function handleClearCache() {
+    setClearingCache(true);
+    try {
+      const updated = await bitariaApi.clearAudioCache();
+      setStorageInfo(updated);
+      onNotice("音频流缓存已清空");
+    } catch (err: unknown) {
+      onNotice(`清除缓存失败: ${String(err)}`);
+    } finally {
+      setClearingCache(false);
+    }
+  }
+
   function renderToggleRow(
     title: string,
     description: string,
@@ -76,8 +171,8 @@ export function SettingsView({
     return (
       <label
         className={
-          "flex cursor-pointer items-center justify-between gap-4 rounded-lg " +
-          "border border-white/6 bg-zinc-900/50 px-3.5 py-2.5"
+          "flex cursor-pointer items-center justify-between gap-4 rounded-xl " +
+          "border border-white/6 bg-zinc-900/45 px-4 py-3"
         }
       >
         <div>
@@ -97,219 +192,567 @@ export function SettingsView({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
       <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
-              SETTINGS &amp; PLUGINS
-            </p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">设置与插件中心</h1>
-          </div>
-
-          <div className="flex items-center gap-1 rounded-full bg-white/[0.06] p-1">
-            <button
-              type="button"
-              onClick={() => setSettingsTab("player")}
-              className={`ba-btn rounded-full px-4 py-1.5 text-xs font-medium ${
-                settingsTab === "player" ? "bg-white text-zinc-950" : "text-zinc-400 hover:text-zinc-100"
-              }`}
-            >
-              播放器设置
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettingsTab("plugins")}
-              className={`ba-btn rounded-full px-4 py-1.5 text-xs font-medium ${
-                settingsTab === "plugins" ? "bg-white text-zinc-950" : "text-zinc-400 hover:text-zinc-100"
-              }`}
-            >
-              插件与商店
-            </button>
-          </div>
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
+            SETTINGS &amp; PLUGINS
+          </p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">设置</h1>
         </div>
 
-        {settingsTab === "plugins" ? (
-          <PluginSettingsSection onNotice={onNotice} />
-        ) : (
-          <>
-        <AuthPanel auth={auth} onAuthUpdated={onAuthUpdated} onNotice={onNotice} />
-
-        <section className="surface-card space-y-3 rounded-2xl p-5">
-          <h3 className="text-sm font-semibold text-zinc-100">音质与播放路由</h3>
-
-          <div
-            className={
-              "flex flex-wrap items-center justify-between gap-4 rounded-lg " +
-              "border border-white/6 bg-zinc-900/50 px-3.5 py-2.5"
-            }
-          >
-            <div>
-              <div className="text-xs font-medium text-zinc-100">默认首选音质档位</div>
-              <div className="mt-0.5 text-[11px] text-zinc-400">
-                在曲目支持的情况下优先请求该档位音频流，切换后立即对在播线上曲目生效
-              </div>
-            </div>
-            <select
-              value={settings.quality_tier}
-              onChange={(e) => onQualityChange(e.target.value as AudioQualityTier)}
-              className={
-                "rounded-lg border border-white/10 bg-zinc-950 px-3 py-1.5 " +
-                "text-xs text-zinc-100 outline-none focus:border-sky-500/50"
-              }
-            >
-              {QUALITY_OPTIONS.filter((opt) => settings.show_ai_qualities || !opt.isAi).map(
-                (opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ),
-              )}
-            </select>
-          </div>
-
-          {renderToggleRow(
-            "显示 AI 空间 / 增强音质档位",
-            "开启后在音质选择器中展示高清臻音、沉浸环绕声、全景声、杜比与超清母带",
-            settings.show_ai_qualities,
-            onShowAiQualitiesChange,
-          )}
-
-          {renderToggleRow(
-            "允许灰歌第三方音源替换",
-            "版权受限曲目尝试启用替代音源，命中时会在信号路径中显著标注",
-            settings.allow_unblock,
-            onAllowUnblockChange,
-          )}
-
-          {renderToggleRow(
-            "启用网易云听歌打卡 (Scrobble)",
-            "曲目播放完成或切歌时自动上报听歌记录到当前登录账号",
-            settings.scrobble_enabled,
-            onScrobbleChange,
-          )}
-        </section>
-
-        <section className="surface-card space-y-3 rounded-xl p-4">
-          <h3 className="text-sm font-semibold text-zinc-100">桌面驻留与全局快捷键</h3>
-
-          {renderToggleRow(
-            "关闭主窗口时最小化到系统托盘",
-            "保持后台音频输出与无缝切歌，可通过托盘图标左键恢复窗口或右键退出",
-            settings.close_to_tray,
-            onCloseToTrayChange,
-          )}
-
-          {renderToggleRow(
-            "启用 Windows 全局媒体快捷键",
-            "注册键盘播放/暂停、上一首、下一首、停止硬件媒体键（被占用时安全降级）",
-            settings.global_media_keys_enabled,
-            onGlobalMediaKeysChange,
-          )}
-        </section>
-
-        <section className="surface-card space-y-3 rounded-xl p-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-100">本地音乐扫描目录</h3>
-              <p className="mt-0.5 text-[11px] text-zinc-400">
-                添加目录后自动递归扫描 FLAC / NCM / WAV / ALAC / M4A / MP3 / OGG 标签
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
+        <nav className="flex flex-wrap items-center gap-1 border-b border-white/8 pb-2">
+          {SECTIONS.map((tab) => {
+            const active = section === tab.id;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                disabled={localBusy}
-                onClick={() => void handlePickFolder()}
+                onClick={() => setSection(tab.id)}
+                className={`ba-btn relative rounded-lg px-3.5 py-2 text-xs font-medium ${
+                  active ? "text-white" : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100"
+                }`}
+              >
+                {tab.label}
+                {active && (
+                  <span className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-sky-400" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {section === "general" && (
+          <div className="space-y-5">
+            <AuthPanel auth={auth} onAuthUpdated={onAuthUpdated} onNotice={onNotice} />
+            <section className="surface-card space-y-3 rounded-2xl p-5">
+              <h3 className="text-sm font-semibold text-zinc-100">常规与显示</h3>
+              <div
                 className={
-                  "flex items-center gap-1 rounded-lg border border-white/10 " +
-                  "bg-zinc-900 px-2.5 py-1.5 text-zinc-200 hover:bg-zinc-800"
+                  "flex flex-wrap items-center justify-between gap-4 rounded-xl " +
+                  "border border-white/6 bg-zinc-900/45 px-4 py-3"
                 }
               >
-                <PlusIcon size={13} />
-                <span>浏览添加</span>
-              </button>
-              <button
-                type="button"
-                disabled={localBusy}
-                onClick={() => void onScanLocalLibrary()}
-                className={
-                  "flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 " +
-                  "font-medium text-white hover:bg-sky-500 disabled:opacity-40"
-                }
-              >
-                <RefreshIcon size={12} className={localBusy ? "animate-spin" : ""} />
-                <span>重新扫描</span>
-              </button>
-            </div>
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const trimmed = folderInput.trim();
-              if (trimmed !== "") {
-                void onAddLocalFolder(trimmed).then(() => setFolderInput(""));
-              }
-            }}
-            className="flex gap-2"
-          >
-            <input
-              type="text"
-              value={folderInput}
-              onChange={(e) => setFolderInput(e.target.value)}
-              placeholder="手动输入本地目录路径..."
-              className={
-                "min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950 " +
-                "px-3 py-1.5 font-mono text-zinc-100 outline-none focus:border-sky-500/50"
-              }
-            />
-            <button
-              type="submit"
-              disabled={localBusy || folderInput.trim() === ""}
-              className={
-                "rounded-lg border border-white/10 bg-zinc-800 px-3 py-1.5 " +
-                "text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
-              }
-            >
-              添加路径
-            </button>
-          </form>
-
-          {settings.local_folders.length > 0 ? (
-            <div className="space-y-1.5">
-              {settings.local_folders.map((folder) => (
-                <div
-                  key={folder}
+                <div>
+                  <div className="text-xs font-medium text-zinc-100">界面字体选择</div>
+                  <div className="mt-0.5 text-[11px] text-zinc-400">
+                    修改全局文字渲染字体族，切换后立即生效并保存到本地配置
+                  </div>
+                </div>
+                <select
+                  value={settings.ui_font_family}
+                  onChange={(e) => updateGeneral({ uiFontFamily: e.target.value })}
                   className={
-                    "flex items-center justify-between gap-2 rounded-lg " +
-                    "border border-white/8 bg-zinc-900/60 px-3 py-2"
+                    "rounded-lg border border-white/10 bg-zinc-950 px-3 py-1.5 " +
+                    "text-xs text-zinc-100 outline-none focus:border-sky-500/50"
                   }
                 >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <FolderIcon size={14} className="shrink-0 text-sky-400" />
-                    <span className="truncate font-mono text-zinc-200">{folder}</span>
+                  {FONT_OPTIONS.map((opt) => (
+                    <option key={opt.label} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {renderToggleRow(
+                "禁用界面过渡与动效",
+                "减少页面切换、黑胶旋转与光效动画，降低低功耗设备的图形资源占用",
+                settings.reduce_motion,
+                (v) => updateGeneral({ reduceMotion: v }),
+              )}
+            </section>
+          </div>
+        )}
+
+        {section === "system" && (
+          <div className="space-y-5">
+            <section className="surface-card space-y-3.5 rounded-2xl p-5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-zinc-100">定时关闭</h3>
+                {sleepTimer.active && (
+                  <span className="rounded-full bg-sky-500/15 px-3 py-1 text-xs font-medium text-sky-300 tabular-nums">
+                    剩余 {formatCountdown(sleepTimer.remainingSeconds)}（
+                    {sleepTimer.action === "quit" ? "退出软件" : "暂停播放"}）
+                  </span>
+                )}
+              </div>
+              <div
+                className={
+                  "flex flex-wrap items-center gap-3 rounded-xl border border-white/6 " +
+                  "bg-zinc-900/45 px-4 py-3 text-xs"
+                }
+              >
+                <select
+                  value={timerHours}
+                  onChange={(e) => setTimerHours(Number(e.target.value))}
+                  className="rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-zinc-100"
+                >
+                  {[0, 1, 2, 3, 4, 6, 8].map((h) => (
+                    <option key={h} value={h}>
+                      {h} 小时
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={timerMinutes}
+                  onChange={(e) => setTimerMinutes(Number(e.target.value))}
+                  className="rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-zinc-100"
+                >
+                  {[0, 5, 10, 15, 20, 30, 45, 50].map((m) => (
+                    <option key={m} value={m}>
+                      {m} 分钟
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={timerAction}
+                  onChange={(e) => setTimerAction(e.target.value as "pause" | "quit")}
+                  className="rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-zinc-100"
+                >
+                  <option value="pause">到点暂停播放</option>
+                  <option value="quit">到点暂停并退出软件</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const totalMin = timerHours * 60 + timerMinutes;
+                    if (totalMin <= 0) {
+                      onNotice("请选择大于 0 分钟的定时时间");
+                      return;
+                    }
+                    startSleepTimer(totalMin, timerAction);
+                    onNotice(`已开启定时关闭：${totalMin} 分钟后${timerAction === "quit" ? "退出" : "暂停"}`);
+                  }}
+                  className="ba-btn rounded-lg bg-sky-600 px-3.5 py-1.5 font-medium text-white hover:bg-sky-500"
+                >
+                  {sleepTimer.active ? "重置定时" : "开启定时"}
+                </button>
+                {sleepTimer.active && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancelSleepTimer();
+                      onNotice("已取消定时关闭");
+                    }}
+                    className={
+                      "ba-btn rounded-lg border border-white/10 bg-white/[0.06] px-3 py-1.5 " +
+                      "text-zinc-200 hover:bg-white/12"
+                    }
+                  >
+                    取消定时
+                  </button>
+                )}
+              </div>
+            </section>
+
+            <section className="surface-card space-y-3 rounded-2xl p-5">
+              <h3 className="text-sm font-semibold text-zinc-100">窗口与系统集成</h3>
+              <div className="space-y-2 rounded-xl border border-white/6 bg-zinc-900/45 px-4 py-3 text-xs">
+                <div className="font-medium text-zinc-100">关闭主面板时</div>
+                <div className="flex flex-wrap gap-6 pt-1 text-zinc-300">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="close_panel"
+                      checked={settings.close_to_tray}
+                      onChange={() => onCloseToTrayChange(true)}
+                      className="accent-sky-500"
+                    />
+                    <span>最小化到系统托盘（保持后台播放）</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="close_panel"
+                      checked={!settings.close_to_tray}
+                      onChange={() => onCloseToTrayChange(false)}
+                      className="accent-sky-500"
+                    />
+                    <span>直接退出 BitAria</span>
+                  </label>
+                </div>
+              </div>
+              {renderToggleRow(
+                "开启 SMTC 与 Windows 全局媒体快捷键",
+                "同步曲目封面与状态到系统媒体控制中心，并响应键盘播放/切歌硬件键",
+                settings.global_media_keys_enabled,
+                onGlobalMediaKeysChange,
+              )}
+            </section>
+          </div>
+        )}
+
+        {section === "playback" && (
+          <div className="space-y-5">
+            <section className="surface-card space-y-3 rounded-2xl p-5">
+              <h3 className="text-sm font-semibold text-zinc-100">启动与续播</h3>
+              {renderToggleRow(
+                "程序启动时记住上一次播放队列与进度",
+                "退出前自动保存播放队列、当前歌曲与精确进度到 playback_session.json，下次打开直接恢复",
+                settings.remember_last_session,
+                (v) => updateGeneral({ rememberLastSession: v }),
+              )}
+              {renderToggleRow(
+                "程序启动时自动续播上次歌曲",
+                "仅在开启“记住上一次播放进度”时生效，打开客户端后自动从上次位置恢复播放",
+                settings.auto_play_on_startup,
+                (v) => updateGeneral({ autoPlayOnStartup: v }),
+              )}
+              {renderToggleRow(
+                "同步最近播放记录（网易云听歌打卡 Scrobble）",
+                "曲目播放完成或切歌时自动上报听歌记录到当前登录账号",
+                settings.scrobble_enabled,
+                onScrobbleChange,
+              )}
+            </section>
+
+            <section className="surface-card space-y-3 rounded-2xl p-5">
+              <h3 className="text-sm font-semibold text-zinc-100">播放列表行为与输出引擎</h3>
+              <div className="space-y-2 rounded-xl border border-white/6 bg-zinc-900/45 px-4 py-3 text-xs">
+                <div className="font-medium text-zinc-100">双击单曲播放行为</div>
+                <div className="space-y-2 pt-1 text-zinc-300">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="dbl_click_mode"
+                      checked={settings.double_click_replaces_queue}
+                      onChange={() => updateGeneral({ doubleClickReplacesQueue: true })}
+                      className="accent-sky-500"
+                    />
+                    <span>双击单曲时，用当前单曲所在的歌曲列表替换播放队列</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="dbl_click_mode"
+                      checked={!settings.double_click_replaces_queue}
+                      onChange={() => updateGeneral({ doubleClickReplacesQueue: false })}
+                      className="accent-sky-500"
+                    />
+                    <span>双击单曲时，仅将当前单曲添加到播放队列</span>
+                  </label>
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/6 bg-zinc-900/45 px-4 py-3 text-xs">
+                <div className="font-medium text-zinc-100">音频输出路由策略</div>
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                  检测到 DacLock 音频宿主运行时默认启用零重采样独占直通；未启动时自动无缝回退至系统默认输出设备。
+                </p>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {section === "shortcuts" && (
+          <section className="surface-card space-y-4 rounded-2xl p-5">
+            <h3 className="text-sm font-semibold text-zinc-100">快捷键一览</h3>
+            <div className="overflow-hidden rounded-xl border border-white/8">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-white/[0.04] text-zinc-400">
+                  <tr>
+                    <th className="px-4 py-2.5 font-medium">功能说明</th>
+                    <th className="px-4 py-2.5 font-medium">应用内快捷键</th>
+                    <th className="px-4 py-2.5 font-medium">系统全局媒体键</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/6">
+                  {SHORTCUT_ROWS.map((row) => (
+                    <tr key={row.action} className="bg-zinc-900/35">
+                      <td className="px-4 py-2.5 text-zinc-200">{row.action}</td>
+                      <td className="px-4 py-2.5">
+                        <kbd
+                          className={
+                            "rounded-md border border-white/12 bg-black/35 px-2 py-0.5 " +
+                            "font-mono text-[11px] text-zinc-200"
+                          }
+                        >
+                          {row.appKey}
+                        </kbd>
+                      </td>
+                      <td className="px-4 py-2.5 text-zinc-400">{row.globalKey}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {renderToggleRow(
+              "启用系统全局媒体快捷键",
+              "应用最小化到托盘或处于后台时继续响应系统媒体键",
+              settings.global_media_keys_enabled,
+              onGlobalMediaKeysChange,
+            )}
+          </section>
+        )}
+
+        {section === "audio_cache" && (
+          <div className="space-y-5">
+            <section className="surface-card space-y-4 rounded-2xl p-5">
+              <h3 className="text-sm font-semibold text-zinc-100">音质播放设置</h3>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {QUALITY_OPTIONS.filter((opt) => settings.show_ai_qualities || !opt.isAi).map((opt) => {
+                  const active = settings.quality_tier === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onQualityChange(opt.value)}
+                      className={
+                        "ba-btn flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs " +
+                        (active
+                          ? "border-sky-400/50 bg-sky-500/12 text-white"
+                          : "border-white/8 bg-zinc-900/45 text-zinc-300 hover:bg-zinc-900/80")
+                      }
+                    >
+                      <span className="truncate font-medium">{opt.label}</span>
+                      {opt.badge && (
+                        <span
+                          className={`ml-1.5 shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                            opt.badge === "SVIP"
+                              ? "bg-amber-400/20 text-amber-300"
+                              : "bg-rose-500/20 text-rose-300"
+                          }`}
+                        >
+                          {opt.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {renderToggleRow(
+                "显示 AI 空间 / 增强音质档位",
+                "开启后展示高清臻音、沉浸环绕声、全景声、杜比与超清母带",
+                settings.show_ai_qualities,
+                onShowAiQualitiesChange,
+              )}
+              {renderToggleRow(
+                "允许灰歌第三方音源替换",
+                "版权受限曲目尝试启用替代音源，命中时会在状态栏标注",
+                settings.allow_unblock,
+                onAllowUnblockChange,
+              )}
+            </section>
+
+            <section className="surface-card space-y-4 rounded-2xl p-5 text-xs">
+              <h3 className="text-sm font-semibold text-zinc-100">在线音频流缓存（用于秒跳与复用）</h3>
+              <div
+                className={
+                  "flex flex-wrap items-center justify-between gap-3 rounded-xl " +
+                  "border border-white/6 bg-zinc-900/45 px-4 py-3"
+                }
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-zinc-100">缓存目录</div>
+                  <div className="mt-1 truncate font-mono text-[11px] text-zinc-400">
+                    {storageInfo?.audio_cache_dir ?? "加载中..."}
                   </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-[11px] text-zinc-300 tabular-nums">
+                    已占用 {storageInfo ? formatBytes(storageInfo.audio_cache_bytes) : "—"}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={clearingCache}
+                    onClick={() => void handleClearCache()}
+                    className={
+                      "ba-btn rounded-lg border border-white/12 bg-white/[0.06] px-3 py-1.5 " +
+                      "text-zinc-200 hover:bg-white/12 disabled:opacity-40"
+                    }
+                  >
+                    {clearingCache ? "清理中..." : "清除缓存"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-white/6 bg-zinc-900/45 px-4 py-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-zinc-100">缓存最大占用上限</span>
+                  <span className="font-mono text-sky-300 tabular-nums">
+                    {settings.audio_cache_max_mb >= 1024
+                      ? `${(settings.audio_cache_max_mb / 1024).toFixed(1)} GB`
+                      : `${settings.audio_cache_max_mb} MB`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={512}
+                  max={10240}
+                  step={512}
+                  value={Math.max(512, Math.min(10240, settings.audio_cache_max_mb))}
+                  onChange={(e) => updateGeneral({ audioCacheMaxMb: Number(e.target.value) })}
+                  className="w-full accent-sky-500"
+                />
+                <div className="flex justify-between text-[10px] text-zinc-500">
+                  <span>512 MB</span>
+                  <span>2 GB</span>
+                  <span>5 GB</span>
+                  <span>10 GB</span>
+                </div>
+              </div>
+            </section>
+
+            <section className="surface-card space-y-3 rounded-2xl p-5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-100">本地音乐扫描目录</h3>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                    添加目录后自动递归扫描 FLAC / NCM / WAV / ALAC / M4A / MP3 / OGG 标签
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     disabled={localBusy}
-                    onClick={() => void onRemoveLocalFolder(folder)}
+                    onClick={() => void handlePickFolder()}
                     className={
-                      "flex shrink-0 items-center gap-1 rounded px-2 py-1 " +
-                      "text-[11px] text-rose-300 hover:bg-rose-500/15"
+                      "flex items-center gap-1 rounded-lg border border-white/10 " +
+                      "bg-zinc-900 px-2.5 py-1.5 text-zinc-200 hover:bg-zinc-800"
                     }
                   >
-                    <TrashIcon size={12} />
-                    <span>移除</span>
+                    <PlusIcon size={13} />
+                    <span>浏览添加</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={localBusy}
+                    onClick={() => void onScanLocalLibrary()}
+                    className={
+                      "flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 " +
+                      "font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+                    }
+                  >
+                    <RefreshIcon size={12} className={localBusy ? "animate-spin" : ""} />
+                    <span>重新扫描</span>
                   </button>
                 </div>
-              ))}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = folderInput.trim();
+                  if (trimmed !== "") {
+                    void onAddLocalFolder(trimmed).then(() => setFolderInput(""));
+                  }
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={folderInput}
+                  onChange={(e) => setFolderInput(e.target.value)}
+                  placeholder="手动输入本地目录路径..."
+                  className={
+                    "min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950 " +
+                    "px-3 py-1.5 font-mono text-zinc-100 outline-none focus:border-sky-500/50"
+                  }
+                />
+                <button
+                  type="submit"
+                  disabled={localBusy || folderInput.trim() === ""}
+                  className={
+                    "rounded-lg border border-white/10 bg-zinc-800 px-3 py-1.5 " +
+                    "text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
+                  }
+                >
+                  添加路径
+                </button>
+              </form>
+              {settings.local_folders.length > 0 ? (
+                <div className="space-y-1.5">
+                  {settings.local_folders.map((folder) => (
+                    <div
+                      key={folder}
+                      className={
+                        "flex items-center justify-between gap-2 rounded-lg " +
+                        "border border-white/8 bg-zinc-900/60 px-3 py-2"
+                      }
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <FolderIcon size={14} className="shrink-0 text-sky-400" />
+                        <span className="truncate font-mono text-zinc-200">{folder}</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={localBusy}
+                        onClick={() => void onRemoveLocalFolder(folder)}
+                        className={
+                          "flex shrink-0 items-center gap-1 rounded px-2 py-1 " +
+                          "text-[11px] text-rose-300 hover:bg-rose-500/15"
+                        }
+                      >
+                        <TrashIcon size={12} />
+                        <span>移除</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-white/6 bg-zinc-900/40 p-3 text-center text-zinc-500">
+                  尚未添加本地音乐扫描目录
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {section === "lyrics" && (
+          <section className="surface-card space-y-3 rounded-2xl p-5">
+            <h3 className="text-sm font-semibold text-zinc-100">桌面悬浮歌词</h3>
+            {renderToggleRow(
+              "启用桌面悬浮歌词窗口",
+              "在桌面顶层显示无边框悬浮歌词，随时同步当前播放进度与译文",
+              lyricsState.visible,
+              () =>
+                void bitariaApi
+                  .toggleDesktopLyrics()
+                  .then(setLyricsState)
+                  .catch((err: unknown) => onNotice(`切换桌面歌词失败: ${String(err)}`)),
+            )}
+            {renderToggleRow(
+              "锁定桌面歌词（鼠标穿透防误触）",
+              "开启后歌词窗口忽略鼠标点击，不再遮挡下方窗口交互",
+              lyricsState.locked,
+              (locked) =>
+                void bitariaApi
+                  .setDesktopLyricsLocked(locked)
+                  .then(setLyricsState)
+                  .catch((err: unknown) => onNotice(`设置歌词锁定失败: ${String(err)}`)),
+            )}
+          </section>
+        )}
+
+        {section === "plugins" && (
+          <div className="space-y-4">
+            {storageInfo && (
+              <div className="rounded-xl border border-white/8 bg-zinc-900/45 px-4 py-3 text-xs">
+                <div className="font-medium text-zinc-200">插件与主题持久化目录</div>
+                <div className="mt-1 truncate font-mono text-[11px] text-zinc-400">
+                  {storageInfo.plugins_dir}
+                </div>
+              </div>
+            )}
+            <PluginSettingsSection onNotice={onNotice} />
+          </div>
+        )}
+
+        {section === "about" && (
+          <section className="surface-card space-y-4 rounded-2xl p-5 text-xs">
+            <div>
+              <h3 className="text-base font-semibold text-white">BitAria Desktop</h3>
+              <p className="mt-1 text-zinc-400">
+                原生 Rust + Tauri 2 + FFmpeg 高解析度音乐播放器，支持 DacLock 零重采样直通、异步流缓存秒跳与插件化界面皮肤系统。
+              </p>
             </div>
-          ) : (
-            <div className="rounded-lg border border-white/6 bg-zinc-900/40 p-3 text-center text-zinc-500">
-              尚未添加本地音乐扫描目录
+            <div
+              className={
+                "space-y-2 rounded-xl border border-white/6 bg-zinc-900/45 p-4 " +
+                "font-mono text-[11px] text-zinc-300"
+              }
+            >
+              <div>配置根目录：{storageInfo?.config_dir ?? "—"}</div>
+              <div>插件目录：{storageInfo?.plugins_dir ?? "—"}</div>
+              <div>音频缓存目录：{storageInfo?.audio_cache_dir ?? "—"}</div>
             </div>
-          )}
-        </section>
-          </>
+          </section>
         )}
       </div>
     </div>

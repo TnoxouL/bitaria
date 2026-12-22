@@ -36,6 +36,7 @@ import { DEFAULT_SETTINGS, EMPTY_LOCAL_LIBRARY, EMPTY_PROGRESS } from "./utils/d
 import { localTrackToPlayableItem } from "./utils/format";
 import { resolveItemLyrics } from "./utils/lyricFallback";
 import { extendRoamingQueue, fetchIntelligenceTracks, type RoamingSession } from "./utils/roamingExtend";
+import { useAppPreferences } from "./utils/useAppPreferences";
 import { useAppShortcuts } from "./utils/useAppShortcuts";
 
 export function App() {
@@ -167,6 +168,9 @@ export function App() {
         setSettings(init.settings);
         if (init.progress.current_item !== null) {
           loadLyricForItem(init.progress.current_item);
+          if (init.settings.auto_play_on_startup && init.progress.phase.state === "paused") {
+            void bitariaApi.resumePlayback().then(setProgress).catch(() => {});
+          }
         }
       })
       .catch((err: unknown) => setStatusMessage(`初始化失败: ${String(err)}`));
@@ -251,6 +255,7 @@ export function App() {
     [],
   );
 
+  useAppPreferences(settings);
   useAppShortcuts(progress.phase.state, setProgress, (visible) => {
     setDesktopLyricsVisible(visible);
   });
@@ -745,12 +750,8 @@ export function App() {
         </div>
 
         {nowPlayingOpen && (
-          <PluginSlot
-            slot="nowPlaying"
-            fallback={<VinylNowPlayingSkin ctx={pluginContextValue} />}
-          />
+          <PluginSlot slot="nowPlaying" fallback={<VinylNowPlayingSkin ctx={pluginContextValue} />} />
         )}
-
         <RightOverlayDrawer
           open={drawerOpen}
           tab={drawerTab}

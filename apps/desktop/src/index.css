@@ -223,6 +223,14 @@
   transform: scale(0.95);
 }
 
+[data-ba-reduce-motion="true"] *,
+[data-ba-reduce-motion="true"] *::before,
+[data-ba-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 @keyframes scrubShimmer {
   0% {
     background-position: -200% 0;
