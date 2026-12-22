@@ -36,7 +36,7 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#07080c] pt-14 text-white">
+    <div className="preserve-light-text fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#07080c] pt-14 text-white">
       {coverUrl && (
         <div
           className="ambient-blob-a pointer-events-none absolute -inset-12 bg-cover bg-center opacity-40 blur-[110px]"

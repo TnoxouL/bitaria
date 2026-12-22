@@ -87,7 +87,7 @@ export function SmoothScrubBar({
       >
         <div
           className={
-            "relative h-[4px] w-full overflow-hidden rounded-full bg-white/18 " +
+            "ba-scrub-track relative h-[4px] w-full overflow-hidden rounded-full " +
             "transition-[height] duration-300 [transition-timing-function:var(--ba-ease-s)] " +
             "group-hover:h-[6px]"
           }

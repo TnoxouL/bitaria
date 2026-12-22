@@ -42,7 +42,12 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#0e0d0c] pt-14 text-stone-100">
+    <div
+      className={
+        "preserve-light-text fixed inset-0 z-40 flex flex-col " +
+        "overflow-hidden bg-[#0e0d0c] pt-14 text-stone-100"
+      }
+    >
       {coverUrl && (
         <div
           className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-22 blur-[95px]"

@@ -228,8 +228,32 @@
 }
 
 [data-ba-scheme="light"] .preserve-light-text,
-[data-ba-scheme="light"] .preserve-light-text .text-white {
-  color: #ffffff;
+[data-ba-scheme="light"] .preserve-light-text .text-white,
+[data-ba-scheme="light"] .preserve-light-text .text-zinc-100,
+[data-ba-scheme="light"] .preserve-light-text .text-zinc-200 {
+  color: #f4f4f5;
+}
+
+[data-ba-scheme="light"] .preserve-light-text .text-zinc-400 {
+  color: #a1a1aa;
+}
+
+[data-ba-scheme="light"] .preserve-light-text .bg-white\/\[0\.06\],
+[data-ba-scheme="light"] .preserve-light-text .bg-white\/\[0\.07\],
+[data-ba-scheme="light"] .preserve-light-text .bg-white\/\[0\.08\] {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.ba-scrub-track {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+[data-ba-scheme="light"] .ba-scrub-track {
+  background-color: rgba(24, 24, 27, 0.16);
+}
+
+[data-ba-scheme="light"] .preserve-light-text .ba-scrub-track {
+  background-color: rgba(255, 255, 255, 0.22);
 }
 
 [data-ba-scheme="light"] .text-zinc-100,

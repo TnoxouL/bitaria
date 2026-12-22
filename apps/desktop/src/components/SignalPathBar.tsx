@@ -176,7 +176,7 @@ export function SignalPathBar({
         "z-50 flex h-14 shrink-0 select-none items-center justify-between gap-3 pl-5 pr-2 " +
         "transition-colors duration-300 [transition-timing-function:var(--ba-ease-s)] " +
         (nowPlayingOpen
-          ? "fixed inset-x-0 top-0 border-b border-transparent bg-transparent"
+          ? "preserve-light-text fixed inset-x-0 top-0 border-b border-transparent bg-transparent"
           : "relative border-b border-[var(--ba-border-subtle)] bg-[var(--ba-bg-base)]/95 backdrop-blur-xl")
       }
     >
