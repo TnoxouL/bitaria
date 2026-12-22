@@ -140,11 +140,10 @@ export function ToastStack() {
             <div
               className={
                 "squircle-card relative flex items-center gap-3 overflow-hidden border border-white/10 " +
-                "bg-[var(--ba-bg-elevated)]/95 py-2.5 pl-4 pr-3 text-xs text-[var(--ba-text-primary)] " +
+                "bg-[var(--ba-bg-elevated)]/95 px-4 pb-3 pt-2.5 text-xs text-[var(--ba-text-primary)] " +
                 "shadow-[0_12px_32px_rgba(0,0,0,0.26)] backdrop-blur-2xl"
               }
             >
-              <span className={`absolute bottom-2 left-1.5 top-2 w-[3.5px] rounded-full ${barColor}`} />
               {icon}
               <span className="min-w-0 flex-1 leading-snug">{toast.message}</span>
               <button
@@ -158,6 +157,7 @@ export function ToastStack() {
               >
                 <X className="h-3.5 w-3.5" />
               </button>
+              <span className={`pointer-events-none absolute inset-x-0 bottom-0 h-[3px] ${barColor}`} />
             </div>
           </div>
         );

@@ -16,15 +16,15 @@ export function TonearmSvg({ playing, light = false, className = "" }: TonearmSv
   return (
     <svg
       width="116"
-      height="168"
-      viewBox="0 0 116 168"
+      height="172"
+      viewBox="0 0 116 172"
       fill="none"
       aria-hidden="true"
-      style={{ transformOrigin: "36px 36px" }}
+      style={{ transformOrigin: "78px 36px" }}
       className={
         "pointer-events-none select-none drop-shadow-[0_12px_20px_rgba(0,0,0,0.45)] " +
         "transition-transform duration-700 [transition-timing-function:var(--ba-ease-s)] " +
-        (playing ? "rotate-[10deg]" : "-rotate-[20deg]") +
+        (playing ? "rotate-[18deg]" : "-rotate-[6deg]") +
         ` ${className}`
       }
     >
@@ -40,10 +40,10 @@ export function TonearmSvg({ playing, light = false, className = "" }: TonearmSv
           <stop offset="100%" stopColor="#27272a" stopOpacity="0.85" />
         </linearGradient>
         <linearGradient id={rodGrad} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#a1a1aa" />
-          <stop offset="40%" stopColor="#fafafa" />
-          <stop offset="75%" stopColor="#d4d4d8" />
-          <stop offset="100%" stopColor="#71717a" />
+          <stop offset="0%" stopColor="#71717a" />
+          <stop offset="35%" stopColor="#fafafa" />
+          <stop offset="70%" stopColor="#d4d4d8" />
+          <stop offset="100%" stopColor="#52525b" />
         </linearGradient>
         <linearGradient id={headGrad} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#3f3f46" />
@@ -52,21 +52,21 @@ export function TonearmSvg({ playing, light = false, className = "" }: TonearmSv
         </linearGradient>
       </defs>
 
-      <rect x="30" y="9" width="12" height="16" rx="3" fill={`url(#${headGrad})`} stroke="#71717a" strokeWidth="0.9" />
-      <line x1="36" y1="24" x2="36" y2="36" stroke={`url(#${rodGrad})`} strokeWidth="5.5" strokeLinecap="round" />
+      <rect x="72" y="8" width="12" height="16" rx="3" fill={`url(#${headGrad})`} stroke="#71717a" strokeWidth="0.9" />
+      <line x1="78" y1="24" x2="78" y2="36" stroke={`url(#${rodGrad})`} strokeWidth="5.5" strokeLinecap="round" />
 
-      <circle cx="36" cy="36" r="21" fill={`url(#${baseGrad})`} stroke={`url(#${ringGrad})`} strokeWidth="2" />
-      <circle cx="36" cy="36" r="13.5" fill={light ? "#e4e4e7" : "#1f1f23"} stroke="#a1a1aa" strokeOpacity="0.45" />
+      <circle cx="78" cy="36" r="21" fill={`url(#${baseGrad})`} stroke={`url(#${ringGrad})`} strokeWidth="2" />
+      <circle cx="78" cy="36" r="13.5" fill={light ? "#e4e4e7" : "#1f1f23"} stroke="#a1a1aa" strokeOpacity="0.45" />
 
       <path
-        d="M36 36 L36 106 Q36 116 44 123 L60 137"
+        d="M78 36 L78 106 Q78 118 68 126 L52 140"
         stroke={`url(#${rodGrad})`}
         strokeWidth="6"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M35 38 L35 105 Q35 115 43 122 L59 136"
+        d="M77 38 L77 105 Q77 117 67 125 L51 139"
         stroke="#ffffff"
         strokeOpacity="0.65"
         strokeWidth="1.4"
@@ -74,10 +74,10 @@ export function TonearmSvg({ playing, light = false, className = "" }: TonearmSv
         strokeLinejoin="round"
       />
 
-      <circle cx="36" cy="36" r="6.5" fill={`url(#${rodGrad})`} stroke="#52525b" strokeWidth="1" />
-      <circle cx="36" cy="36" r="2.2" fill="#27272a" />
+      <circle cx="78" cy="36" r="6.5" fill={`url(#${rodGrad})`} stroke="#52525b" strokeWidth="1" />
+      <circle cx="78" cy="36" r="2.2" fill="#27272a" />
 
-      <g transform="translate(59 136) rotate(-42)">
+      <g transform="translate(52 140) rotate(42)">
         <rect
           x="-8.5"
           y="-4"
@@ -91,7 +91,7 @@ export function TonearmSvg({ playing, light = false, className = "" }: TonearmSv
         />
         <rect x="-4.5" y="1" width="9" height="10" rx="1.8" fill="#52525b" fillOpacity="0.55" />
         <circle cx="0" cy="18.5" r="2.1" fill="#fbbf24" />
-        <line x1="8.5" y1="15" x2="14" y2="18" stroke="#e4e4e7" strokeWidth="1.8" strokeLinecap="round" />
+        <line x1="-8.5" y1="15" x2="-14" y2="18" stroke="#e4e4e7" strokeWidth="1.8" strokeLinecap="round" />
       </g>
     </svg>
   );

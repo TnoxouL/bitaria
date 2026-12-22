@@ -169,7 +169,7 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
         <TonearmSvg
           playing={isPlaying && vinylSpin}
           light={isLight}
-          className="absolute -top-4 left-1/2 z-20 -translate-x-5"
+          className="absolute -right-8 -top-3 z-20"
         />
 
         <div

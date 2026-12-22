@@ -165,7 +165,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
             <TonearmSvg
               playing={isPlaying}
               light={isLight}
-              className="absolute -top-6 left-[274px] z-20"
+              className="absolute -top-7 left-[342px] z-20"
             />
 
             <div
