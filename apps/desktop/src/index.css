@@ -251,6 +251,22 @@
   animation: scrubShimmer 1.2s var(--ba-ease-s) infinite;
 }
 
+@keyframes amllDotPulse {
+  0%,
+  100% {
+    transform: scale(0.76);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+}
+
+.ba-amll-dot {
+  animation: amllDotPulse 1.35s var(--ba-ease-s) infinite;
+}
+
 [data-ba-scheme="light"] .text-white {
   color: #18181b;
 }
