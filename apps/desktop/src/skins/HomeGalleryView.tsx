@@ -1,18 +1,31 @@
-import { useEffect, useState } from "react";
-import { Calendar, Compass, Disc3, Heart, Play, Radar, Radio, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Calendar,
+  Disc3,
+  Heart,
+  ListPlus,
+  MessageSquare,
+  Play,
+  Radar,
+  Radio,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { bitariaApi } from "../api";
-import type { AuthSessionStatus, PlaylistSummary, TrackSummary } from "../types";
+import { RoamingModeBar } from "../components/RoamingModeBar";
+import type { AuthSessionStatus, PlayableItem, PlaylistSummary, TrackSummary } from "../types";
 import { formatDurationMs } from "../utils/format";
+
+type HomeDeckKey = "liked" | "roaming" | "daily" | "radar";
 
 interface HomeGalleryViewProps {
   auth: AuthSessionStatus | null;
   playlists: PlaylistSummary[];
-  onOpenLikedPlaylist: (playlist: PlaylistSummary) => void;
-  onOpenDaily: () => void;
-  onOpenRoaming: () => void;
-  onOpenRadar: () => void;
-  onOpenDiscover: () => void;
-  onOpenPlaylists: () => void;
+  likedIds: Set<string>;
+  onToggleLike: (track: TrackSummary) => void;
+  onAddToPlaylist: (track: TrackSummary) => void;
+  onOpenComments: (track: TrackSummary) => void;
+  onEnqueueItem: (item: PlayableItem) => void;
   onStartHeartbeat: () => void;
   onPlayTracks: (tracks: TrackSummary[], startIndex: number) => void;
   onNotice: (msg: string) => void;
@@ -21,61 +34,87 @@ interface HomeGalleryViewProps {
 export function HomeGalleryView({
   auth,
   playlists,
-  onOpenLikedPlaylist,
-  onOpenDaily,
-  onOpenRoaming,
-  onOpenRadar,
-  onOpenDiscover,
-  onOpenPlaylists,
+  likedIds,
+  onToggleLike,
+  onAddToPlaylist,
+  onOpenComments,
+  onEnqueueItem,
   onStartHeartbeat,
   onPlayTracks,
   onNotice,
 }: HomeGalleryViewProps) {
-  const [recentTracks, setRecentTracks] = useState<TrackSummary[]>([]);
-  const [dailyPreview, setDailyPreview] = useState<TrackSummary[]>([]);
+  const [activeDeck, setActiveDeck] = useState<HomeDeckKey>("liked");
+  const [tracks, setTracks] = useState<TrackSummary[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [roamingMode, setRoamingMode] = useState("DEFAULT");
+  const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
+  const [roamingLabel, setRoamingLabel] = useState("默认漫游");
+  const [dailyCover, setDailyCover] = useState<string | null>(null);
+
   const likedPlaylist = playlists[0] ?? null;
   const todayNum = new Date().getDate();
 
-  useEffect(() => {
-    if (!auth?.logged_in) {
-      setRecentTracks([]);
-      setDailyPreview([]);
-      return;
-    }
-    void bitariaApi
-      .recentTracks(8)
-      .then(setRecentTracks)
-      .catch(() => {});
-    void bitariaApi
-      .dailyRecommend()
-      .then((list) => setDailyPreview(list.slice(0, 6)))
-      .catch(() => {});
-  }, [auth?.logged_in]);
-
-  async function handleQuickPlayRoaming() {
-    try {
-      const list = await bitariaApi.personalFmMode("DEFAULT", null, 10);
-      if (list.length > 0) {
-        onPlayTracks(list, 0);
-      } else {
-        onOpenRoaming();
+  const loadDeck = useCallback(
+    async (deck: HomeDeckKey, rMode: string, rSub: string | null) => {
+      if (!auth?.logged_in) {
+        setTracks([]);
+        return;
       }
+      setLoading(true);
+      try {
+        if (deck === "liked") {
+          if (likedPlaylist === null) {
+            setTracks([]);
+            return;
+          }
+          const detail = await bitariaApi.playlistDetail(likedPlaylist.id);
+          setTracks(detail.tracks);
+        } else if (deck === "roaming") {
+          const list = await bitariaApi.personalFmMode(rMode, rSub, 12);
+          setTracks(list);
+        } else if (deck === "daily") {
+          const list = await bitariaApi.dailyRecommend();
+          setTracks(list);
+          if (list[0]?.cover_url) setDailyCover(list[0].cover_url);
+        } else {
+          const list = await bitariaApi.personalFmMode("EXPLORE", null, 12);
+          setTracks(list);
+        }
+      } catch (err: unknown) {
+        onNotice(`加载首页内容失败: ${String(err)}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [auth?.logged_in, likedPlaylist, onNotice],
+  );
+
+  useEffect(() => {
+    void loadDeck(activeDeck, roamingMode, roamingSubMode);
+  }, [activeDeck, roamingMode, roamingSubMode, loadDeck]);
+
+  async function handleTrashRoaming(track: TrackSummary) {
+    try {
+      await bitariaApi.fmTrash(track.id);
+      setTracks((prev) => prev.filter((item) => item.id !== track.id));
+      onNotice(`已将「${track.title}」移出漫游推荐`);
     } catch (err: unknown) {
-      onNotice(`启动私人漫游失败: ${String(err)}`);
+      onNotice(`不喜欢操作失败: ${String(err)}`);
     }
   }
 
-  async function handleQuickPlayDaily() {
-    if (dailyPreview.length > 0) {
-      onPlayTracks(dailyPreview, 0);
-      return;
-    }
-    onOpenDaily();
-  }
+  const deckHeading =
+    activeDeck === "liked"
+      ? "我喜欢的音乐"
+      : activeDeck === "roaming"
+        ? `私人漫游 · ${roamingLabel}`
+        : activeDeck === "daily"
+          ? "每日推荐歌曲"
+          : "私人雷达 · 宝藏发现";
 
   return (
-    <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-8 py-7">
-      <div className="mx-auto max-w-5xl space-y-9">
+    <div className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
+      <div className="mx-auto max-w-5xl space-y-8">
         <div className="flex items-end justify-between gap-4">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
@@ -101,17 +140,12 @@ export function HomeGalleryView({
 
         <section className="grid grid-cols-2 gap-5 lg:grid-cols-4">
           <div
-            onClick={() => {
-              if (likedPlaylist !== null) {
-                onOpenLikedPlaylist(likedPlaylist);
-              } else {
-                onOpenPlaylists();
-              }
-            }}
+            onClick={() => setActiveDeck("liked")}
             className={
-              "group relative aspect-square cursor-pointer overflow-hidden rounded-3xl " +
+              "squircle-card group aspect-square cursor-pointer overflow-hidden " +
               "bg-gradient-to-br from-rose-500/80 via-fuchsia-700/75 to-indigo-950 p-5 " +
-              "shadow-xl ring-1 ring-white/12 transition duration-500 hover:-translate-y-1"
+              "shadow-xl transition duration-300 hover:-translate-y-1 " +
+              (activeDeck === "liked" ? "ring-2 ring-rose-300/75" : "")
             }
           >
             {likedPlaylist?.cover_url && (
@@ -142,11 +176,11 @@ export function HomeGalleryView({
                     onStartHeartbeat();
                   }}
                   className={
-                    "rounded-full bg-black/40 px-2.5 py-1 text-[10px] font-medium " +
+                    "rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-medium " +
                     "text-rose-200 backdrop-blur-md hover:bg-rose-500 hover:text-white"
                   }
                 >
-                  心动
+                  心动播放
                 </button>
               </div>
               <div>
@@ -159,11 +193,12 @@ export function HomeGalleryView({
           </div>
 
           <div
-            onClick={onOpenRoaming}
+            onClick={() => setActiveDeck("roaming")}
             className={
-              "group relative aspect-square cursor-pointer overflow-hidden rounded-3xl " +
+              "squircle-card group aspect-square cursor-pointer overflow-hidden " +
               "bg-gradient-to-br from-sky-500/80 via-blue-700/80 to-slate-950 p-5 " +
-              "shadow-xl ring-1 ring-white/12 transition duration-500 hover:-translate-y-1"
+              "shadow-xl transition duration-300 hover:-translate-y-1 " +
+              (activeDeck === "roaming" ? "ring-2 ring-sky-300/75" : "")
             }
           >
             <div
@@ -177,39 +212,29 @@ export function HomeGalleryView({
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 backdrop-blur-md">
                   <Radio className="h-4 w-4 text-sky-100" />
                 </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleQuickPlayRoaming();
-                  }}
-                  className={
-                    "flex h-9 w-9 items-center justify-center rounded-full bg-white text-zinc-950 " +
-                    "opacity-90 shadow-lg transition group-hover:scale-105 group-hover:opacity-100"
-                  }
-                  title="立即开始私人漫游"
-                >
-                  <Play className="ml-0.5 h-4 w-4" fill="currentColor" />
-                </button>
+                <span className="rounded-full bg-black/35 px-2.5 py-1 text-[10px] text-sky-100 backdrop-blur-md">
+                  FM 漫游
+                </span>
               </div>
               <div>
-                <div className="text-lg font-bold text-white">私人 FM · 漫游</div>
+                <div className="text-lg font-bold text-white">私人漫游</div>
                 <div className="mt-0.5 text-xs text-white/75">默认 / 熟悉 / 探索 / 情绪场景</div>
               </div>
             </div>
           </div>
 
           <div
-            onClick={onOpenDaily}
+            onClick={() => setActiveDeck("daily")}
             className={
-              "group relative aspect-square cursor-pointer overflow-hidden rounded-3xl " +
+              "squircle-card group aspect-square cursor-pointer overflow-hidden " +
               "bg-gradient-to-br from-amber-500/85 via-orange-600/80 to-stone-950 p-5 " +
-              "shadow-xl ring-1 ring-white/12 transition duration-500 hover:-translate-y-1"
+              "shadow-xl transition duration-300 hover:-translate-y-1 " +
+              (activeDeck === "daily" ? "ring-2 ring-amber-300/75" : "")
             }
           >
-            {dailyPreview[0]?.cover_url && (
+            {dailyCover && (
               <img
-                src={dailyPreview[0].cover_url}
+                src={dailyCover}
                 alt=""
                 className={
                   "pointer-events-none absolute inset-0 h-full w-full object-cover " +
@@ -224,31 +249,15 @@ export function HomeGalleryView({
               }
             />
             <div className="relative z-10 flex h-full flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span
-                  className={
-                    "flex h-9 items-center gap-1.5 rounded-full bg-white/15 px-3 " +
-                    "text-xs font-bold text-amber-100 backdrop-blur-md"
-                  }
-                >
-                  <Calendar className="h-3.5 w-3.5" />
-                  <span>{todayNum} 日</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleQuickPlayDaily();
-                  }}
-                  className={
-                    "flex h-9 w-9 items-center justify-center rounded-full bg-white " +
-                    "text-zinc-950 opacity-90 shadow-lg transition group-hover:scale-105"
-                  }
-                  title="播放每日推荐"
-                >
-                  <Play className="ml-0.5 h-4 w-4" fill="currentColor" />
-                </button>
-              </div>
+              <span
+                className={
+                  "flex h-9 w-fit items-center gap-1.5 rounded-full bg-white/15 px-3 " +
+                  "text-xs font-bold text-amber-100 backdrop-blur-md"
+                }
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                <span>{todayNum} 日</span>
+              </span>
               <div>
                 <div className="text-lg font-bold text-white">每日推荐</div>
                 <div className="mt-0.5 text-xs text-white/75">根据你的口味每日 06:00 更新</div>
@@ -257,11 +266,12 @@ export function HomeGalleryView({
           </div>
 
           <div
-            onClick={onOpenRadar}
+            onClick={() => setActiveDeck("radar")}
             className={
-              "group relative aspect-square cursor-pointer overflow-hidden rounded-3xl " +
+              "squircle-card group aspect-square cursor-pointer overflow-hidden " +
               "bg-gradient-to-br from-emerald-500/80 via-teal-700/80 to-zinc-950 p-5 " +
-              "shadow-xl ring-1 ring-white/12 transition duration-500 hover:-translate-y-1"
+              "shadow-xl transition duration-300 hover:-translate-y-1 " +
+              (activeDeck === "radar" ? "ring-2 ring-emerald-300/75" : "")
             }
           >
             <div
@@ -287,57 +297,151 @@ export function HomeGalleryView({
           </div>
         </section>
 
-        <section>
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-white">最近播放 · 随时续听</h2>
-            <button
-              type="button"
-              onClick={onOpenDiscover}
-              className="flex items-center gap-1 text-xs text-zinc-400 hover:text-white"
-            >
-              <Compass className="h-3.5 w-3.5" />
-              <span>去发现更多专区</span>
-            </button>
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-white">{deckHeading}</h2>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                {loading ? "正在加载曲目..." : `共 ${tracks.length} 首曲目 · 点击上方卡片原地切换`}
+              </p>
+            </div>
+            {tracks.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onPlayTracks(tracks, 0)}
+                className={
+                  "flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs " +
+                  "font-semibold text-zinc-950 transition hover:bg-zinc-200"
+                }
+              >
+                <Play className="h-3.5 w-3.5" fill="currentColor" />
+                <span>播放全部 ({tracks.length})</span>
+              </button>
+            )}
           </div>
 
-          {recentTracks.length === 0 ? (
-            <div className="rounded-2xl bg-white/[0.03] px-6 py-8 text-center text-xs text-zinc-500">
-              {auth?.logged_in
-                ? "暂无最近播放记录，点击上方任意卡片立即开播"
-                : "点击右上角登录后，首页将自动同步你的红心歌单、每日推荐与最近播放"}
+          {activeDeck === "roaming" && (
+            <RoamingModeBar
+              mode={roamingMode}
+              subMode={roamingSubMode}
+              loading={loading}
+              onSelectMode={(mode, sub, label) => {
+                setRoamingMode(mode);
+                setRoamingSubMode(sub);
+                setRoamingLabel(label);
+              }}
+            />
+          )}
+
+          {!auth?.logged_in ? (
+            <div className="squircle-card bg-white/[0.03] px-8 py-12 text-center text-xs text-zinc-500">
+              点击右上角登录后，首页将自动加载你的红心歌单、私人漫游、每日推荐与私人雷达
+            </div>
+          ) : tracks.length === 0 && !loading ? (
+            <div className="squircle-card bg-white/[0.03] px-8 py-12 text-center text-xs text-zinc-500">
+              当前栏目暂无可展示曲目
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {recentTracks.map((t, idx) => (
-                <button
-                  key={`${t.id}-${idx}`}
-                  type="button"
-                  onClick={() => onPlayTracks(recentTracks, idx)}
-                  className={
-                    "group flex items-center gap-3.5 rounded-2xl bg-white/[0.03] p-2.5 " +
-                    "text-left transition hover:bg-white/[0.08]"
-                  }
-                >
-                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-zinc-900">
-                    {t.cover_url ? (
-                      <img src={t.cover_url} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center">
-                        <Disc3 className="h-5 w-5 text-zinc-600" />
+            <div className="squircle-card divide-y divide-white/[0.05] bg-white/[0.02] px-3 py-1">
+              {tracks.map((t, idx) => {
+                const liked = likedIds.has(t.id);
+                return (
+                  <div
+                    key={`${t.id}-${idx}`}
+                    onDoubleClick={() => onPlayTracks(tracks, idx)}
+                    className={
+                      "group flex items-center gap-3.5 rounded-2xl px-3 py-2.5 " +
+                      "text-xs transition hover:bg-white/[0.05]"
+                    }
+                  >
+                    <span className="w-6 text-center font-mono text-[11px] text-zinc-500">{idx + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => onToggleLike(t)}
+                      className={liked ? "text-rose-400" : "text-zinc-600 hover:text-zinc-200"}
+                      title={liked ? "取消喜欢" : "红心喜欢"}
+                    >
+                      <Heart className="h-3.5 w-3.5" fill={liked ? "currentColor" : "none"} />
+                    </button>
+                    <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-zinc-900">
+                      {t.cover_url ? (
+                        <img src={t.cover_url} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center">
+                          <Disc3 className="h-4 w-4 text-zinc-600" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-medium text-white">{t.title}</div>
+                      <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                        {t.artists.join(" / ")} · {t.album}
                       </div>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium text-white">{t.title}</div>
-                    <div className="mt-0.5 truncate text-xs text-zinc-400">
-                      {t.artists.join(" / ")} · {t.album}
+                    </div>
+                    <span className="w-11 text-right font-mono text-[11px] tabular-nums text-zinc-500">
+                      {formatDurationMs(t.duration_ms)}
+                    </span>
+                    <div className="flex items-center gap-1.5 opacity-80 transition group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={() => onPlayTracks(tracks, idx)}
+                        className={
+                          "flex items-center gap-1 rounded-full bg-white px-3 py-1 " +
+                          "text-[11px] font-semibold text-zinc-950 hover:bg-zinc-200"
+                        }
+                      >
+                        <Play className="h-3 w-3" fill="currentColor" />
+                        <span>播放</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onAddToPlaylist(t)}
+                        className={
+                          "flex h-7 w-7 items-center justify-center rounded-full " +
+                          "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.14]"
+                        }
+                        title="收藏到歌单"
+                      >
+                        <ListPlus className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenComments(t)}
+                        className={
+                          "flex h-7 w-7 items-center justify-center rounded-full " +
+                          "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.14]"
+                        }
+                        title="评论"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onEnqueueItem({ source_type: "provider_track", track: t })}
+                        className={
+                          "rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] " +
+                          "text-zinc-300 hover:bg-white/[0.14]"
+                        }
+                      >
+                        + 队列
+                      </button>
+                      {activeDeck === "roaming" && (
+                        <button
+                          type="button"
+                          onClick={() => void handleTrashRoaming(t)}
+                          className={
+                            "flex h-7 w-7 items-center justify-center rounded-full " +
+                            "bg-rose-500/12 text-rose-300 hover:bg-rose-500/25"
+                          }
+                          title="不喜欢"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
-                  <span className="pr-1 text-[11px] tabular-nums text-zinc-500">
-                    {formatDurationMs(t.duration_ms)}
-                  </span>
-                </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

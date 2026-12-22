@@ -310,23 +310,38 @@ export function App() {
     }
   }
 
-  function handleStartIntelligenceFromTrack(track: TrackSummary) {
+  async function handleStartIntelligenceFromTrack(track?: TrackSummary) {
     const likedPlaylist = userPlaylists[0];
     if (likedPlaylist === undefined) {
-      setStatusMessage("请先登录并加载“我喜欢的音乐”歌单后再开启心动模式");
+      setStatusMessage("请先登录账号后再开启心动模式");
       return;
     }
-    void bitariaApi
-      .intelligenceList(track.id, likedPlaylist.id, track.id, 1)
-      .then((list) => {
-        if (list.length === 0) {
-          setStatusMessage("心动模式未返回推荐曲目");
-          return;
-        }
-        handlePlayTracks(list, 0);
-        setStatusMessage(`已开启心动模式 (${list.length} 首)`);
-      })
-      .catch((err: unknown) => setStatusMessage(`开启心动模式失败: ${String(err)}`));
+    const cur = progress.current_item;
+    let seedId = track?.id ?? (cur?.source_type === "provider_track" ? cur.track.id : "");
+    if (seedId === "") {
+      try {
+        const detail = await bitariaApi.playlistDetail(likedPlaylist.id);
+        seedId = detail.tracks[0]?.id ?? "";
+      } catch (err: unknown) {
+        setStatusMessage(`读取红心种子失败: ${String(err)}`);
+        return;
+      }
+    }
+    if (seedId === "") {
+      setStatusMessage("红心歌单为空，无法开启心动模式");
+      return;
+    }
+    try {
+      const list = await bitariaApi.intelligenceList(seedId, likedPlaylist.id, seedId, 1);
+      if (list.length === 0) {
+        setStatusMessage("心动模式未返回推荐曲目");
+        return;
+      }
+      handlePlayTracks(list, 0);
+      setStatusMessage(`已开启心动模式，已替换播放队列 (${list.length} 首)`);
+    } catch (err: unknown) {
+      setStatusMessage(`开启心动模式失败: ${String(err)}`);
+    }
   }
 
   function handlePlayTracks(tracks: TrackSummary[], startIndex: number) {
@@ -516,18 +531,10 @@ export function App() {
     },
   };
 
-  const isDiscoverSection =
-    activeView === "recommend" ||
-    activeView === "toplists" ||
-    activeView === "roaming" ||
-    activeView === "fm" ||
-    activeView === "podcast";
-
+  const isDiscoverSection = activeView === "recommend" || activeView === "toplists" || activeView === "podcast";
   const discoverTabs: Array<{ id: Exclude<NavView, "playlist_detail">; label: string }> = [
     { id: "recommend", label: "推荐歌单" },
     { id: "toplists", label: "官方排行榜" },
-    { id: "roaming", label: "私人漫游" },
-    { id: "fm", label: "私人 FM" },
     { id: "podcast", label: "播客电台" },
   ];
 
@@ -556,10 +563,7 @@ export function App() {
 
         <div className="relative flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
           <div
-            className={
-              "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl " +
-              "bg-[var(--ba-bg-elevated)]/70 ring-1 ring-[var(--ba-border-subtle)]"
-            }
+            className="squircle-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--ba-bg-elevated)]"
           >
             {isDiscoverSection && (
               <div
@@ -599,22 +603,18 @@ export function App() {
               <HomeGalleryView
                 auth={auth}
                 playlists={userPlaylists}
-                onOpenLikedPlaylist={handleSelectPlaylist}
-                onOpenDaily={() => handleSelectView("daily")}
-                onOpenRoaming={() => handleSelectView("roaming")}
-                onOpenRadar={() => handleSelectView("roaming")}
-                onOpenDiscover={() => handleSelectView("recommend")}
-                onOpenPlaylists={() => handleSelectView("playlists")}
-                onStartHeartbeat={() => {
-                  const cur = progress.current_item;
-                  if (cur?.source_type === "provider_track") {
-                    handleStartIntelligenceFromTrack(cur.track);
-                  } else if (userPlaylists[0] !== undefined) {
-                    handleSelectPlaylist(userPlaylists[0]);
-                  } else {
-                    setStatusMessage("请先登录后开启心动模式");
-                  }
-                }}
+                likedIds={likedIds}
+                onToggleLike={handleToggleLike}
+                onAddToPlaylist={(track) => setModal({ mode: "add_track", tracks: [track] })}
+                onOpenComments={(track) =>
+                  handleOpenComments({
+                    resourceType: track.is_podcast ? "podcast" : "track",
+                    resourceId: track.id,
+                    title: track.title,
+                  })
+                }
+                onEnqueueItem={handleEnqueueItem}
+                onStartHeartbeat={() => void handleStartIntelligenceFromTrack()}
                 onPlayTracks={handlePlayTracks}
                 onNotice={setStatusMessage}
               />
@@ -623,6 +623,7 @@ export function App() {
                 auth={auth}
                 playlists={userPlaylists}
                 onSelectPlaylist={handleSelectPlaylist}
+                onOpenRecent={() => handleSelectView("recent")}
                 onCreatePlaylist={() => setModal({ mode: "create" })}
                 onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
                 onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}

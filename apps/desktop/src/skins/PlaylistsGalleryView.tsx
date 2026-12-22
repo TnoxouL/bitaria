@@ -1,10 +1,11 @@
-import { Disc3, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { Clock, Disc3, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import type { AuthSessionStatus, PlaylistSummary } from "../types";
 
 interface PlaylistsGalleryViewProps {
   auth: AuthSessionStatus | null;
   playlists: PlaylistSummary[];
   onSelectPlaylist: (playlist: PlaylistSummary) => void;
+  onOpenRecent: () => void;
   onCreatePlaylist: () => void;
   onEditPlaylist: (playlist: PlaylistSummary) => void;
   onDeletePlaylist: (playlist: PlaylistSummary) => void;
@@ -14,6 +15,7 @@ export function PlaylistsGalleryView({
   auth,
   playlists,
   onSelectPlaylist,
+  onOpenRecent,
   onCreatePlaylist,
   onEditPlaylist,
   onDeletePlaylist,
@@ -129,7 +131,7 @@ export function PlaylistsGalleryView({
   }
 
   return (
-    <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-8 py-7">
+    <div className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
       <div className="mx-auto max-w-5xl space-y-9">
         <div className="flex items-end justify-between gap-4">
           <div>
@@ -152,6 +154,31 @@ export function PlaylistsGalleryView({
             </button>
           )}
         </div>
+
+        <section>
+          <button
+            type="button"
+            onClick={onOpenRecent}
+            className={
+              "squircle-card group flex w-full max-w-sm items-center gap-4 " +
+              "bg-gradient-to-r from-indigo-500/20 via-white/[0.04] to-transparent p-4 " +
+              "text-left transition hover:bg-white/[0.08]"
+            }
+          >
+            <div
+              className={
+                "flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl " +
+                "bg-indigo-500/20 text-indigo-300"
+              }
+            >
+              <Clock className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold text-white">最近播放歌单</div>
+              <div className="mt-0.5 text-xs text-zinc-400">查看最近听过的曲目记录并随时续播</div>
+            </div>
+          </button>
+        </section>
 
         {playlists.length === 0 ? (
           <div className="rounded-3xl bg-white/[0.03] px-8 py-16 text-center text-sm text-zinc-500">
