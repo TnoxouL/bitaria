@@ -21,6 +21,16 @@ pub enum PlaybackPhase {
     Failed { message: String },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayMode {
+    #[default]
+    Sequential,
+    RepeatAll,
+    RepeatOne,
+    Shuffle,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaybackProgressSnapshot {
     pub phase: PlaybackPhase,

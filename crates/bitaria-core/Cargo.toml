@@ -11,6 +11,7 @@ bitaria-output = { path = "../bitaria-output" }
 bitaria-protocol = { path = "../bitaria-protocol" }
 bitaria-provider = { path = "../bitaria-provider" }
 bitaria-session = { path = "../bitaria-session" }
+rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

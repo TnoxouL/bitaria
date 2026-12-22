@@ -84,6 +84,10 @@ pub struct PlaylistSummary {
     pub cover_url: Option<String>,
     pub track_count: u32,
     pub creator_name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub creator_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

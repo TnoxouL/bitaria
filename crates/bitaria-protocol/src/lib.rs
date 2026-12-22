@@ -18,4 +18,4 @@ pub use jsonrpc::{
     JsonRpcResponse, PROVIDER_PROTOCOL_VERSION, decode_request_line, decode_response_line,
     encode_request_line, encode_response_line,
 };
-pub use playback::{PlayableItem, PlaybackPhase, PlaybackProgressSnapshot};
+pub use playback::{PlayMode, PlayableItem, PlaybackPhase, PlaybackProgressSnapshot};

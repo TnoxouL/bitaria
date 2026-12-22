@@ -1,83 +1,32 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::thread;
 
 use bitaria_output::AudioOutputSink;
 use bitaria_protocol::{
-    AudioQualityTier, AuthSessionStatus, LyricBundle, PlayableItem, PlaybackProgressSnapshot,
-    PlaylistDetail, PlaylistSummary, ProviderHandshake, QrLoginTicket, QrPollState, SearchCategory,
-    SearchPage, TrackSummary,
+    AudioQualityTier, AuthSessionStatus, LyricBundle, PlayMode, PlayableItem, PlaybackPhase,
+    PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary, ProviderHandshake, QrLoginTicket,
+    QrPollState, SearchCategory, SearchPage, TrackSummary,
 };
 use bitaria_provider::NeteaseProviderClient;
-use bitaria_session::{PlaybackSessionController, SessionEvent, SessionMediaSource};
+use bitaria_session::PlaybackSessionController;
 
 use crate::config::{CoreConfig, PlaybackSettings};
 use crate::error::CoreError;
-use crate::queue::{CoreEvent, QueueSnapshot};
-
-const MAX_AUTO_RECOVERY_ATTEMPTS: u32 = 2;
-
-struct CoreState {
-    queue: Vec<PlayableItem>,
-    current_index: Option<usize>,
-    settings: PlaybackSettings,
-    ffmpeg_bin: Option<PathBuf>,
-    url_expiry_margin_ms: u64,
-    active_stream_expires_at_ms: Option<u64>,
-    preloaded_index: Option<usize>,
-    preloaded_expires_at_ms: Option<u64>,
-    recovery_attempts: u32,
-}
-
-#[derive(Default)]
-struct CoreEventHub {
-    subscribers: Mutex<Vec<Sender<CoreEvent>>>,
-}
-
-impl CoreEventHub {
-    fn subscribe(&self) -> Receiver<CoreEvent> {
-        let (tx, rx) = mpsc::channel();
-        self.subscribers
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .push(tx);
-        rx
-    }
-
-    fn publish(&self, event: CoreEvent) {
-        let mut guard = self.subscribers.lock().unwrap_or_else(|p| p.into_inner());
-        guard.retain(|tx| tx.send(event.clone()).is_ok());
-    }
-}
-
-pub(crate) struct CoreInner {
-    pub(crate) provider: Arc<NeteaseProviderClient>,
-    session: PlaybackSessionController,
-    state: Arc<Mutex<CoreState>>,
-    hub: Arc<CoreEventHub>,
-    coordinator_stop: Arc<AtomicBool>,
-    coordinator: Mutex<Option<JoinHandle<()>>>,
-}
-
-impl Drop for CoreInner {
-    fn drop(&mut self) {
-        self.coordinator_stop.store(true, Ordering::Release);
-        self.session.shutdown();
-        if let Some(handle) = self
-            .coordinator
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .take()
-            && handle.thread().id() != thread::current().id()
-        {
-            let _ = handle.join();
-        }
-        self.provider.host().shutdown();
-    }
-}
+use crate::local_library::{
+    LocalLibrarySnapshot, load_local_library_cache, save_local_library_cache, scan_local_folders,
+};
+use crate::playback_flow::{
+    CoreEventHub, CoreInner, CoreState, current_unix_ms, load_index_into_session,
+    normalized_folder_key, run_coordinator,
+};
+use crate::preferences::{load_preferences, save_preferences};
+use crate::queue::{
+    CoreEvent, MediaKeyAction, QueueSnapshot, build_shuffle_order, resolve_manual_next_index,
+    resolve_manual_prev_index,
+};
 
 #[derive(Clone)]
 pub struct BitAriaCore {
@@ -102,6 +51,42 @@ impl BitAriaCore {
         config: CoreConfig,
         session: PlaybackSessionController,
     ) -> Result<Self, CoreError> {
+        let hub = Arc::new(CoreEventHub::default());
+        let preferences_path = config.preferences_path.clone();
+        let local_library_cache_path = config.local_library_cache_path.clone();
+
+        let settings = if let Some(ref path) = preferences_path {
+            if path.exists() {
+                let (loaded, warning) = load_preferences(path);
+                if let Some(msg) = warning {
+                    hub.push_startup_warning(msg);
+                }
+                loaded
+            } else {
+                config.settings.clone()
+            }
+        } else {
+            config.settings.clone()
+        };
+
+        let mut local_library = if let Some(ref path) = local_library_cache_path {
+            if path.exists() {
+                let (loaded, warning) = load_local_library_cache(path);
+                if let Some(msg) = warning {
+                    hub.push_startup_warning(msg);
+                }
+                loaded
+            } else {
+                LocalLibrarySnapshot::default()
+            }
+        } else {
+            LocalLibrarySnapshot::default()
+        };
+
+        if local_library.folders.is_empty() && !settings.local_folders.is_empty() {
+            local_library.folders = settings.local_folders.clone();
+        }
+
         let provider = Arc::new(
             NeteaseProviderClient::new(config.provider_launch, config.vault)
                 .with_default_timeout(config.provider_timeout),
@@ -109,15 +94,19 @@ impl BitAriaCore {
         let state = Arc::new(Mutex::new(CoreState {
             queue: Vec::new(),
             current_index: None,
-            settings: config.settings,
+            shuffle_order: Vec::new(),
+            settings,
+            preferences_path,
+            local_library,
+            local_library_cache_path,
             ffmpeg_bin: config.ffmpeg_bin,
             url_expiry_margin_ms: config.url_expiry_margin_ms,
             active_stream_expires_at_ms: None,
             preloaded_index: None,
             preloaded_expires_at_ms: None,
             recovery_attempts: 0,
+            queue_generation: 0,
         }));
-        let hub = Arc::new(CoreEventHub::default());
         let coordinator_stop = Arc::new(AtomicBool::new(false));
         let session_rx = session.subscribe();
 
@@ -166,6 +155,7 @@ impl BitAriaCore {
         QueueSnapshot {
             items: guard.queue.clone(),
             current_index: guard.current_index,
+            play_mode: guard.settings.play_mode,
         }
     }
 
@@ -178,13 +168,40 @@ impl BitAriaCore {
             .clone()
     }
 
+    fn persist_and_emit_settings(&self, out: &PlaybackSettings, pref_path: Option<PathBuf>) {
+        if let Some(path) = pref_path
+            && let Err(err) = save_preferences(&path, out)
+        {
+            self.inner.hub.publish(CoreEvent::CoreError {
+                message: format!("failed saving preferences: {err}"),
+            });
+        }
+        self.inner.hub.publish(CoreEvent::SettingsChanged {
+            settings: out.clone(),
+        });
+    }
+
+    fn update_settings<F>(&self, mutate: F) -> PlaybackSettings
+    where
+        F: FnOnce(&mut CoreState),
+    {
+        let (out, pref_path) = {
+            let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            mutate(&mut guard);
+            (guard.settings.clone(), guard.preferences_path.clone())
+        };
+        self.persist_and_emit_settings(&out, pref_path);
+        out
+    }
+
     pub fn set_quality_tier(&self, tier: AudioQualityTier) -> PlaybackSettings {
-        let (out, active_online) = {
+        let (out, pref_path, active_online) = {
             let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
             let changed = guard.settings.quality_tier != tier;
             guard.settings.quality_tier = tier;
             guard.preloaded_index = None;
             guard.preloaded_expires_at_ms = None;
+            guard.queue_generation = guard.queue_generation.wrapping_add(1);
             let active = if changed {
                 guard.current_index.and_then(|idx| {
                     let item = guard.queue.get(idx)?.clone();
@@ -197,18 +214,21 @@ impl BitAriaCore {
             } else {
                 None
             };
-            (guard.settings.clone(), active)
+            (
+                guard.settings.clone(),
+                guard.preferences_path.clone(),
+                active,
+            )
         };
+        self.persist_and_emit_settings(&out, pref_path);
         let _ = self.inner.session.clear_preloaded_next();
 
         if let Some((index, item, queue_len)) = active_online {
             let snap = self.inner.session.snapshot();
-            let is_active_phase = matches!(
-                snap.phase,
-                bitaria_protocol::PlaybackPhase::Playing | bitaria_protocol::PlaybackPhase::Paused
-            );
+            let is_active_phase =
+                matches!(snap.phase, PlaybackPhase::Playing | PlaybackPhase::Paused);
             if is_active_phase {
-                let was_paused = matches!(snap.phase, bitaria_protocol::PlaybackPhase::Paused);
+                let was_paused = matches!(snap.phase, PlaybackPhase::Paused);
                 let resume_ms = snap.position_ms;
                 match load_index_into_session(
                     &self.inner.provider,
@@ -237,20 +257,182 @@ impl BitAriaCore {
     }
 
     pub fn set_allow_unblock(&self, allow_unblock: bool) -> PlaybackSettings {
-        let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
-        guard.settings.allow_unblock = allow_unblock;
-        guard.preloaded_index = None;
-        guard.preloaded_expires_at_ms = None;
-        let out = guard.settings.clone();
-        drop(guard);
+        let out = self.update_settings(|guard| {
+            guard.settings.allow_unblock = allow_unblock;
+            guard.preloaded_index = None;
+            guard.preloaded_expires_at_ms = None;
+            guard.queue_generation = guard.queue_generation.wrapping_add(1);
+        });
         let _ = self.inner.session.clear_preloaded_next();
         out
     }
 
     pub fn set_scrobble_enabled(&self, enabled: bool) -> PlaybackSettings {
-        let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
-        guard.settings.scrobble_enabled = enabled;
-        guard.settings.clone()
+        self.update_settings(|guard| {
+            guard.settings.scrobble_enabled = enabled;
+        })
+    }
+
+    pub fn set_play_mode(&self, mode: PlayMode) -> PlaybackSettings {
+        let out = self.update_settings(|guard| {
+            guard.settings.play_mode = mode;
+            guard.preloaded_index = None;
+            guard.preloaded_expires_at_ms = None;
+            guard.queue_generation = guard.queue_generation.wrapping_add(1);
+            if mode == PlayMode::Shuffle {
+                guard.shuffle_order = build_shuffle_order(guard.queue.len(), guard.current_index);
+            } else {
+                guard.shuffle_order.clear();
+            }
+        });
+        let _ = self.inner.session.clear_preloaded_next();
+        out
+    }
+
+    pub fn set_show_ai_qualities(&self, enabled: bool) -> PlaybackSettings {
+        self.update_settings(|guard| {
+            guard.settings.show_ai_qualities = enabled;
+        })
+    }
+
+    pub fn set_close_to_tray(&self, enabled: bool) -> PlaybackSettings {
+        self.update_settings(|guard| {
+            guard.settings.close_to_tray = enabled;
+        })
+    }
+
+    pub fn set_global_media_keys_enabled(&self, enabled: bool) -> PlaybackSettings {
+        self.update_settings(|guard| {
+            guard.settings.global_media_keys_enabled = enabled;
+        })
+    }
+
+    pub fn handle_media_key(&self, action: MediaKeyAction) -> Result<(), CoreError> {
+        match action {
+            MediaKeyAction::PlayPause => {
+                let phase = self.progress_snapshot().phase;
+                match phase {
+                    PlaybackPhase::Playing => self.pause().map(|_| ()),
+                    PlaybackPhase::Paused => self.resume().map(|_| ()),
+                    PlaybackPhase::Stopped | PlaybackPhase::Idle | PlaybackPhase::Failed { .. } => {
+                        let start_idx = {
+                            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+                            if guard.queue.is_empty() {
+                                None
+                            } else {
+                                Some(
+                                    guard
+                                        .current_index
+                                        .filter(|&i| i < guard.queue.len())
+                                        .unwrap_or(0),
+                                )
+                            }
+                        };
+                        match start_idx {
+                            Some(idx) => self.play_index(idx).map(|_| ()),
+                            None => Ok(()),
+                        }
+                    }
+                    PlaybackPhase::Loading => Ok(()),
+                }
+            }
+            MediaKeyAction::NextTrack => self.next_track().map(|_| ()),
+            MediaKeyAction::PrevTrack => self.prev_track().map(|_| ()),
+            MediaKeyAction::Stop => self.stop().map(|_| ()),
+        }
+    }
+
+    pub fn get_local_library(&self) -> LocalLibrarySnapshot {
+        self.inner
+            .state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .local_library
+            .clone()
+    }
+
+    pub fn add_local_folder(&self, path: &str) -> Result<LocalLibrarySnapshot, CoreError> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            return Err(CoreError::InvalidPath(
+                "folder path must not be empty".to_string(),
+            ));
+        }
+        let target_key = normalized_folder_key(trimmed);
+        let (changed, out_settings, pref_path) = {
+            let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            let already_exists = guard
+                .settings
+                .local_folders
+                .iter()
+                .any(|existing| normalized_folder_key(existing) == target_key);
+            if !already_exists {
+                guard.settings.local_folders.push(trimmed.to_string());
+            }
+            (
+                !already_exists,
+                guard.settings.clone(),
+                guard.preferences_path.clone(),
+            )
+        };
+        if changed {
+            self.persist_and_emit_settings(&out_settings, pref_path);
+        }
+        self.scan_local_library()
+    }
+
+    pub fn remove_local_folder(&self, path: &str) -> Result<LocalLibrarySnapshot, CoreError> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            return Err(CoreError::InvalidPath(
+                "folder path must not be empty".to_string(),
+            ));
+        }
+        let target_key = normalized_folder_key(trimmed);
+        let (changed, out_settings, pref_path) = {
+            let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            let before = guard.settings.local_folders.len();
+            guard
+                .settings
+                .local_folders
+                .retain(|existing| normalized_folder_key(existing) != target_key);
+            (
+                guard.settings.local_folders.len() != before,
+                guard.settings.clone(),
+                guard.preferences_path.clone(),
+            )
+        };
+        if changed {
+            self.persist_and_emit_settings(&out_settings, pref_path);
+        }
+        self.scan_local_library()
+    }
+
+    pub fn scan_local_library(&self) -> Result<LocalLibrarySnapshot, CoreError> {
+        let (folders, cache_path) = {
+            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            (
+                guard.settings.local_folders.clone(),
+                guard.local_library_cache_path.clone(),
+            )
+        };
+
+        let snapshot = scan_local_folders(&folders);
+
+        {
+            let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            guard.local_library = snapshot.clone();
+        }
+
+        if let Some(path) = cache_path
+            && let Err(err) = save_local_library_cache(&path, &snapshot)
+        {
+            self.inner.hub.publish(CoreEvent::CoreError {
+                message: format!("failed saving local library cache: {err}"),
+            });
+        }
+
+        Ok(snapshot)
     }
 
     pub fn handshake(&self) -> Result<ProviderHandshake, CoreError> {
@@ -389,6 +571,12 @@ impl BitAriaCore {
             guard.preloaded_expires_at_ms = None;
             guard.active_stream_expires_at_ms = None;
             guard.recovery_attempts = 0;
+            guard.queue_generation = guard.queue_generation.wrapping_add(1);
+            if guard.settings.play_mode == PlayMode::Shuffle {
+                guard.shuffle_order = build_shuffle_order(guard.queue.len(), Some(start_index));
+            } else {
+                guard.shuffle_order.clear();
+            }
         }
         let _ = self.inner.session.clear_preloaded_next();
         self.play_index(start_index)
@@ -397,9 +585,18 @@ impl BitAriaCore {
     pub fn enqueue(&self, item: PlayableItem) -> QueueSnapshot {
         let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
         guard.queue.push(item);
+        let new_idx = guard.queue.len() - 1;
+        if guard.settings.play_mode == PlayMode::Shuffle {
+            if guard.shuffle_order.len() == new_idx {
+                guard.shuffle_order.push(new_idx);
+            } else {
+                guard.shuffle_order = build_shuffle_order(guard.queue.len(), guard.current_index);
+            }
+        }
         let snap = QueueSnapshot {
             items: guard.queue.clone(),
             current_index: guard.current_index,
+            play_mode: guard.settings.play_mode,
         };
         let cur = guard.current_index;
         let len = guard.queue.len();
@@ -433,7 +630,7 @@ impl BitAriaCore {
 
     pub fn play_index(&self, index: usize) -> Result<PlaybackProgressSnapshot, CoreError> {
         let (item, queue_len) = {
-            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
             if guard.queue.is_empty() {
                 return Err(CoreError::EmptyQueue);
             }
@@ -442,6 +639,12 @@ impl BitAriaCore {
                     index,
                     len: guard.queue.len(),
                 });
+            }
+            if guard.settings.play_mode == PlayMode::Shuffle
+                && (guard.shuffle_order.len() != guard.queue.len()
+                    || !guard.shuffle_order.contains(&index))
+            {
+                guard.shuffle_order = build_shuffle_order(guard.queue.len(), Some(index));
             }
             (guard.queue[index].clone(), guard.queue.len())
         };
@@ -462,19 +665,12 @@ impl BitAriaCore {
     pub fn next_track(&self) -> Result<PlaybackProgressSnapshot, CoreError> {
         let next_idx = {
             let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
-            if guard.queue.is_empty() {
-                return Err(CoreError::EmptyQueue);
-            }
-            match guard.current_index {
-                Some(idx) if idx + 1 < guard.queue.len() => idx + 1,
-                Some(idx) => {
-                    return Err(CoreError::QueueIndexOutOfBounds {
-                        index: idx + 1,
-                        len: guard.queue.len(),
-                    });
-                }
-                None => 0,
-            }
+            resolve_manual_next_index(
+                guard.settings.play_mode,
+                guard.queue.len(),
+                guard.current_index,
+                &guard.shuffle_order,
+            )?
         };
         self.play_index(next_idx)
     }
@@ -482,13 +678,12 @@ impl BitAriaCore {
     pub fn prev_track(&self) -> Result<PlaybackProgressSnapshot, CoreError> {
         let prev_idx = {
             let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
-            if guard.queue.is_empty() {
-                return Err(CoreError::EmptyQueue);
-            }
-            match guard.current_index {
-                Some(idx) if idx > 0 => idx - 1,
-                _ => 0,
-            }
+            resolve_manual_prev_index(
+                guard.settings.play_mode,
+                guard.queue.len(),
+                guard.current_index,
+                &guard.shuffle_order,
+            )?
         };
         self.play_index(prev_idx)
     }
@@ -583,6 +778,7 @@ impl BitAriaCore {
             guard.preloaded_expires_at_ms = None;
             guard.active_stream_expires_at_ms = None;
             guard.recovery_attempts = 0;
+            guard.queue_generation = guard.queue_generation.wrapping_add(1);
         }
         self.inner.session.stop()?;
         Ok(self.inner.session.snapshot())
@@ -624,282 +820,5 @@ impl BitAriaCore {
         };
         let pos_ms = override_pos_ms.unwrap_or_else(|| self.inner.session.snapshot().position_ms);
         Some((index, item, queue_len, pos_ms))
-    }
-}
-
-fn current_unix_ms() -> u64 {
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis();
-    u64::try_from(millis).unwrap_or(u64::MAX)
-}
-
-fn resolve_source_for_item(
-    provider: &NeteaseProviderClient,
-    item: &PlayableItem,
-    settings: &PlaybackSettings,
-    ffmpeg_bin: Option<&PathBuf>,
-) -> Result<(SessionMediaSource, Option<u64>), CoreError> {
-    match item {
-        PlayableItem::LocalFile { path, .. } => {
-            let source =
-                SessionMediaSource::local_file(path).with_optional_ffmpeg_bin(ffmpeg_bin.cloned());
-            Ok((source, None))
-        }
-        PlayableItem::ProviderTrack { track } => {
-            let stream = provider.resolve_stream(
-                &track.id,
-                settings.quality_tier,
-                settings.allow_unblock,
-            )?;
-            let expires_at = stream.expires_at_unix_ms;
-            let source = SessionMediaSource::remote_stream(stream, Some(settings.quality_tier))
-                .with_optional_ffmpeg_bin(ffmpeg_bin.cloned());
-            Ok((source, expires_at))
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn load_index_into_session(
-    provider: &NeteaseProviderClient,
-    session: &PlaybackSessionController,
-    state: &Mutex<CoreState>,
-    hub: &CoreEventHub,
-    index: usize,
-    item: PlayableItem,
-    queue_len: usize,
-    start_offset_ms: Option<u64>,
-) -> Result<(), CoreError> {
-    let (settings, ffmpeg_bin) = {
-        let guard = state.lock().unwrap_or_else(|p| p.into_inner());
-        (guard.settings.clone(), guard.ffmpeg_bin.clone())
-    };
-    let (source, expires_at) =
-        resolve_source_for_item(provider, &item, &settings, ffmpeg_bin.as_ref())?;
-
-    {
-        let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
-        guard.current_index = Some(index);
-        guard.active_stream_expires_at_ms = expires_at;
-        guard.preloaded_index = None;
-        guard.preloaded_expires_at_ms = None;
-        if start_offset_ms.is_none() {
-            guard.recovery_attempts = 0;
-        }
-    }
-
-    session.set_queue_context(Some(index), queue_len)?;
-    session.load_and_play(item.clone(), source, start_offset_ms)?;
-
-    let snap = session.snapshot();
-    hub.publish(CoreEvent::TrackChanged {
-        item,
-        queue_index: Some(index),
-        queue_len,
-        signal_path: snap.signal_path,
-    });
-    Ok(())
-}
-
-fn run_coordinator(
-    rx: Receiver<SessionEvent>,
-    stop_flag: Arc<AtomicBool>,
-    provider: Arc<NeteaseProviderClient>,
-    session: PlaybackSessionController,
-    state: Arc<Mutex<CoreState>>,
-    hub: Arc<CoreEventHub>,
-) {
-    loop {
-        if stop_flag.load(Ordering::Acquire) {
-            break;
-        }
-        let event = match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok(evt) => evt,
-            Err(RecvTimeoutError::Timeout) => continue,
-            Err(RecvTimeoutError::Disconnected) => break,
-        };
-        if stop_flag.load(Ordering::Acquire) {
-            break;
-        }
-        match event {
-            SessionEvent::Progress(snapshot) => {
-                hub.publish(CoreEvent::Progress { snapshot });
-            }
-            SessionEvent::PreloadWindowReached { .. } => {
-                handle_preload_window(&provider, &session, &state, &hub);
-            }
-            SessionEvent::TrackTransitioned {
-                item, signal_path, ..
-            } => {
-                let maybe_advanced = {
-                    let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
-                    if let Some(cur) = guard.current_index
-                        && guard.queue.get(cur) == Some(&item)
-                    {
-                        None
-                    } else {
-                        let next_idx = guard
-                            .preloaded_index
-                            .filter(|&i| guard.queue.get(i) == Some(&item))
-                            .or_else(|| {
-                                guard
-                                    .current_index
-                                    .map(|i| i + 1)
-                                    .filter(|&i| guard.queue.get(i) == Some(&item))
-                            });
-                        if let Some(valid_idx) = next_idx {
-                            guard.current_index = Some(valid_idx);
-                            guard.active_stream_expires_at_ms =
-                                guard.preloaded_expires_at_ms.take();
-                            guard.preloaded_index = None;
-                            guard.recovery_attempts = 0;
-                            Some((valid_idx, guard.queue.len()))
-                        } else {
-                            None
-                        }
-                    }
-                };
-                if let Some((new_idx, queue_len)) = maybe_advanced {
-                    let _ = session.set_queue_context(Some(new_idx), queue_len);
-                    hub.publish(CoreEvent::TrackChanged {
-                        item,
-                        queue_index: Some(new_idx),
-                        queue_len,
-                        signal_path,
-                    });
-                }
-            }
-            SessionEvent::TrackEnded => {
-                let maybe_next = {
-                    let guard = state.lock().unwrap_or_else(|p| p.into_inner());
-                    guard.current_index.and_then(|idx| {
-                        let next_idx = idx + 1;
-                        let item = guard.queue.get(next_idx)?.clone();
-                        Some((next_idx, item, guard.queue.len()))
-                    })
-                };
-                if let Some((next_idx, next_item, queue_len)) = maybe_next
-                    && let Err(err) = load_index_into_session(
-                        &provider, &session, &state, &hub, next_idx, next_item, queue_len, None,
-                    )
-                {
-                    hub.publish(CoreEvent::CoreError {
-                        message: err.to_string(),
-                    });
-                }
-            }
-            SessionEvent::StreamFailed {
-                is_http_forbidden,
-                position_ms,
-                message,
-            } => {
-                if is_http_forbidden
-                    && try_recover_forbidden_stream(&provider, &session, &state, &hub, position_ms)
-                {
-                    continue;
-                }
-                hub.publish(CoreEvent::CoreError { message });
-            }
-        }
-    }
-}
-
-fn handle_preload_window(
-    provider: &NeteaseProviderClient,
-    session: &PlaybackSessionController,
-    state: &Mutex<CoreState>,
-    hub: &CoreEventHub,
-) {
-    let maybe_target = {
-        let guard = state.lock().unwrap_or_else(|p| p.into_inner());
-        let Some(cur) = guard.current_index else {
-            return;
-        };
-        let next_idx = cur + 1;
-        if guard.preloaded_index == Some(next_idx) {
-            return;
-        }
-        let Some(next_item) = guard.queue.get(next_idx).cloned() else {
-            return;
-        };
-        Some((
-            next_idx,
-            next_item,
-            guard.settings.clone(),
-            guard.ffmpeg_bin.clone(),
-        ))
-    };
-
-    let Some((next_idx, next_item, settings, ffmpeg_bin)) = maybe_target else {
-        return;
-    };
-
-    match resolve_source_for_item(provider, &next_item, &settings, ffmpeg_bin.as_ref()) {
-        Ok((next_source, next_expires_at)) => {
-            if session.preload_next(next_item, next_source).is_ok() {
-                let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
-                guard.preloaded_index = Some(next_idx);
-                guard.preloaded_expires_at_ms = next_expires_at;
-            }
-        }
-        Err(err) => {
-            hub.publish(CoreEvent::CoreError {
-                message: format!("failed preloading next track: {err}"),
-            });
-        }
-    }
-}
-
-fn try_recover_forbidden_stream(
-    provider: &NeteaseProviderClient,
-    session: &PlaybackSessionController,
-    state: &Mutex<CoreState>,
-    hub: &CoreEventHub,
-    position_ms: u64,
-) -> bool {
-    let maybe_target = {
-        let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
-        if guard.recovery_attempts >= MAX_AUTO_RECOVERY_ATTEMPTS {
-            return false;
-        }
-        let Some(cur) = guard.current_index else {
-            return false;
-        };
-        let Some(item) = guard.queue.get(cur).cloned() else {
-            return false;
-        };
-        if !matches!(item, PlayableItem::ProviderTrack { .. }) {
-            return false;
-        }
-        guard.recovery_attempts += 1;
-        Some((cur, item, guard.queue.len()))
-    };
-
-    let Some((index, item, queue_len)) = maybe_target else {
-        return false;
-    };
-
-    match load_index_into_session(
-        provider,
-        session,
-        state,
-        hub,
-        index,
-        item.clone(),
-        queue_len,
-        Some(position_ms),
-    ) {
-        Ok(()) => {
-            hub.publish(CoreEvent::StreamRecovered { item, position_ms });
-            true
-        }
-        Err(err) => {
-            hub.publish(CoreEvent::CoreError {
-                message: format!("stream 403 recovery failed: {err}"),
-            });
-            false
-        }
     }
 }

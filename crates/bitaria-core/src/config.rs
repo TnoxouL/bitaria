@@ -1,19 +1,41 @@
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bitaria_protocol::AudioQualityTier;
+use bitaria_protocol::{AudioQualityTier, PlayMode};
 use bitaria_provider::{CredentialVault, PlatformCredentialVault, ProviderLaunchConfig};
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_URL_EXPIRY_MARGIN_MS: u64 = 15_000;
 pub const DEFAULT_PROVIDER_TIMEOUT_SECS: u64 = 15;
 
+fn default_true() -> bool {
+    true
+}
+
+fn default_quality_tier() -> AudioQualityTier {
+    AudioQualityTier::Hires
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaybackSettings {
+    #[serde(default = "default_quality_tier")]
     pub quality_tier: AudioQualityTier,
+    #[serde(default)]
     pub allow_unblock: bool,
+    #[serde(default)]
     pub scrobble_enabled: bool,
+    #[serde(default)]
+    pub play_mode: PlayMode,
+    #[serde(default)]
+    pub show_ai_qualities: bool,
+    #[serde(default = "default_true")]
+    pub close_to_tray: bool,
+    #[serde(default = "default_true")]
+    pub global_media_keys_enabled: bool,
+    #[serde(default)]
+    pub local_folders: Vec<String>,
 }
 
 impl Default for PlaybackSettings {
@@ -22,6 +44,11 @@ impl Default for PlaybackSettings {
             quality_tier: AudioQualityTier::Hires,
             allow_unblock: false,
             scrobble_enabled: false,
+            play_mode: PlayMode::Sequential,
+            show_ai_qualities: false,
+            close_to_tray: true,
+            global_media_keys_enabled: true,
+            local_folders: Vec::new(),
         }
     }
 }
@@ -33,6 +60,8 @@ pub struct CoreConfig {
     pub ffmpeg_bin: Option<PathBuf>,
     pub settings: PlaybackSettings,
     pub url_expiry_margin_ms: u64,
+    pub preferences_path: Option<PathBuf>,
+    pub local_library_cache_path: Option<PathBuf>,
 }
 
 impl Default for CoreConfig {
@@ -44,11 +73,22 @@ impl Default for CoreConfig {
             ffmpeg_bin: None,
             settings: PlaybackSettings::default(),
             url_expiry_margin_ms: DEFAULT_URL_EXPIRY_MARGIN_MS,
+            preferences_path: None,
+            local_library_cache_path: None,
         }
     }
 }
 
 impl CoreConfig {
+    pub fn desktop_default() -> Self {
+        let dir = default_desktop_config_dir();
+        Self {
+            preferences_path: Some(dir.join("preferences.json")),
+            local_library_cache_path: Some(dir.join("local_library.json")),
+            ..Self::default()
+        }
+    }
+
     pub fn with_provider_launch(mut self, launch: ProviderLaunchConfig) -> Self {
         self.provider_launch = launch;
         self
@@ -82,6 +122,61 @@ impl CoreConfig {
     pub fn with_url_expiry_margin_ms(mut self, margin_ms: u64) -> Self {
         self.url_expiry_margin_ms = margin_ms;
         self
+    }
+
+    pub fn with_preferences_path(mut self, path: impl Into<PathBuf>) -> Self {
+        self.preferences_path = Some(path.into());
+        self
+    }
+
+    pub fn with_local_library_cache_path(mut self, path: impl Into<PathBuf>) -> Self {
+        self.local_library_cache_path = Some(path.into());
+        self
+    }
+}
+
+pub fn default_desktop_config_dir() -> PathBuf {
+    resolve_desktop_config_dir_from_env(
+        cfg!(windows),
+        std::env::var_os("APPDATA"),
+        std::env::var_os("USERPROFILE"),
+        std::env::var_os("XDG_CONFIG_HOME"),
+        std::env::var_os("HOME"),
+    )
+}
+
+pub fn resolve_desktop_config_dir_from_env(
+    is_windows: bool,
+    appdata: Option<OsString>,
+    userprofile: Option<OsString>,
+    xdg_config_home: Option<OsString>,
+    home: Option<OsString>,
+) -> PathBuf {
+    if is_windows {
+        if let Some(dir) = non_empty_os_path(appdata) {
+            return dir.join("BitAria");
+        }
+        if let Some(profile) = non_empty_os_path(userprofile) {
+            return profile.join("AppData").join("Roaming").join("BitAria");
+        }
+        return PathBuf::from(".bitaria");
+    }
+
+    if let Some(xdg) = non_empty_os_path(xdg_config_home) {
+        return xdg.join("bitaria");
+    }
+    if let Some(home_dir) = non_empty_os_path(home) {
+        return home_dir.join(".config").join("bitaria");
+    }
+    PathBuf::from(".config").join("bitaria")
+}
+
+fn non_empty_os_path(val: Option<OsString>) -> Option<PathBuf> {
+    let raw = val?;
+    if raw.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(raw))
     }
 }
 

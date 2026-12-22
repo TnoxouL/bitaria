@@ -1,9 +1,9 @@
 use bitaria_protocol::{
     AudioQualityTier, AuthoritativeStreamFormat, ContractValidationError, HostOperatingState,
-    JsonRpcErrorCode, JsonRpcRequest, JsonRpcResponse, OutputRouteKind, PlayableItem,
-    PlaybackPhase, PlaybackProgressSnapshot, QrPollState, SampleBitDepth, SignalPathSnapshot,
-    SourceOriginTag, TrackSummary, decode_request_line, decode_response_line, encode_request_line,
-    encode_response_line,
+    JsonRpcErrorCode, JsonRpcRequest, JsonRpcResponse, OutputRouteKind, PlayMode, PlayableItem,
+    PlaybackPhase, PlaybackProgressSnapshot, PlaylistSummary, QrPollState, SampleBitDepth,
+    SignalPathSnapshot, SourceOriginTag, TrackSummary, decode_request_line, decode_response_line,
+    encode_request_line, encode_response_line,
 };
 use serde_json::json;
 
@@ -195,4 +195,36 @@ fn round_trips_jsonrpc_lines_and_domain_snapshots() {
     let round_trip: PlaybackProgressSnapshot =
         serde_json::from_str(&encoded).expect("progress deserialize");
     assert_eq!(round_trip, progress);
+}
+
+#[test]
+fn play_mode_and_playlist_summary_compat_contracts() {
+    assert_eq!(PlayMode::default(), PlayMode::Sequential);
+    for (mode, wire) in [
+        (PlayMode::Sequential, "\"sequential\""),
+        (PlayMode::RepeatAll, "\"repeat_all\""),
+        (PlayMode::RepeatOne, "\"repeat_one\""),
+        (PlayMode::Shuffle, "\"shuffle\""),
+    ] {
+        let encoded = serde_json::to_string(&mode).expect("play mode serialize");
+        assert_eq!(encoded, wire);
+        let decoded: PlayMode = serde_json::from_str(&encoded).expect("play mode deserialize");
+        assert_eq!(decoded, mode);
+    }
+
+    let legacy_json =
+        r#"{"id":"101","title":"Legacy","cover_url":null,"track_count":12,"creator_name":"User"}"#;
+    let legacy: PlaylistSummary =
+        serde_json::from_str(legacy_json).expect("legacy PlaylistSummary deserialize");
+    assert_eq!(legacy.description, None);
+    assert_eq!(legacy.creator_id, None);
+
+    let full_json = concat!(
+        r#"{"id":"202","title":"Curated","cover_url":"https://img.example/a.jpg","#,
+        r#""track_count":8,"creator_name":"Alice","description":"Hi-Res Mix","creator_id":9988}"#,
+    );
+    let full: PlaylistSummary =
+        serde_json::from_str(full_json).expect("full PlaylistSummary deserialize");
+    assert_eq!(full.description.as_deref(), Some("Hi-Res Mix"));
+    assert_eq!(full.creator_id, Some(9988));
 }

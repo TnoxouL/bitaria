@@ -29,6 +29,7 @@ dependencies = [
  "bitaria-protocol",
  "bitaria-provider",
  "bitaria-session",
+ "rand",
  "serde",
  "serde_json",
  "thiserror",

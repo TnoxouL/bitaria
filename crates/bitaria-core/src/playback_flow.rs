@@ -1,0 +1,407 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use bitaria_protocol::PlayableItem;
+use bitaria_provider::NeteaseProviderClient;
+use bitaria_session::{PlaybackSessionController, SessionEvent, SessionMediaSource};
+
+use crate::config::PlaybackSettings;
+use crate::error::CoreError;
+use crate::local_library::LocalLibrarySnapshot;
+use crate::queue::{CoreEvent, resolve_auto_next_index};
+
+const MAX_AUTO_RECOVERY_ATTEMPTS: u32 = 2;
+
+pub(crate) struct CoreState {
+    pub(crate) queue: Vec<PlayableItem>,
+    pub(crate) current_index: Option<usize>,
+    pub(crate) shuffle_order: Vec<usize>,
+    pub(crate) settings: PlaybackSettings,
+    pub(crate) preferences_path: Option<PathBuf>,
+    pub(crate) local_library: LocalLibrarySnapshot,
+    pub(crate) local_library_cache_path: Option<PathBuf>,
+    pub(crate) ffmpeg_bin: Option<PathBuf>,
+    pub(crate) url_expiry_margin_ms: u64,
+    pub(crate) active_stream_expires_at_ms: Option<u64>,
+    pub(crate) preloaded_index: Option<usize>,
+    pub(crate) preloaded_expires_at_ms: Option<u64>,
+    pub(crate) recovery_attempts: u32,
+    pub(crate) queue_generation: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct CoreEventHub {
+    subscribers: Mutex<Vec<Sender<CoreEvent>>>,
+    startup_warnings: Mutex<Vec<String>>,
+}
+
+impl CoreEventHub {
+    pub(crate) fn push_startup_warning(&self, message: String) {
+        self.startup_warnings
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(message);
+    }
+
+    pub(crate) fn subscribe(&self) -> Receiver<CoreEvent> {
+        let (tx, rx) = mpsc::channel();
+        let pending = std::mem::take(
+            &mut *self
+                .startup_warnings
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()),
+        );
+        for message in pending {
+            let _ = tx.send(CoreEvent::CoreError { message });
+        }
+        self.subscribers
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(tx);
+        rx
+    }
+
+    pub(crate) fn publish(&self, event: CoreEvent) {
+        let mut guard = self.subscribers.lock().unwrap_or_else(|p| p.into_inner());
+        guard.retain(|tx| tx.send(event.clone()).is_ok());
+    }
+}
+
+pub(crate) struct CoreInner {
+    pub(crate) provider: Arc<NeteaseProviderClient>,
+    pub(crate) session: PlaybackSessionController,
+    pub(crate) state: Arc<Mutex<CoreState>>,
+    pub(crate) hub: Arc<CoreEventHub>,
+    pub(crate) coordinator_stop: Arc<AtomicBool>,
+    pub(crate) coordinator: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Drop for CoreInner {
+    fn drop(&mut self) {
+        self.coordinator_stop.store(true, Ordering::Release);
+        self.session.shutdown();
+        if let Some(handle) = self
+            .coordinator
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take()
+            && handle.thread().id() != thread::current().id()
+        {
+            let _ = handle.join();
+        }
+        self.provider.host().shutdown();
+    }
+}
+
+pub(crate) fn normalized_folder_key(raw: &str) -> PathBuf {
+    let path = Path::new(raw);
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+pub(crate) fn current_unix_ms() -> u64 {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    u64::try_from(millis).unwrap_or(u64::MAX)
+}
+
+pub(crate) fn resolve_source_for_item(
+    provider: &NeteaseProviderClient,
+    item: &PlayableItem,
+    settings: &PlaybackSettings,
+    ffmpeg_bin: Option<&PathBuf>,
+) -> Result<(SessionMediaSource, Option<u64>), CoreError> {
+    match item {
+        PlayableItem::LocalFile { path, .. } => {
+            let source =
+                SessionMediaSource::local_file(path).with_optional_ffmpeg_bin(ffmpeg_bin.cloned());
+            Ok((source, None))
+        }
+        PlayableItem::ProviderTrack { track } => {
+            let stream = provider.resolve_stream(
+                &track.id,
+                settings.quality_tier,
+                settings.allow_unblock,
+            )?;
+            let expires_at = stream.expires_at_unix_ms;
+            let source = SessionMediaSource::remote_stream(stream, Some(settings.quality_tier))
+                .with_optional_ffmpeg_bin(ffmpeg_bin.cloned());
+            Ok((source, expires_at))
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn load_index_into_session(
+    provider: &NeteaseProviderClient,
+    session: &PlaybackSessionController,
+    state: &Mutex<CoreState>,
+    hub: &CoreEventHub,
+    index: usize,
+    item: PlayableItem,
+    queue_len: usize,
+    start_offset_ms: Option<u64>,
+) -> Result<(), CoreError> {
+    let (settings, ffmpeg_bin) = {
+        let guard = state.lock().unwrap_or_else(|p| p.into_inner());
+        (guard.settings.clone(), guard.ffmpeg_bin.clone())
+    };
+    let (source, expires_at) =
+        resolve_source_for_item(provider, &item, &settings, ffmpeg_bin.as_ref())?;
+
+    {
+        let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
+        guard.current_index = Some(index);
+        guard.active_stream_expires_at_ms = expires_at;
+        guard.preloaded_index = None;
+        guard.preloaded_expires_at_ms = None;
+        guard.queue_generation = guard.queue_generation.wrapping_add(1);
+        if start_offset_ms.is_none() {
+            guard.recovery_attempts = 0;
+        }
+    }
+
+    session.set_queue_context(Some(index), queue_len)?;
+    session.load_and_play(item.clone(), source, start_offset_ms)?;
+
+    let snap = session.snapshot();
+    hub.publish(CoreEvent::TrackChanged {
+        item,
+        queue_index: Some(index),
+        queue_len,
+        signal_path: snap.signal_path,
+    });
+    Ok(())
+}
+
+pub(crate) fn run_coordinator(
+    rx: Receiver<SessionEvent>,
+    stop_flag: Arc<AtomicBool>,
+    provider: Arc<NeteaseProviderClient>,
+    session: PlaybackSessionController,
+    state: Arc<Mutex<CoreState>>,
+    hub: Arc<CoreEventHub>,
+) {
+    loop {
+        if stop_flag.load(Ordering::Acquire) {
+            break;
+        }
+        let event = match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(evt) => evt,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        if stop_flag.load(Ordering::Acquire) {
+            break;
+        }
+        match event {
+            SessionEvent::Progress(snapshot) => {
+                hub.publish(CoreEvent::Progress { snapshot });
+            }
+            SessionEvent::PreloadWindowReached { .. } => {
+                handle_preload_window(&provider, &session, &state, &hub);
+            }
+            SessionEvent::TrackTransitioned {
+                item, signal_path, ..
+            } => {
+                let maybe_advanced = {
+                    let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
+                    if let Some(pre_idx) = guard.preloaded_index
+                        && guard.queue.get(pre_idx) == Some(&item)
+                    {
+                        guard.current_index = Some(pre_idx);
+                        guard.active_stream_expires_at_ms = guard.preloaded_expires_at_ms.take();
+                        guard.preloaded_index = None;
+                        guard.recovery_attempts = 0;
+                        Some((pre_idx, guard.queue.len()))
+                    } else if guard
+                        .current_index
+                        .is_some_and(|cur| guard.queue.get(cur) == Some(&item))
+                    {
+                        None
+                    } else if let Some(auto_idx) = resolve_auto_next_index(
+                        guard.settings.play_mode,
+                        guard.queue.len(),
+                        guard.current_index,
+                        &guard.shuffle_order,
+                    ) && guard.queue.get(auto_idx) == Some(&item)
+                    {
+                        guard.current_index = Some(auto_idx);
+                        guard.active_stream_expires_at_ms = guard.preloaded_expires_at_ms.take();
+                        guard.preloaded_index = None;
+                        guard.recovery_attempts = 0;
+                        Some((auto_idx, guard.queue.len()))
+                    } else {
+                        None
+                    }
+                };
+                if let Some((new_idx, queue_len)) = maybe_advanced {
+                    let _ = session.set_queue_context(Some(new_idx), queue_len);
+                    hub.publish(CoreEvent::TrackChanged {
+                        item,
+                        queue_index: Some(new_idx),
+                        queue_len,
+                        signal_path,
+                    });
+                }
+            }
+            SessionEvent::TrackEnded => {
+                let maybe_next = {
+                    let guard = state.lock().unwrap_or_else(|p| p.into_inner());
+                    resolve_auto_next_index(
+                        guard.settings.play_mode,
+                        guard.queue.len(),
+                        guard.current_index,
+                        &guard.shuffle_order,
+                    )
+                    .and_then(|next_idx| {
+                        let item = guard.queue.get(next_idx)?.clone();
+                        Some((next_idx, item, guard.queue.len()))
+                    })
+                };
+                if let Some((next_idx, next_item, queue_len)) = maybe_next
+                    && let Err(err) = load_index_into_session(
+                        &provider, &session, &state, &hub, next_idx, next_item, queue_len, None,
+                    )
+                {
+                    hub.publish(CoreEvent::CoreError {
+                        message: err.to_string(),
+                    });
+                }
+            }
+            SessionEvent::StreamFailed {
+                is_http_forbidden,
+                position_ms,
+                message,
+            } => {
+                if is_http_forbidden
+                    && try_recover_forbidden_stream(&provider, &session, &state, &hub, position_ms)
+                {
+                    continue;
+                }
+                hub.publish(CoreEvent::CoreError { message });
+            }
+        }
+    }
+}
+
+fn handle_preload_window(
+    provider: &NeteaseProviderClient,
+    session: &PlaybackSessionController,
+    state: &Mutex<CoreState>,
+    hub: &CoreEventHub,
+) {
+    let maybe_target = {
+        let guard = state.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(next_idx) = resolve_auto_next_index(
+            guard.settings.play_mode,
+            guard.queue.len(),
+            guard.current_index,
+            &guard.shuffle_order,
+        ) else {
+            return;
+        };
+        if guard.preloaded_index == Some(next_idx) {
+            return;
+        }
+        let Some(next_item) = guard.queue.get(next_idx).cloned() else {
+            return;
+        };
+        Some((
+            next_idx,
+            next_item,
+            guard.settings.clone(),
+            guard.ffmpeg_bin.clone(),
+            guard.queue_generation,
+        ))
+    };
+
+    let Some((next_idx, next_item, settings, ffmpeg_bin, expected_gen)) = maybe_target else {
+        return;
+    };
+
+    match resolve_source_for_item(provider, &next_item, &settings, ffmpeg_bin.as_ref()) {
+        Ok((next_source, next_expires_at)) => {
+            let stale = {
+                let guard = state.lock().unwrap_or_else(|p| p.into_inner());
+                guard.queue_generation != expected_gen
+            };
+            if stale {
+                return;
+            }
+            if session.preload_next(next_item, next_source).is_ok() {
+                let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
+                if guard.queue_generation == expected_gen {
+                    guard.preloaded_index = Some(next_idx);
+                    guard.preloaded_expires_at_ms = next_expires_at;
+                } else {
+                    drop(guard);
+                    let _ = session.clear_preloaded_next();
+                }
+            }
+        }
+        Err(err) => {
+            hub.publish(CoreEvent::CoreError {
+                message: format!("failed preloading next track: {err}"),
+            });
+        }
+    }
+}
+
+fn try_recover_forbidden_stream(
+    provider: &NeteaseProviderClient,
+    session: &PlaybackSessionController,
+    state: &Mutex<CoreState>,
+    hub: &CoreEventHub,
+    position_ms: u64,
+) -> bool {
+    let maybe_target = {
+        let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
+        if guard.recovery_attempts >= MAX_AUTO_RECOVERY_ATTEMPTS {
+            return false;
+        }
+        let Some(cur) = guard.current_index else {
+            return false;
+        };
+        let Some(item) = guard.queue.get(cur).cloned() else {
+            return false;
+        };
+        if !matches!(item, PlayableItem::ProviderTrack { .. }) {
+            return false;
+        }
+        guard.recovery_attempts += 1;
+        Some((cur, item, guard.queue.len()))
+    };
+
+    let Some((index, item, queue_len)) = maybe_target else {
+        return false;
+    };
+
+    match load_index_into_session(
+        provider,
+        session,
+        state,
+        hub,
+        index,
+        item.clone(),
+        queue_len,
+        Some(position_ms),
+    ) {
+        Ok(()) => {
+            hub.publish(CoreEvent::StreamRecovered { item, position_ms });
+            true
+        }
+        Err(err) => {
+            hub.publish(CoreEvent::CoreError {
+                message: format!("stream 403 recovery failed: {err}"),
+            });
+            false
+        }
+    }
+}
