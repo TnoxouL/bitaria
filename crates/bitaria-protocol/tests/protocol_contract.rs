@@ -169,6 +169,7 @@ fn round_trips_jsonrpc_lines_and_domain_snapshots() {
         }),
         position_ms: 12_400,
         duration_ms: Some(269_000),
+        buffered_ms: Some(90_000),
         queue_index: Some(0),
         queue_len: 3,
         signal_path: SignalPathSnapshot {

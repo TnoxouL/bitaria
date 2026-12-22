@@ -253,6 +253,7 @@ export interface PlaybackProgressSnapshot {
   current_item: PlayableItem | null;
   position_ms: number;
   duration_ms: number | null;
+  buffered_ms?: number | null;
   queue_index: number | null;
   queue_len: number;
   signal_path: SignalPathSnapshot;

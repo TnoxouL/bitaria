@@ -85,6 +85,7 @@ pub struct CoreConfig {
     pub preferences_path: Option<PathBuf>,
     pub local_library_cache_path: Option<PathBuf>,
     pub playback_session_path: Option<PathBuf>,
+    pub audio_cache_dir: Option<PathBuf>,
 }
 
 impl Default for CoreConfig {
@@ -99,6 +100,7 @@ impl Default for CoreConfig {
             preferences_path: None,
             local_library_cache_path: None,
             playback_session_path: None,
+            audio_cache_dir: None,
         }
     }
 }
@@ -110,6 +112,7 @@ impl CoreConfig {
             preferences_path: Some(dir.join("preferences.json")),
             local_library_cache_path: Some(dir.join("local_library.json")),
             playback_session_path: Some(dir.join("playback_session.json")),
+            audio_cache_dir: Some(dir.join("cache").join("audio")),
             ..Self::default()
         }
     }
@@ -161,6 +164,11 @@ impl CoreConfig {
 
     pub fn with_playback_session_path(mut self, path: impl Into<PathBuf>) -> Self {
         self.playback_session_path = Some(path.into());
+        self
+    }
+
+    pub fn with_audio_cache_dir(mut self, path: impl Into<PathBuf>) -> Self {
+        self.audio_cache_dir = Some(path.into());
         self
     }
 }

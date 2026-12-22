@@ -7,6 +7,7 @@ use bitaria_ncm::{NcmLoopbackLease, NcmLoopbackServer, has_ncm_magic, is_ncm_pat
 use bitaria_protocol::{AudioQualityTier, ResolvedAudioStream, SourceOriginTag};
 
 use crate::error::SessionError;
+use crate::stream_cache::{StreamCacheHandle, StreamCacheSpec};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionSourceKind {
@@ -20,6 +21,7 @@ pub struct SessionMediaSource {
     pub requested_quality: Option<AudioQualityTier>,
     pub origin_tag: SourceOriginTag,
     pub ffmpeg_bin: Option<PathBuf>,
+    pub cache_spec: Option<StreamCacheSpec>,
 }
 
 impl SessionMediaSource {
@@ -29,6 +31,7 @@ impl SessionMediaSource {
             requested_quality: None,
             origin_tag: SourceOriginTag::OfficialOriginal,
             ffmpeg_bin: None,
+            cache_spec: None,
         }
     }
 
@@ -46,6 +49,7 @@ impl SessionMediaSource {
             requested_quality,
             origin_tag,
             ffmpeg_bin: None,
+            cache_spec: None,
         }
     }
 
@@ -73,6 +77,11 @@ impl SessionMediaSource {
         self
     }
 
+    pub fn with_cache_spec(mut self, cache_spec: Option<StreamCacheSpec>) -> Self {
+        self.cache_spec = cache_spec;
+        self
+    }
+
     pub fn kind(&self) -> &SessionSourceKind {
         &self.kind
     }
@@ -93,6 +102,7 @@ impl SessionMediaSource {
 pub(crate) struct PreparedMediaSource {
     pub(crate) source: SessionMediaSource,
     ncm_lease: Option<NcmLoopbackLease>,
+    stream_cache: Option<StreamCacheHandle>,
 }
 
 impl PreparedMediaSource {
@@ -100,18 +110,19 @@ impl PreparedMediaSource {
         source: SessionMediaSource,
         ncm_server: &NcmLoopbackServer,
     ) -> Result<Self, SessionError> {
-        let ncm_lease = match &source.kind {
+        let (ncm_lease, stream_cache) = match &source.kind {
             SessionSourceKind::LocalPath(path) => {
                 if path.as_os_str().is_empty() {
                     return Err(SessionError::InvalidSource(
                         "local media path must not be empty".to_string(),
                     ));
                 }
-                if is_ncm_path(path) || file_starts_with_ncm_magic(path) {
+                let lease = if is_ncm_path(path) || file_starts_with_ncm_magic(path) {
                     Some(ncm_server.register_file(path)?)
                 } else {
                     None
-                }
+                };
+                (lease, None)
             }
             SessionSourceKind::ResolvedStream(stream) => {
                 if stream.url.trim().is_empty() {
@@ -119,16 +130,30 @@ impl PreparedMediaSource {
                         "resolved audio stream URL must not be empty".to_string(),
                     ));
                 }
-                None
+                let cache = source
+                    .cache_spec
+                    .as_ref()
+                    .map(|spec| StreamCacheHandle::start_or_hit(stream, spec));
+                (None, cache)
             }
         };
 
-        Ok(Self { source, ncm_lease })
+        Ok(Self {
+            source,
+            ncm_lease,
+            stream_cache,
+        })
     }
 
     pub(crate) fn build_decode_config(&self, seek_position_ms: Option<u64>) -> DecodeSourceConfig {
         let mut config = if let Some(ref lease) = self.ncm_lease {
             DecodeSourceConfig::new(lease.url())
+        } else if let Some(local_cache) = self
+            .stream_cache
+            .as_ref()
+            .and_then(StreamCacheHandle::cached_ready_path)
+        {
+            DecodeSourceConfig::from_path(local_cache)
         } else {
             match &self.source.kind {
                 SessionSourceKind::LocalPath(path) => DecodeSourceConfig::from_path(path),
@@ -142,6 +167,16 @@ impl PreparedMediaSource {
             config = config.with_ffmpeg_bin(bin);
         }
         config
+    }
+
+    pub(crate) fn buffered_ms(&self, duration_ms: Option<u64>, position_ms: u64) -> Option<u64> {
+        match &self.source.kind {
+            SessionSourceKind::LocalPath(_) => duration_ms,
+            SessionSourceKind::ResolvedStream(_) => self
+                .stream_cache
+                .as_ref()
+                .and_then(|cache| cache.estimated_buffered_ms(duration_ms, position_ms)),
+        }
     }
 
     pub(crate) fn ncm_duration_ms(&self) -> Option<u64> {

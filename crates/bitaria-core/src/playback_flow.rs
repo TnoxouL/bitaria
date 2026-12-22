@@ -8,7 +8,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bitaria_protocol::PlayableItem;
 use bitaria_provider::NeteaseProviderClient;
-use bitaria_session::{PlaybackSessionController, SessionEvent, SessionMediaSource};
+use bitaria_session::{
+    PlaybackSessionController, SessionEvent, SessionMediaSource, StreamCacheSpec,
+};
 
 use crate::config::PlaybackSettings;
 use crate::error::CoreError;
@@ -31,6 +33,7 @@ pub(crate) struct CoreState {
     pub(crate) last_persisted_at_ms: u64,
     pub(crate) local_library: LocalLibrarySnapshot,
     pub(crate) local_library_cache_path: Option<PathBuf>,
+    pub(crate) audio_cache_dir: Option<PathBuf>,
     pub(crate) ffmpeg_bin: Option<PathBuf>,
     pub(crate) url_expiry_margin_ms: u64,
     pub(crate) active_stream_expires_at_ms: Option<u64>,
@@ -168,6 +171,7 @@ pub(crate) fn resolve_source_for_item(
     item: &PlayableItem,
     settings: &PlaybackSettings,
     ffmpeg_bin: Option<&PathBuf>,
+    audio_cache_dir: Option<&PathBuf>,
 ) -> Result<(SessionMediaSource, Option<u64>), CoreError> {
     match item {
         PlayableItem::LocalFile { path, .. } => {
@@ -182,8 +186,17 @@ pub(crate) fn resolve_source_for_item(
                 settings.allow_unblock,
             )?;
             let expires_at = stream.expires_at_unix_ms;
+            let cache_spec = audio_cache_dir.map(|dir| StreamCacheSpec {
+                cache_dir: dir.clone(),
+                cache_key: format!("ncm_{}_{:?}", track.id, settings.quality_tier)
+                    .to_ascii_lowercase(),
+                max_bytes: u64::from(settings.audio_cache_max_mb)
+                    .saturating_mul(1024)
+                    .saturating_mul(1024),
+            });
             let source = SessionMediaSource::remote_stream(stream, Some(settings.quality_tier))
-                .with_optional_ffmpeg_bin(ffmpeg_bin.cloned());
+                .with_optional_ffmpeg_bin(ffmpeg_bin.cloned())
+                .with_cache_spec(cache_spec);
             Ok((source, expires_at))
         }
     }
@@ -200,12 +213,21 @@ pub(crate) fn load_index_into_session(
     queue_len: usize,
     start_offset_ms: Option<u64>,
 ) -> Result<(), CoreError> {
-    let (settings, ffmpeg_bin) = {
+    let (settings, ffmpeg_bin, audio_cache_dir) = {
         let guard = state.lock().unwrap_or_else(|p| p.into_inner());
-        (guard.settings.clone(), guard.ffmpeg_bin.clone())
+        (
+            guard.settings.clone(),
+            guard.ffmpeg_bin.clone(),
+            guard.audio_cache_dir.clone(),
+        )
     };
-    let (source, expires_at) =
-        resolve_source_for_item(provider, &item, &settings, ffmpeg_bin.as_ref())?;
+    let (source, expires_at) = resolve_source_for_item(
+        provider,
+        &item,
+        &settings,
+        ffmpeg_bin.as_ref(),
+        audio_cache_dir.as_ref(),
+    )?;
 
     {
         let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
@@ -376,15 +398,24 @@ fn handle_preload_window(
             next_item,
             guard.settings.clone(),
             guard.ffmpeg_bin.clone(),
+            guard.audio_cache_dir.clone(),
             guard.queue_generation,
         ))
     };
 
-    let Some((next_idx, next_item, settings, ffmpeg_bin, expected_gen)) = maybe_target else {
+    let Some((next_idx, next_item, settings, ffmpeg_bin, audio_cache_dir, expected_gen)) =
+        maybe_target
+    else {
         return;
     };
 
-    match resolve_source_for_item(provider, &next_item, &settings, ffmpeg_bin.as_ref()) {
+    match resolve_source_for_item(
+        provider,
+        &next_item,
+        &settings,
+        ffmpeg_bin.as_ref(),
+        audio_cache_dir.as_ref(),
+    ) {
         Ok((next_source, next_expires_at)) => {
             let stale = {
                 let guard = state.lock().unwrap_or_else(|p| p.into_inner());

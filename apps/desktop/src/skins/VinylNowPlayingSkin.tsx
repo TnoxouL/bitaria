@@ -226,8 +226,8 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                 bufferedPct={
                   item?.source_type === "local_file"
                     ? 100
-                    : durationMs > 0
-                      ? Math.min(100, (progress.position_ms / durationMs) * 100 + 18)
+                    : durationMs > 0 && progress.buffered_ms != null
+                      ? Math.min(100, (progress.buffered_ms / durationMs) * 100)
                       : 0
                 }
                 isLoading={progress.phase.state === "loading"}

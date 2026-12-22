@@ -37,6 +37,8 @@ pub struct PlaybackProgressSnapshot {
     pub current_item: Option<PlayableItem>,
     pub position_ms: u64,
     pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub buffered_ms: Option<u64>,
     pub queue_index: Option<usize>,
     pub queue_len: usize,
     pub signal_path: SignalPathSnapshot,

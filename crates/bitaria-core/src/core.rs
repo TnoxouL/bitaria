@@ -129,6 +129,7 @@ impl BitAriaCore {
             last_persisted_at_ms: current_unix_ms(),
             local_library,
             local_library_cache_path,
+            audio_cache_dir: config.audio_cache_dir,
             ffmpeg_bin: config.ffmpeg_bin,
             url_expiry_margin_ms: config.url_expiry_margin_ms,
             active_stream_expires_at_ms: None,

@@ -5,6 +5,7 @@ export const EMPTY_PROGRESS: PlaybackProgressSnapshot = {
   current_item: null,
   position_ms: 0,
   duration_ms: null,
+  buffered_ms: null,
   queue_index: null,
   queue_len: 0,
   signal_path: {

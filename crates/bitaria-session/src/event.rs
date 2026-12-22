@@ -63,6 +63,7 @@ impl SharedSessionState {
             current_item: None,
             position_ms: 0,
             duration_ms: None,
+            buffered_ms: None,
             queue_index: None,
             queue_len: 0,
             signal_path: initial_signal_path,

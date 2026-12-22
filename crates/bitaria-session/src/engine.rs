@@ -916,11 +916,17 @@ impl SessionEngine {
     }
 
     fn build_snapshot(&self) -> PlaybackProgressSnapshot {
+        let buffered_ms = self.active.as_ref().and_then(|active| {
+            active
+                .prepared_source
+                .buffered_ms(self.duration_ms, self.position_ms)
+        });
         PlaybackProgressSnapshot {
             phase: self.phase.clone(),
             current_item: self.current_item.clone(),
             position_ms: self.position_ms,
             duration_ms: self.duration_ms,
+            buffered_ms,
             queue_index: self.queue_index,
             queue_len: self.queue_len,
             signal_path: self.signal_path.clone(),
