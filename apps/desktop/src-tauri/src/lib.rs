@@ -1,20 +1,26 @@
 mod commands;
 mod media_keys;
+mod smtc;
 mod tray;
+mod window_commands;
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 
-use bitaria_core::{BitAriaCore, CoreConfig};
+use bitaria_core::{BitAriaCore, CoreConfig, CoreEvent, LyricBundle};
 use tauri::{Emitter, Manager};
 
 use media_keys::MediaKeyController;
+use smtc::SmtcController;
 
 pub struct AppState {
     pub core: BitAriaCore,
     pub quitting: Arc<AtomicBool>,
     pub media_keys: MediaKeyController,
+    pub lyrics_locked: Arc<AtomicBool>,
+    pub latest_lyric: Arc<Mutex<Option<LyricBundle>>>,
+    pub smtc: Arc<Mutex<Option<SmtcController>>>,
 }
 
 pub fn run() {
@@ -22,21 +28,54 @@ pub fn run() {
     let media_keys_enabled = core.playback_settings().global_media_keys_enabled;
     let media_keys = MediaKeyController::new(core.clone(), media_keys_enabled);
     let quitting = Arc::new(AtomicBool::new(false));
+    let lyrics_locked = Arc::new(AtomicBool::new(false));
+    let latest_lyric: Arc<Mutex<Option<LyricBundle>>> = Arc::new(Mutex::new(None));
+    let smtc: Arc<Mutex<Option<SmtcController>>> = Arc::new(Mutex::new(None));
     let event_rx = core.subscribe_events();
+    let setup_core = core.clone();
+    let setup_smtc = Arc::clone(&smtc);
 
     let app = tauri::Builder::default()
         .manage(AppState {
             core,
             quitting,
             media_keys,
+            lyrics_locked,
+            latest_lyric,
+            smtc,
         })
         .setup(move |app| {
             tray::init_tray(app.handle())?;
+            #[cfg(windows)]
+            if let Some(main_win) = app.get_webview_window("main")
+                && let Ok(hwnd) = main_win.hwnd()
+            {
+                let ctrl = SmtcController::new(hwnd.0 as isize, setup_core.clone());
+                *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
+            }
             let handle = app.handle().clone();
+            let event_smtc = Arc::clone(&setup_smtc);
             let _ = thread::Builder::new()
                 .name("bitaria-tauri-events".to_string())
                 .spawn(move || {
                     while let Ok(evt) = event_rx.recv() {
+                        if let Ok(guard) = event_smtc.lock()
+                            && let Some(ctrl) = guard.as_ref()
+                        {
+                            match &evt {
+                                CoreEvent::TrackChanged { item, .. } => {
+                                    ctrl.update_track(item);
+                                }
+                                CoreEvent::Progress { snapshot } => {
+                                    ctrl.update_playback(
+                                        &snapshot.phase,
+                                        snapshot.position_ms,
+                                        snapshot.duration_ms,
+                                    );
+                                }
+                                _ => {}
+                            }
+                        }
                         let _ = handle.emit("bitaria://event", evt);
                     }
                 });
@@ -111,6 +150,15 @@ pub fn run() {
             commands::listen_together_sync_list_command,
             commands::listen_together_sync_playlist_get,
             commands::listen_together_end,
+            window_commands::window_minimize,
+            window_commands::window_toggle_maximize,
+            window_commands::window_is_maximized,
+            window_commands::window_close,
+            window_commands::window_start_dragging,
+            window_commands::toggle_desktop_lyrics,
+            window_commands::set_desktop_lyrics_locked,
+            window_commands::get_desktop_lyrics_state,
+            window_commands::get_cached_lyric,
         ])
         .build(tauri::generate_context!())
         .expect("build BitAria desktop application");
@@ -134,6 +182,9 @@ pub fn run() {
         tauri::RunEvent::Exit => {
             let state = app.state::<AppState>();
             state.quitting.store(true, Ordering::Release);
+            if let Some(mut ctrl) = state.smtc.lock().unwrap_or_else(|p| p.into_inner()).take() {
+                ctrl.shutdown();
+            }
             state.media_keys.shutdown();
             state.core.shutdown();
         }

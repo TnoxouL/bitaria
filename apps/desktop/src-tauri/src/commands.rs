@@ -9,7 +9,7 @@ use bitaria_core::{
     TrackSummary,
 };
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::AppState;
 
@@ -242,15 +242,19 @@ pub async fn podcast_episodes(
 
 #[tauri::command]
 pub async fn get_lyric(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     is_cloud: bool,
 ) -> Result<LyricBundle, String> {
     let core = state.core.clone();
-    run_core(core, move |c| {
+    let bundle = run_core(core, move |c| {
         c.lyric(&id, is_cloud).map_err(|e| e.to_string())
     })
-    .await
+    .await?;
+    *state.latest_lyric.lock().unwrap_or_else(|p| p.into_inner()) = Some(bundle.clone());
+    let _ = app.emit("bitaria://lyric", &bundle);
+    Ok(bundle)
 }
 
 #[tauri::command]
