@@ -1,0 +1,135 @@
+use bitaria_protocol::{
+    AudioQualityTier, AuthoritativeStreamFormat, ContractValidationError, HostOperatingState,
+    JsonRpcErrorCode, JsonRpcRequest, JsonRpcResponse, OutputRouteKind, PlayableItem,
+    PlaybackPhase, PlaybackProgressSnapshot, QrPollState, SampleBitDepth, SignalPathSnapshot,
+    SourceOriginTag, TrackSummary, decode_request_line, decode_response_line, encode_request_line,
+    encode_response_line,
+};
+use serde_json::json;
+
+#[test]
+fn validates_authoritative_stream_format_and_rejects_excluded_ai_tiers() {
+    let valid = AuthoritativeStreamFormat {
+        sample_rate_hz: 192_000,
+        valid_bits: 24,
+        bit_depth: SampleBitDepth::from_valid_bits(24),
+        channels: 2,
+        codec_name: "flac".to_string(),
+        duration_ms: Some(245_120),
+    };
+    assert_eq!(valid.bit_depth, SampleBitDepth::Pcm24);
+    assert!(valid.validate().is_ok());
+
+    let zero_rate = AuthoritativeStreamFormat {
+        sample_rate_hz: 0,
+        ..valid.clone()
+    };
+    assert_eq!(
+        zero_rate.validate(),
+        Err(ContractValidationError::InvalidSampleRate(0))
+    );
+
+    let bad_bits = AuthoritativeStreamFormat {
+        valid_bits: 40,
+        ..valid
+    };
+    assert_eq!(
+        bad_bits.validate(),
+        Err(ContractValidationError::InvalidValidBits(40))
+    );
+
+    for tier in [
+        "standard", "higher", "exhigh", "lossless", "hires", "jymaster",
+    ] {
+        let parsed = AudioQualityTier::parse_wire(tier).expect("supported stereo tier");
+        assert_eq!(parsed.as_wire_str(), tier);
+    }
+
+    for excluded in ["sky", "jyeffect", "dolby", "vivid"] {
+        assert!(matches!(
+            AudioQualityTier::parse_wire(excluded),
+            Err(ContractValidationError::UnsupportedQualityTier(_))
+        ));
+    }
+}
+
+#[test]
+fn round_trips_jsonrpc_lines_and_domain_snapshots() {
+    let req = JsonRpcRequest::new(
+        42,
+        "track.resolve_stream",
+        json!({"id": "186016", "level": "hires", "allow_unblock": false}),
+    );
+    let wire_req = encode_request_line(&req).expect("request should encode");
+    assert!(wire_req.ends_with('\n'));
+    let decoded_req = decode_request_line(&wire_req).expect("request should decode");
+    assert_eq!(decoded_req, req);
+
+    let err_resp = JsonRpcResponse::err(42, JsonRpcErrorCode::RateLimited, "risk control -462");
+    let wire_err = encode_response_line(&err_resp).expect("error response should encode");
+    let decoded_err = decode_response_line(&wire_err).expect("error response should decode");
+    assert_eq!(
+        decoded_err
+            .error
+            .as_ref()
+            .and_then(|e| JsonRpcErrorCode::from_code(e.code)),
+        Some(JsonRpcErrorCode::RateLimited)
+    );
+
+    assert!(decode_request_line("   ").is_err());
+    assert!(decode_request_line(r#"{"jsonrpc":"1.0","id":1,"method":"ping"}"#).is_err());
+    assert!(decode_response_line(r#"{"jsonrpc":"2.0","id":1}"#).is_err());
+
+    let qr = QrPollState::Authorized {
+        cookie_snapshot: "MUSIC_U=abc; __csrf=def".to_string(),
+    };
+    let qr_json = serde_json::to_string(&qr).expect("qr poll serialize");
+    assert_eq!(
+        serde_json::from_str::<QrPollState>(&qr_json).expect("qr poll deserialize"),
+        qr
+    );
+
+    let progress = PlaybackProgressSnapshot {
+        phase: PlaybackPhase::Playing,
+        current_item: Some(PlayableItem::ProviderTrack {
+            track: TrackSummary {
+                id: "186016".to_string(),
+                provider_id: "netease".to_string(),
+                title: "晴天".to_string(),
+                artists: vec!["周杰伦".to_string()],
+                album: "叶惠美".to_string(),
+                cover_url: None,
+                duration_ms: Some(269_000),
+                is_cloud: false,
+                is_podcast: false,
+            },
+        }),
+        position_ms: 12_400,
+        duration_ms: Some(269_000),
+        queue_index: Some(0),
+        queue_len: 3,
+        signal_path: SignalPathSnapshot {
+            requested_quality: Some(AudioQualityTier::Jymaster),
+            source_origin: SourceOriginTag::OfficialOriginal,
+            authoritative_format: Some(AuthoritativeStreamFormat {
+                sample_rate_hz: 384_000,
+                valid_bits: 24,
+                bit_depth: SampleBitDepth::Pcm24,
+                channels: 2,
+                codec_name: "flac".to_string(),
+                duration_ms: Some(269_000),
+            }),
+            hardware_sample_rate_hz: Some(192_000),
+            output_route: OutputRouteKind::ExternalHostRateAdapted {
+                integer_divisor: true,
+            },
+            host_state: HostOperatingState::SilentBypassBitPerfect,
+            external_host_connected: true,
+            stream_generation: 7,
+        },
+    };
+    let encoded = serde_json::to_string(&progress).expect("progress serialize");
+    let round_trip: PlaybackProgressSnapshot =
+        serde_json::from_str(&encoded).expect("progress deserialize");
+    assert_eq!(round_trip, progress);
+}

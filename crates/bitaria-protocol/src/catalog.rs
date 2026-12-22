@@ -1,0 +1,122 @@
+use serde::{Deserialize, Serialize};
+
+use crate::audio::SourceOriginTag;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderCapability {
+    QrLogin,
+    Search,
+    UserPlaylists,
+    DailyRecommend,
+    PersonalFm,
+    CloudDisk,
+    Podcast,
+    WordByWordLyric,
+    Scrobble,
+    OptionalUnblockReplacement,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderHandshake {
+    pub provider_id: String,
+    pub display_name: String,
+    pub protocol_version: u32,
+    pub capabilities: Vec<ProviderCapability>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthSessionStatus {
+    pub logged_in: bool,
+    pub user_id: Option<i64>,
+    pub nickname: Option<String>,
+    pub avatar_url: Option<String>,
+    pub vip_type: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QrLoginTicket {
+    pub unikey: String,
+    pub qr_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum QrPollState {
+    Expired,
+    WaitingScan,
+    WaitingConfirm { nickname: Option<String> },
+    Authorized { cookie_snapshot: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackSummary {
+    pub id: String,
+    pub provider_id: String,
+    pub title: String,
+    pub artists: Vec<String>,
+    pub album: String,
+    pub cover_url: Option<String>,
+    pub duration_ms: Option<u64>,
+    pub is_cloud: bool,
+    pub is_podcast: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaylistSummary {
+    pub id: String,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub track_count: u32,
+    pub creator_name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaylistDetail {
+    pub summary: PlaylistSummary,
+    pub tracks: Vec<TrackSummary>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchCategory {
+    Track,
+    Album,
+    Artist,
+    Playlist,
+    Podcast,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchPage {
+    pub tracks: Vec<TrackSummary>,
+    pub playlists: Vec<PlaylistSummary>,
+    pub total: u32,
+    pub has_more: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LyricBundle {
+    pub original_lrc: String,
+    pub translated_lrc: Option<String>,
+    pub romanized_lrc: Option<String>,
+    pub word_by_word_yrc: Option<String>,
+    pub word_translated_lrc: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeaderPair {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvedAudioStream {
+    pub url: String,
+    pub headers: Vec<HeaderPair>,
+    pub container_hint: Option<String>,
+    pub declared_bitrate_bps: Option<u32>,
+    pub size_bytes: Option<u64>,
+    pub expires_at_unix_ms: Option<u64>,
+    pub origin_tag: SourceOriginTag,
+}

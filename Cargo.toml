@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/bitaria-protocol",
+    "crates/bitaria-decoder",
+    "crates/bitaria-output",
+    "crates/bitaria-ncm",
+    "crates/bitaria-provider",
+    "crates/bitaria-session",
+    "crates/bitaria-core",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+aes = "0.8"
+base64 = "0.22"
+cipher = { version = "0.4", features = ["block-padding"] }
+ecb = { version = "0.1", features = ["alloc"] }
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_KernelStreaming",
+    "Win32_Media_Multimedia",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_IO",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

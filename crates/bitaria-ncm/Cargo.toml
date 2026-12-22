@@ -1,0 +1,16 @@
+[package]
+name = "bitaria-ncm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aes.workspace = true
+base64.workspace = true
+bitaria-protocol = { path = "../bitaria-protocol" }
+cipher.workspace = true
+ecb.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

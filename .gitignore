@@ -5,4 +5,5 @@
 /.venv/
 /.agents/
 *.log
+*.exe
 .DS_Store

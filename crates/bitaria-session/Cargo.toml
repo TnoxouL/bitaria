@@ -1,0 +1,12 @@
+[package]
+name = "bitaria-session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bitaria-decoder = { path = "../bitaria-decoder" }
+bitaria-ncm = { path = "../bitaria-ncm" }
+bitaria-output = { path = "../bitaria-output" }
+bitaria-protocol = { path = "../bitaria-protocol" }
+thiserror.workspace = true

@@ -1,0 +1,20 @@
+pub mod audio;
+pub mod catalog;
+pub mod jsonrpc;
+pub mod playback;
+
+pub use audio::{
+    AudioQualityTier, AuthoritativeStreamFormat, ContractValidationError, HostOperatingState,
+    OutputRouteKind, SampleBitDepth, SignalPathSnapshot, SourceOriginTag,
+};
+pub use catalog::{
+    AuthSessionStatus, HeaderPair, LyricBundle, PlaylistDetail, PlaylistSummary,
+    ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
+    SearchCategory, SearchPage, TrackSummary,
+};
+pub use jsonrpc::{
+    JSONRPC_VERSION, JsonRpcErrorCode, JsonRpcErrorPayload, JsonRpcFrameError, JsonRpcRequest,
+    JsonRpcResponse, PROVIDER_PROTOCOL_VERSION, decode_request_line, decode_response_line,
+    encode_request_line, encode_response_line,
+};
+pub use playback::{PlayableItem, PlaybackPhase, PlaybackProgressSnapshot};
