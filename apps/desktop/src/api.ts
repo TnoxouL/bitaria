@@ -1,0 +1,82 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type {
+  AudioQualityTier,
+  AuthSessionStatus,
+  CoreEvent,
+  InitialWorkbenchState,
+  LyricBundle,
+  PlayableItem,
+  PlaybackProgressSnapshot,
+  PlaybackSettings,
+  PlaylistDetail,
+  PlaylistSummary,
+  QrLoginTicket,
+  QrPollState,
+  QueueSnapshot,
+  SearchCategory,
+  SearchPage,
+  TrackSummary,
+} from "./types";
+
+export function subscribeCoreEvents(handler: (event: CoreEvent) => void): Promise<UnlistenFn> {
+  return listen<CoreEvent>("bitaria://event", (ev) => {
+    handler(ev.payload);
+  });
+}
+
+export const bitariaApi = {
+  getInitialState: (): Promise<InitialWorkbenchState> => invoke("get_initial_state"),
+  qrCreate: (): Promise<QrLoginTicket> => invoke("qr_create"),
+  qrPoll: (unikey: string): Promise<QrPollState> => invoke("qr_poll", { unikey }),
+  authStatus: (): Promise<AuthSessionStatus> => invoke("auth_status"),
+  authRefresh: (): Promise<string> => invoke("auth_refresh"),
+  authLogout: (): Promise<void> => invoke("auth_logout"),
+  importCookies: (cookieSnapshot: string): Promise<void> =>
+    invoke("import_cookies", { cookieSnapshot }),
+  setQualityTier: (tier: AudioQualityTier): Promise<PlaybackSettings> =>
+    invoke("set_quality_tier", { tier }),
+  setAllowUnblock: (allowUnblock: boolean): Promise<PlaybackSettings> =>
+    invoke("set_allow_unblock", { allowUnblock }),
+  searchCatalog: (
+    keywords: string,
+    category: SearchCategory,
+    limit: number,
+    offset: number,
+  ): Promise<SearchPage> => invoke("search_catalog", { keywords, category, limit, offset }),
+  userPlaylists: (
+    uid: string | null,
+    limit: number,
+    offset: number,
+  ): Promise<PlaylistSummary[]> => invoke("user_playlists", { uid, limit, offset }),
+  playlistDetail: (id: string): Promise<PlaylistDetail> => invoke("playlist_detail", { id }),
+  dailyRecommend: (): Promise<TrackSummary[]> => invoke("daily_recommend"),
+  personalFm: (): Promise<TrackSummary[]> => invoke("personal_fm"),
+  cloudTracks: (limit: number, offset: number): Promise<SearchPage> =>
+    invoke("cloud_tracks", { limit, offset }),
+  podcastEpisodes: (
+    radioId: string,
+    limit: number,
+    offset: number,
+  ): Promise<TrackSummary[]> => invoke("podcast_episodes", { radioId, limit, offset }),
+  getLyric: (id: string, isCloud: boolean): Promise<LyricBundle> =>
+    invoke("get_lyric", { id, isCloud }),
+  replaceQueueAndPlay: (
+    items: PlayableItem[],
+    startIndex: number,
+  ): Promise<PlaybackProgressSnapshot> =>
+    invoke("replace_queue_and_play", { items, startIndex }),
+  enqueueItem: (item: PlayableItem): Promise<QueueSnapshot> => invoke("enqueue_item", { item }),
+  playLocalFile: (path: string): Promise<PlaybackProgressSnapshot> =>
+    invoke("play_local_file", { path }),
+  pickLocalAudioFile: (): Promise<string | null> => invoke("pick_local_audio_file"),
+  playQueueIndex: (index: number): Promise<PlaybackProgressSnapshot> =>
+    invoke("play_queue_index", { index }),
+  nextTrack: (): Promise<PlaybackProgressSnapshot> => invoke("next_track"),
+  prevTrack: (): Promise<PlaybackProgressSnapshot> => invoke("prev_track"),
+  pausePlayback: (): Promise<PlaybackProgressSnapshot> => invoke("pause_playback"),
+  resumePlayback: (): Promise<PlaybackProgressSnapshot> => invoke("resume_playback"),
+  seekPlayback: (targetMs: number): Promise<PlaybackProgressSnapshot> =>
+    invoke("seek_playback", { targetMs }),
+  stopPlayback: (): Promise<PlaybackProgressSnapshot> => invoke("stop_playback"),
+};

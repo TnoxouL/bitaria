@@ -1,9 +1,10 @@
-/target/
-/node_modules/
-/dist/
-/logs/
-/.venv/
-/.agents/
+target/
+node_modules/
+dist/
+logs/
+.venv/
+.agents/
+apps/desktop/src-tauri/gen/
 *.log
 *.exe
 .DS_Store

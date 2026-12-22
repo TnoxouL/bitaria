@@ -1,0 +1,223 @@
+import { useCallback, useEffect, useState } from "react";
+import { bitariaApi, subscribeCoreEvents } from "./api";
+import { AuthPanel } from "./components/AuthPanel";
+import { LibraryPanel } from "./components/LibraryPanel";
+import { SignalPathBar } from "./components/SignalPathBar";
+import { TransportBar } from "./components/TransportBar";
+import type {
+  AudioQualityTier,
+  AuthSessionStatus,
+  LyricBundle,
+  PlayableItem,
+  PlaybackProgressSnapshot,
+  PlaybackSettings,
+  QueueSnapshot,
+  TrackSummary,
+} from "./types";
+
+const EMPTY_PROGRESS: PlaybackProgressSnapshot = {
+  phase: { state: "idle" },
+  current_item: null,
+  position_ms: 0,
+  duration_ms: null,
+  queue_index: null,
+  queue_len: 0,
+  signal_path: {
+    requested_quality: null,
+    source_origin: { kind: "official_original" },
+    authoritative_format: null,
+    hardware_sample_rate_hz: null,
+    output_route: { kind: "windows_shared_fallback" },
+    host_state: "offline_shared_fallback",
+    external_host_connected: false,
+    stream_generation: 0,
+  },
+};
+
+const DEFAULT_SETTINGS: PlaybackSettings = {
+  quality_tier: "hires",
+  allow_unblock: false,
+  scrobble_enabled: false,
+};
+
+export function App() {
+  const [progress, setProgress] = useState<PlaybackProgressSnapshot>(EMPTY_PROGRESS);
+  const [queue, setQueue] = useState<QueueSnapshot>({ items: [], current_index: null });
+  const [settings, setSettings] = useState<PlaybackSettings>(DEFAULT_SETTINGS);
+  const [auth, setAuth] = useState<AuthSessionStatus | null>(null);
+  const [lyric, setLyric] = useState<LyricBundle | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const loadLyricForItem = useCallback((item: PlayableItem | null) => {
+    if (item === null || item.source_type !== "provider_track") {
+      setLyric(null);
+      return;
+    }
+    void bitariaApi
+      .getLyric(item.track.id, item.track.is_cloud)
+      .then(setLyric)
+      .catch(() => setLyric(null));
+  }, []);
+
+  useEffect(() => {
+    void bitariaApi
+      .getInitialState()
+      .then((init) => {
+        setProgress(init.progress);
+        setQueue(init.queue);
+        setSettings(init.settings);
+      })
+      .catch((err: unknown) => setStatusMessage(`初始化失败: ${String(err)}`));
+
+    void bitariaApi
+      .authStatus()
+      .then(setAuth)
+      .catch(() => setAuth(null));
+
+    let unlisten: (() => void) | null = null;
+    void subscribeCoreEvents((evt) => {
+      if (evt.event === "progress") {
+        setProgress(evt.snapshot);
+      } else if (evt.event === "track_changed") {
+        setQueue((prev) => ({ ...prev, current_index: evt.queue_index }));
+        loadLyricForItem(evt.item);
+      } else if (evt.event === "stream_recovered") {
+        setStatusMessage(`直链过期已自动无感续播 (${Math.round(evt.position_ms / 1000)}s)`);
+      } else if (evt.event === "auth_changed") {
+        setAuth(evt.status);
+      } else if (evt.event === "core_error") {
+        setStatusMessage(evt.message);
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+
+    return () => {
+      if (unlisten !== null) {
+        unlisten();
+      }
+    };
+  }, [loadLyricForItem]);
+
+  function handlePlayTracks(tracks: TrackSummary[], startIndex: number) {
+    const items: PlayableItem[] = tracks.map((track) => ({
+      source_type: "provider_track",
+      track,
+    }));
+    setQueue({ items, current_index: startIndex });
+    setStatusMessage(null);
+    void bitariaApi
+      .replaceQueueAndPlay(items, startIndex)
+      .then((snap) => {
+        setProgress(snap);
+        loadLyricForItem(items[startIndex] ?? null);
+      })
+      .catch((err: unknown) => setStatusMessage(`起播失败: ${String(err)}`));
+  }
+
+  function handlePlayLocalFile(path: string) {
+    setStatusMessage(null);
+    void bitariaApi
+      .playLocalFile(path)
+      .then((snap) => {
+        setProgress(snap);
+        setQueue({
+          items: [{ source_type: "local_file", path, title: null }],
+          current_index: 0,
+        });
+        setLyric(null);
+      })
+      .catch((err: unknown) => setStatusMessage(`本地播放失败: ${String(err)}`));
+  }
+
+  function handleEnqueueItem(item: PlayableItem) {
+    void bitariaApi
+      .enqueueItem(item)
+      .then((nextQueue) => {
+        setQueue(nextQueue);
+        setStatusMessage(`已追加到播放队列 (共 ${nextQueue.items.length} 首)`);
+      })
+      .catch((err: unknown) => setStatusMessage(`入队失败: ${String(err)}`));
+  }
+
+  function handleQualityChange(tier: AudioQualityTier) {
+    void bitariaApi
+      .setQualityTier(tier)
+      .then((next) => {
+        setSettings(next);
+        setStatusMessage(`目标音质已切换为 ${tier}（下一首/重载生效）`);
+      })
+      .catch((err: unknown) => setStatusMessage(`切换音质失败: ${String(err)}`));
+  }
+
+  function handleAllowUnblockChange(enabled: boolean) {
+    void bitariaApi
+      .setAllowUnblock(enabled)
+      .then((next) => {
+        setSettings(next);
+        setStatusMessage(enabled ? "已开启可选灰歌替换（命中将显著标注）" : "已关闭灰歌替换");
+      })
+      .catch((err: unknown) => setStatusMessage(`切换灰歌替换失败: ${String(err)}`));
+  }
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+      <SignalPathBar
+        phase={progress.phase}
+        signalPath={progress.signal_path}
+        statusMessage={statusMessage}
+      />
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-r border-zinc-800 bg-zinc-950">
+          <AuthPanel
+            auth={auth}
+            onAuthUpdated={setAuth}
+            onNotice={setStatusMessage}
+          />
+          <section className="flex flex-1 flex-col gap-1.5 p-3 text-xs text-zinc-400">
+            <div className="font-semibold text-zinc-200">歌词预览</div>
+            {lyric !== null && lyric.original_lrc.trim() !== "" ? (
+              <pre
+                className={
+                  "min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded " +
+                  "bg-zinc-900 p-2 font-sans text-[11px] leading-relaxed text-zinc-300"
+                }
+              >
+                {lyric.original_lrc}
+                {lyric.translated_lrc !== null ? `\n\n--- 翻译 ---\n${lyric.translated_lrc}` : ""}
+              </pre>
+            ) : (
+              <div className="rounded bg-zinc-900/60 p-2 text-zinc-500">
+                播放网易云曲目时自动加载双语/逐字歌词
+              </div>
+            )}
+          </section>
+        </aside>
+
+        <LibraryPanel
+          onPlayTracks={handlePlayTracks}
+          onPlayLocalFile={handlePlayLocalFile}
+          onEnqueueItem={handleEnqueueItem}
+          onNotice={setStatusMessage}
+        />
+      </div>
+
+      <TransportBar
+        progress={progress}
+        queue={queue}
+        settings={settings}
+        lyric={lyric}
+        onPause={() => void bitariaApi.pausePlayback().then(setProgress)}
+        onResume={() => void bitariaApi.resumePlayback().then(setProgress)}
+        onStop={() => void bitariaApi.stopPlayback().then(setProgress)}
+        onPrev={() => void bitariaApi.prevTrack().then(setProgress)}
+        onNext={() => void bitariaApi.nextTrack().then(setProgress)}
+        onSeek={(ms) => void bitariaApi.seekPlayback(ms).then(setProgress)}
+        onQualityChange={handleQualityChange}
+        onAllowUnblockChange={handleAllowUnblockChange}
+        onPlayQueueIndex={(idx) => void bitariaApi.playQueueIndex(idx).then(setProgress)}
+      />
+    </div>
+  );
+}
