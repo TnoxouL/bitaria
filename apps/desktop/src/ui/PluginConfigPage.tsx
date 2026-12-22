@@ -145,7 +145,7 @@ export function PluginConfigPage({
                       )
                     }
                     className={
-                      "w-full rounded-xl bg-white/[0.06] px-3.5 py-2 text-xs text-zinc-100 " +
+                      "w-full rounded-full bg-white/[0.06] px-4 py-2 text-xs text-zinc-100 " +
                       "placeholder-zinc-500 ring-1 ring-white/[0.1] outline-none focus:ring-sky-500/50"
                     }
                   />

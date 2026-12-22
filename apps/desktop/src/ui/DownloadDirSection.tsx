@@ -86,7 +86,7 @@ export function DownloadDirSection({
             disabled={busy}
             onClick={() => void handleChooseDir()}
             className={
-              "ba-btn flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 " +
+              "ba-btn flex items-center gap-1.5 rounded-full bg-sky-600 px-4 py-2 " +
               "text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40"
             }
           >
@@ -144,7 +144,7 @@ export function DownloadDirSection({
                 type="button"
                 disabled={busy}
                 onClick={() => setPendingDir(null)}
-                className="ba-btn rounded-xl bg-white/[0.06] px-3.5 py-2 text-zinc-300 hover:bg-white/[0.12]"
+                className="ba-btn rounded-full bg-white/[0.06] px-4 py-2 text-zinc-300 hover:bg-white/[0.12]"
               >
                 取消
               </button>
@@ -152,7 +152,7 @@ export function DownloadDirSection({
                 type="button"
                 disabled={busy}
                 onClick={() => void applyChange(false)}
-                className="ba-btn rounded-xl bg-white/[0.1] px-3.5 py-2 text-zinc-100 hover:bg-white/[0.18]"
+                className="ba-btn rounded-full bg-white/[0.1] px-4 py-2 text-zinc-100 hover:bg-white/[0.18]"
               >
                 仅切换路径
               </button>
@@ -160,7 +160,7 @@ export function DownloadDirSection({
                 type="button"
                 disabled={busy}
                 onClick={() => void applyChange(true)}
-                className="ba-btn rounded-xl bg-sky-600 px-4 py-2 font-semibold text-white hover:bg-sky-500"
+                className="ba-btn rounded-full bg-sky-600 px-4 py-2 font-semibold text-white hover:bg-sky-500"
               >
                 {busy ? "迁移中..." : "迁移文件并切换"}
               </button>

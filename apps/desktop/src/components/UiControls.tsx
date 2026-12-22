@@ -72,8 +72,8 @@ export function CustomSelect({ value, options, onChange, className = "" }: Custo
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={
-          "ba-btn flex min-w-[140px] items-center justify-between gap-2 rounded-xl " +
-          "border border-white/10 bg-white/[0.06] px-3 py-1.5 text-xs text-zinc-100 " +
+          "ba-btn flex min-w-[140px] items-center justify-between gap-2 rounded-full " +
+          "border border-white/10 bg-white/[0.06] px-4 py-1.5 text-xs text-zinc-100 " +
           "hover:bg-white/[0.12]"
         }
       >
@@ -103,7 +103,7 @@ export function CustomSelect({ value, options, onChange, className = "" }: Custo
                   setOpen(false);
                 }}
                 className={
-                  "flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 " +
+                  "flex w-full items-center justify-between gap-3 rounded-full px-3 py-1.5 " +
                   "text-left transition " +
                   (active
                     ? "bg-sky-500/20 font-medium text-sky-400"
@@ -149,7 +149,7 @@ export function CustomRadioGroup({
             type="button"
             onClick={() => onChange(opt.value)}
             className={
-              `ba-btn flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-left text-xs ` +
+              `ba-btn flex items-center gap-2.5 rounded-full border px-4 py-2 text-left text-xs ` +
               (active
                 ? "border-sky-400/50 bg-sky-500/12 font-medium text-white"
                 : "border-white/8 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]")

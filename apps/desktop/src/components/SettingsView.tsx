@@ -234,14 +234,13 @@ export function SettingsView({
                 key={tab.id}
                 type="button"
                 onClick={() => setSection(tab.id)}
-                className={`ba-btn relative rounded-lg px-3.5 py-2 text-xs font-medium ${
-                  active ? "text-white" : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100"
+                className={`ba-btn relative rounded-full px-4 py-1.5 text-xs font-medium ${
+                  active
+                    ? "bg-white/14 text-white"
+                    : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
                 }`}
               >
                 {tab.label}
-                {active && (
-                  <span className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-sky-400" />
-                )}
               </button>
             );
           })}
@@ -329,7 +328,7 @@ export function SettingsView({
                     startSleepTimer(totalMin, timerAction);
                     onNotice(`已开启定时关闭：${totalMin} 分钟后${timerAction === "quit" ? "退出" : "暂停"}`);
                   }}
-                  className="ba-btn rounded-lg bg-sky-600 px-3.5 py-1.5 font-medium text-white hover:bg-sky-500"
+                  className="ba-btn rounded-full bg-sky-600 px-4 py-1.5 font-medium text-white hover:bg-sky-500"
                 >
                   {sleepTimer.active ? "重置定时" : "开启定时"}
                 </button>
@@ -341,7 +340,7 @@ export function SettingsView({
                       onNotice("已取消定时关闭");
                     }}
                     className={
-                      "ba-btn rounded-lg border border-white/10 bg-white/[0.06] px-3 py-1.5 " +
+                      "ba-btn rounded-full border border-white/10 bg-white/[0.06] px-4 py-1.5 " +
                       "text-zinc-200 hover:bg-white/12"
                     }
                   >
@@ -438,8 +437,8 @@ export function SettingsView({
                   onNotice("已恢复全部默认快捷键");
                 }}
                 className={
-                  "ba-btn flex items-center gap-1.5 rounded-xl border border-white/10 " +
-                  "bg-white/[0.06] px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.12]"
+                  "ba-btn flex items-center gap-1.5 rounded-full border border-white/10 " +
+                  "bg-white/[0.06] px-4 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.12]"
                 }
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -463,7 +462,7 @@ export function SettingsView({
                       <button
                         type="button"
                         onClick={() => setRecordingId(isRecording ? null : def.id)}
-                        className={`ba-btn min-w-[160px] rounded-xl border px-3 py-1.5 font-mono text-xs ${
+                        className={`ba-btn min-w-[164px] rounded-full border px-4 py-1.5 font-mono text-xs ${
                           isRecording
                             ? "border-sky-400 bg-sky-500/20 text-sky-300 ring-2 ring-sky-400/30"
                             : combo
@@ -482,7 +481,7 @@ export function SettingsView({
                         }}
                         title="删除并禁用该快捷键"
                         className={
-                          "ba-btn flex h-8 w-8 items-center justify-center rounded-xl " +
+                          "ba-btn flex h-8 w-8 items-center justify-center rounded-full " +
                           "border border-white/10 bg-white/[0.05] text-zinc-400 " +
                           "hover:bg-rose-500/20 hover:text-rose-400 disabled:opacity-25"
                         }
@@ -525,7 +524,7 @@ export function SettingsView({
                       <span className="truncate font-medium">{opt.label}</span>
                       {opt.badge && (
                         <span
-                          className={`ml-1.5 shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                          className={`ml-1.5 shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
                             opt.badge === "SVIP"
                               ? "bg-amber-400/20 text-amber-300"
                               : "bg-rose-500/20 text-rose-300"
@@ -578,7 +577,7 @@ export function SettingsView({
                     disabled={clearingCache}
                     onClick={() => void handleClearCache()}
                     className={
-                      "ba-btn rounded-lg border border-white/12 bg-white/[0.06] px-3 py-1.5 " +
+                      "ba-btn rounded-full border border-white/12 bg-white/[0.06] px-4 py-1.5 " +
                       "text-zinc-200 hover:bg-white/12 disabled:opacity-40"
                     }
                   >
@@ -628,8 +627,8 @@ export function SettingsView({
                     disabled={localBusy}
                     onClick={() => void handlePickFolder()}
                     className={
-                      "flex items-center gap-1 rounded-lg border border-white/10 " +
-                      "bg-zinc-900 px-2.5 py-1.5 text-zinc-200 hover:bg-zinc-800"
+                      "ba-btn flex items-center gap-1 rounded-full border border-white/10 " +
+                      "bg-white/[0.07] px-3.5 py-1.5 text-zinc-200 hover:bg-white/[0.14]"
                     }
                   >
                     <PlusIcon size={13} />
@@ -640,7 +639,7 @@ export function SettingsView({
                     disabled={localBusy}
                     onClick={() => void onScanLocalLibrary()}
                     className={
-                      "flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 " +
+                      "ba-btn flex items-center gap-1 rounded-full bg-sky-600 px-4 py-1.5 " +
                       "font-medium text-white hover:bg-sky-500 disabled:opacity-40"
                     }
                   >
@@ -665,16 +664,16 @@ export function SettingsView({
                   onChange={(e) => setFolderInput(e.target.value)}
                   placeholder="手动输入本地目录路径..."
                   className={
-                    "min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950 " +
-                    "px-3 py-1.5 font-mono text-zinc-100 outline-none focus:border-sky-500/50"
+                    "min-w-0 flex-1 rounded-full border border-white/10 bg-white/[0.06] " +
+                    "px-4 py-1.5 font-mono text-zinc-100 placeholder-zinc-500 outline-none focus:border-sky-500/50"
                   }
                 />
                 <button
                   type="submit"
                   disabled={localBusy || folderInput.trim() === ""}
                   className={
-                    "rounded-lg border border-white/10 bg-zinc-800 px-3 py-1.5 " +
-                    "text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
+                    "ba-btn rounded-full border border-white/10 bg-white/[0.08] px-4 py-1.5 " +
+                    "text-zinc-200 hover:bg-white/[0.16] disabled:opacity-40"
                   }
                 >
                   添加路径
@@ -699,8 +698,8 @@ export function SettingsView({
                         disabled={localBusy}
                         onClick={() => void onRemoveLocalFolder(folder)}
                         className={
-                          "flex shrink-0 items-center gap-1 rounded px-2 py-1 " +
-                          "text-[11px] text-rose-300 hover:bg-rose-500/15"
+                          "ba-btn flex shrink-0 items-center gap-1 rounded-full px-3 py-1 " +
+                          "text-[11px] text-rose-400 hover:bg-rose-500/15"
                         }
                       >
                         <TrashIcon size={12} />
