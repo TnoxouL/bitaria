@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { useEffect, useMemo, useRef } from "react";
 import type { LyricBundle } from "../types";
 import { findActiveLyricCursor, parseLyricBundle } from "../utils/lyrics";
 
@@ -70,7 +69,6 @@ export function AmllLyricsView({
   const activeRef = useRef<HTMLElement | null>(null);
   const prevLangKeyRef = useRef(`${showTranslation}:${showRomanization}`);
   const prevLineCountRef = useRef(0);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const effectiveIdx = cursor.lineIndex >= 0 ? cursor.lineIndex : 0;
   const firstLineMs = timeline.lines[0]?.startMs ?? 0;
@@ -106,27 +104,6 @@ export function AmllLyricsView({
     }
   }, [effectiveIdx, timeline.lines.length, showTranslation, showRomanization, copyMode]);
 
-  function copyText(text: string, id: string) {
-    void navigator.clipboard
-      ?.writeText(text)
-      .then(() => {
-        setCopiedId(id);
-        window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1400);
-      })
-      .catch(() => {});
-  }
-
-  function handleCopyAll() {
-    const full = timeline.lines
-      .map((line) => {
-        const parts = [line.text];
-        if (showTranslation && line.translation) parts.push(line.translation);
-        return parts.join("\n");
-      })
-      .join("\n\n");
-    copyText(full, "__all__");
-  }
-
   if (timeline.lines.length === 0) {
     return (
       <div
@@ -150,30 +127,8 @@ export function AmllLyricsView({
         `${copyMode ? "select-text" : "lyrics-fade-mask"}`
       }
     >
-      {copyMode && (
-        <div
-          className={
-            "sticky top-2 z-20 mb-4 flex items-center justify-between rounded-xl " +
-            "bg-zinc-900/90 px-3.5 py-2 text-xs text-zinc-200 ring-1 ring-white/12 backdrop-blur-md"
-          }
-        >
-          <span>歌词复制模式：可自由划选任意文本，或点击右侧按钮复制单句 / 全篇</span>
-          <button
-            type="button"
-            onClick={handleCopyAll}
-            className={
-              "ba-btn flex items-center gap-1 rounded-full bg-white px-3 py-1 " +
-              "text-[11px] font-semibold text-zinc-950"
-            }
-          >
-            {copiedId === "__all__" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-            <span>{copiedId === "__all__" ? "已复制全部" : "复制全部"}</span>
-          </button>
-        </div>
-      )}
-
       <div
-        className={`space-y-5 ${compact ? "py-10" : copyMode ? "py-4" : "py-28"} ${
+        className={`space-y-5 ${compact ? "py-10" : copyMode ? "pb-16 pt-16" : "py-28"} ${
           centered ? "text-center" : "text-left"
         }`}
       >
@@ -213,37 +168,23 @@ export function AmllLyricsView({
               : 0;
 
           if (copyMode) {
-            const copyPayload =
-              showTranslation && line.translation ? `${line.text}\n${line.translation}` : line.text;
             return (
               <div
                 key={lineKey}
                 ref={(el) => {
                   if (isActive) activeRef.current = el;
                 }}
-                className={
-                  "group flex items-start justify-between gap-3 rounded-xl px-3 py-2 " +
-                  "transition hover:bg-white/[0.06]"
-                }
+                className="select-text rounded-xl px-2 py-1"
               >
-                <div className="min-w-0 flex-1 select-text">
-                  <div className={`text-sm font-medium ${isActive ? "text-amber-200" : "text-zinc-100"}`}>
-                    {line.text}
-                  </div>
-                  {showTranslation && line.translation && (
-                    <div className="mt-0.5 text-xs text-zinc-400">{line.translation}</div>
-                  )}
+                <div className={`text-base font-medium leading-relaxed ${isActive ? "text-amber-300" : "text-white"}`}>
+                  {line.text}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => copyText(copyPayload, lineKey)}
-                  className={
-                    "ba-btn shrink-0 rounded-full bg-white/[0.08] px-2.5 py-1 text-[11px] " +
-                    "text-zinc-300 opacity-70 hover:bg-white/[0.16] group-hover:opacity-100"
-                  }
-                >
-                  {copiedId === lineKey ? "已复制" : "复制"}
-                </button>
+                {showRomanization && line.romanization && (
+                  <div className="mt-0.5 text-xs text-white/50">{line.romanization}</div>
+                )}
+                {showTranslation && line.translation && (
+                  <div className="mt-0.5 text-sm text-white/75">{line.translation}</div>
+                )}
               </div>
             );
           }

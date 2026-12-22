@@ -18,7 +18,6 @@ import type {
   PlaybackPhase,
   SignalPathSnapshot,
 } from "../types";
-import { SignalPathPopover } from "../skins/AudioPopovers";
 import { ThemeToggleSwitch } from "../skins/ThemeToggleSwitch";
 
 const HISTORY_KEY = "bitaria.search.history";
@@ -66,9 +65,6 @@ interface SignalPathBarProps {
 }
 
 export function SignalPathBar({
-  phase,
-  currentItem,
-  signalPath,
   statusMessage,
   onDismissStatus,
   auth,
@@ -271,8 +267,9 @@ export function SignalPathBar({
           {suggestOpen && (
             <div
               className={
-                "absolute left-0 right-0 top-full z-50 mt-2 rounded-2xl border border-white/12 " +
-                "bg-zinc-950/96 p-3 text-xs text-zinc-200 shadow-2xl shadow-black/80 backdrop-blur-2xl"
+                "absolute left-1/2 top-full z-50 mt-2 w-[360px] max-w-[90vw] -translate-x-1/2 " +
+                "rounded-2xl border border-white/12 bg-zinc-950/96 p-3.5 text-xs " +
+                "text-zinc-200 shadow-2xl shadow-black/80 backdrop-blur-2xl"
               }
             >
               {trimmed !== "" && (
@@ -353,15 +350,6 @@ export function SignalPathBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <div className="min-[900px]:hidden">
-          <SignalPathPopover
-            phase={phase}
-            currentItem={currentItem}
-            signalPath={signalPath}
-            direction="down"
-          />
-        </div>
-
         <ThemeToggleSwitch />
 
         <button

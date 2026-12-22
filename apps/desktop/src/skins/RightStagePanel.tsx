@@ -78,8 +78,9 @@ export function RightStagePanel({
   return (
     <aside
       className={
-        "relative hidden w-[348px] shrink-0 flex-col rounded-[24px] " +
-        "bg-[var(--ba-bg-elevated)] p-5 shadow-2xl min-[900px]:flex xl:w-[380px]"
+        "relative flex w-[268px] shrink-0 flex-col rounded-[24px] " +
+        "bg-[var(--ba-bg-elevated)] p-4 shadow-2xl transition-[width] duration-300 " +
+        "[transition-timing-function:var(--ba-ease-s)] md:w-[320px] md:p-5 lg:w-[348px] xl:w-[380px]"
       }
     >
       <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px]">
