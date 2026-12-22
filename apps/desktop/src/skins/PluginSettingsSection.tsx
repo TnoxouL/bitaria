@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Download, Layers, Palette, Plus, RefreshCw, Store, Trash2 } from "lucide-react";
-import { CustomSelect, CustomToggle } from "../components/UiControls";
+import {
+  Check,
+  Download,
+  Layers,
+  Palette,
+  Plus,
+  Puzzle,
+  RefreshCw,
+  SlidersHorizontal,
+  Store,
+  Trash2,
+} from "lucide-react";
+import { CustomToggle } from "../components/UiControls";
 import { usePluginManager } from "../plugins/registry";
 import type { PluginManifestV1 } from "../plugins/sdk";
+import { PluginConfigPage } from "../ui/PluginConfigPage";
 
 const REMOTE_REGISTRY_URLS = [
   "https://cdn.jsdelivr.net/gh/TnoxouL/bitaria-plugins-registry@main/registry.json",
@@ -71,6 +83,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
   const [storeLoading, setStoreLoading] = useState(false);
   const [storeSource, setStoreSource] = useState<"remote" | "fallback">("fallback");
   const [reloadPrompt, setReloadPrompt] = useState<string | null>(null);
+  const [configuringPluginId, setConfiguringPluginId] = useState<string | null>(null);
 
   const fetchRemoteCatalog = useCallback(async (manual = false) => {
     setStoreLoading(true);
@@ -125,6 +138,32 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
   function handleInstallStoreItem(manifest: PluginManifestV1) {
     const result = mgr.importThemeManifestJson(JSON.stringify(manifest));
     onNotice(result.message);
+  }
+
+  if (configuringPluginId !== null) {
+    const slotTarget = mgr.slotPlugins.find((p) => p.id === configuringPluginId);
+    const featureTarget = mgr.featurePlugins.find((p) => p.id === configuringPluginId);
+    const target = slotTarget ?? featureTarget;
+    if (target) {
+      return (
+        <PluginConfigPage
+          pluginId={target.id}
+          name={target.name}
+          author={target.author}
+          version={target.version}
+          description={target.description}
+          kindLabel={slotTarget ? "L2 界面插槽插件" : "L3 功能插件"}
+          schema={target.settingsSchema ?? []}
+          values={mgr.pluginSettings[target.id] ?? {}}
+          onChange={(k, v) => mgr.updatePluginSetting(target.id, k, v)}
+          onReset={() => {
+            mgr.resetPluginSettings(target.id);
+            onNotice(`已恢复「${target.name}」默认配置`);
+          }}
+          onBack={() => setConfiguringPluginId(null)}
+        />
+      );
+    }
   }
 
   return (
@@ -297,39 +336,83 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
           {(() => {
             const activePlugin = nowPlayingPlugins.find((p) => p.id === activeNowPlayingId);
             if (!activePlugin?.settingsSchema || activePlugin.settingsSchema.length === 0) return null;
-            const currentCfg = mgr.pluginSettings[activePlugin.id] ?? {};
             return (
-              <div className="mt-4 space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                <div className="text-xs font-semibold text-zinc-100">
-                  {activePlugin.name} · 专属配置
-                </div>
-                {activePlugin.settingsSchema.map((field) => {
-                  const val = currentCfg[field.key] ?? field.defaultValue;
-                  if (field.kind === "toggle") {
-                    return (
-                      <div key={field.key} className="flex items-center justify-between text-xs text-zinc-300">
-                        <span>{field.label}</span>
-                        <CustomToggle
-                          checked={Boolean(val)}
-                          onChange={(next) => mgr.updatePluginSetting(activePlugin.id, field.key, next)}
-                        />
-                      </div>
-                    );
+              <div
+                className={
+                  "mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl " +
+                  "border border-white/10 bg-white/[0.03] px-4 py-3 text-xs"
+                }
+              >
+                <span className="text-zinc-300">
+                  「{activePlugin.name}」支持 {activePlugin.settingsSchema.length} 项外观配置
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setConfiguringPluginId(activePlugin.id)}
+                  className={
+                    "ba-btn flex items-center gap-1.5 rounded-full bg-white/[0.1] px-3.5 py-1.5 " +
+                    "text-xs font-medium text-zinc-100 hover:bg-white/[0.18]"
                   }
-                  return (
-                    <div key={field.key} className="flex items-center justify-between gap-3 text-xs text-zinc-300">
-                      <span>{field.label}</span>
-                      <CustomSelect
-                        value={String(val)}
-                        options={field.options ?? []}
-                        onChange={(next) => mgr.updatePluginSetting(activePlugin.id, field.key, next)}
-                      />
-                    </div>
-                  );
-                })}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>打开插件设置页</span>
+                </button>
               </div>
             );
           })()}
+        </div>
+
+        <div>
+          <div className="mb-2.5 flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+            <Puzzle className="h-3.5 w-3.5 text-emerald-400" />
+            <span>L3 功能扩展插件（Feature Plugins · 宿主统一托管设置页）</span>
+          </div>
+          <div className="space-y-2.5">
+            {mgr.featurePlugins.map((plugin) => {
+              const enabled = mgr.isFeatureEnabled(plugin.id);
+              return (
+                <div
+                  key={plugin.id}
+                  className={
+                    "squircle-card flex flex-wrap items-center justify-between gap-4 " +
+                    "border border-white/8 bg-white/[0.03] p-4"
+                  }
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-zinc-100">{plugin.name}</span>
+                      <span className="font-mono text-[10px] text-zinc-500">
+                        {plugin.id} · v{plugin.version}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{plugin.description}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    {plugin.settingsSchema && plugin.settingsSchema.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setConfiguringPluginId(plugin.id)}
+                        className={
+                          "ba-btn flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 " +
+                          "text-xs text-zinc-200 hover:bg-white/[0.16]"
+                        }
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        <span>插件设置</span>
+                      </button>
+                    )}
+                    <CustomToggle
+                      checked={enabled}
+                      onChange={(next) => {
+                        mgr.toggleFeaturePlugin(plugin.id, next);
+                        onNotice(`${next ? "已启用" : "已停用"}功能插件：${plugin.name}`);
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 

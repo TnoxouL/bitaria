@@ -8,11 +8,14 @@ import {
   type ReactNode,
 } from "react";
 import { bitariaApi } from "../api";
+import { pushToast } from "../ui/ToastStack";
+import { BUILTIN_FEATURE_PLUGINS } from "./featurePlugins";
 import { extractMonetPalette, type MonetPalette } from "./monet";
 import {
   PLUGIN_API_VERSION,
   validatePluginManifest,
   type BitAriaPluginContextValue,
+  type FeaturePluginDefinition,
   type PluginSlotName,
   type SlotPluginDefinition,
   type ThemePluginDefinition,
@@ -83,8 +86,12 @@ export interface PluginManagerValue {
   activeSlotIds: Partial<Record<PluginSlotName, string>>;
   setActiveSlotPlugin: (slot: PluginSlotName, pluginId: string) => void;
   registerSlotPlugin: (plugin: SlotPluginDefinition) => void;
+  featurePlugins: FeaturePluginDefinition[];
+  isFeatureEnabled: (pluginId: string) => boolean;
+  toggleFeaturePlugin: (pluginId: string, enabled: boolean) => void;
   pluginSettings: Record<string, Record<string, unknown>>;
   updatePluginSetting: (pluginId: string, key: string, value: unknown) => void;
+  resetPluginSettings: (pluginId: string) => void;
   monetPalette: MonetPalette | null;
 }
 
@@ -330,6 +337,35 @@ export function BitAriaPluginProvider({
     [activeSlotIds, activeThemeId, customThemes, pluginSettings],
   );
 
+  const resetPluginSettings = useCallback(
+    (pluginId: string) => {
+      const prevCfg = pluginSettings[pluginId];
+      const preservedEnabled =
+        prevCfg && typeof prevCfg.__enabled === "boolean" ? { __enabled: prevCfg.__enabled } : {};
+      const next = { ...pluginSettings, [pluginId]: preservedEnabled };
+      setPluginSettings(next);
+      persistPluginsToDisk(activeThemeId, activeSlotIds, customThemes, next);
+    },
+    [activeSlotIds, activeThemeId, customThemes, pluginSettings],
+  );
+
+  const isFeatureEnabled = useCallback(
+    (pluginId: string) => {
+      const stored = pluginSettings[pluginId]?.__enabled;
+      if (typeof stored === "boolean") return stored;
+      const def = BUILTIN_FEATURE_PLUGINS.find((p) => p.id === pluginId);
+      return def ? def.enabledByDefault : false;
+    },
+    [pluginSettings],
+  );
+
+  const toggleFeaturePlugin = useCallback(
+    (pluginId: string, enabled: boolean) => {
+      updatePluginSetting(pluginId, "__enabled", enabled);
+    },
+    [updatePluginSetting],
+  );
+
   const registerSlotPlugin = useCallback((plugin: SlotPluginDefinition) => {
     setExternalSlots((prev) => {
       const filtered = prev.filter((item) => item.id !== plugin.id);
@@ -358,8 +394,12 @@ export function BitAriaPluginProvider({
       activeSlotIds,
       setActiveSlotPlugin,
       registerSlotPlugin,
+      featurePlugins: BUILTIN_FEATURE_PLUGINS,
+      isFeatureEnabled,
+      toggleFeaturePlugin,
       pluginSettings,
       updatePluginSetting,
+      resetPluginSettings,
       monetPalette,
     }),
     [
@@ -372,15 +412,33 @@ export function BitAriaPluginProvider({
       activeSlotIds,
       setActiveSlotPlugin,
       registerSlotPlugin,
+      isFeatureEnabled,
+      toggleFeaturePlugin,
       pluginSettings,
       updatePluginSetting,
+      resetPluginSettings,
       monetPalette,
     ],
   );
 
   return (
     <PluginManagerContext.Provider value={managerValue}>
-      <PluginDataContext.Provider value={value}>{children}</PluginDataContext.Provider>
+      <PluginDataContext.Provider value={value}>
+        {BUILTIN_FEATURE_PLUGINS.map((plugin) => {
+          if (!isFeatureEnabled(plugin.id)) return null;
+          const Runtime = plugin.runtimeComponent;
+          return (
+            <SlotBoundary key={plugin.id} pluginId={plugin.id} slotName="mainShell" fallback={null}>
+              <Runtime
+                ctx={value}
+                settings={pluginSettings[plugin.id] ?? {}}
+                notify={(msg) => pushToast(msg)}
+              />
+            </SlotBoundary>
+          );
+        })}
+        {children}
+      </PluginDataContext.Provider>
     </PluginManagerContext.Provider>
   );
 }

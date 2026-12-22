@@ -109,9 +109,29 @@ export interface SlotComponentProps {
 export interface PluginSettingField {
   key: string;
   label: string;
-  kind: "toggle" | "select";
+  description?: string;
+  placeholder?: string;
+  kind: "toggle" | "select" | "text" | "number";
   options?: Array<{ value: string; label: string }>;
-  defaultValue: boolean | string;
+  defaultValue: boolean | string | number;
+}
+
+export interface FeaturePluginRuntimeProps {
+  ctx: BitAriaPluginContextValue;
+  settings: Record<string, unknown>;
+  notify: (msg: string) => void;
+}
+
+export interface FeaturePluginDefinition {
+  id: string;
+  name: string;
+  author: string;
+  version: string;
+  description: string;
+  builtin?: boolean;
+  enabledByDefault: boolean;
+  settingsSchema?: PluginSettingField[];
+  runtimeComponent: ComponentType<FeaturePluginRuntimeProps>;
 }
 
 export interface SlotPluginDefinition {
