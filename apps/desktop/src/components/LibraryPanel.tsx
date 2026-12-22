@@ -7,6 +7,7 @@ import type {
 import { formatDurationMs } from "../utils/format";
 import { ArtistTextLink } from "./ArtistTextLink";
 import { SearchCardGrid } from "../skins/SearchCardGrid";
+import { CompositeSearchView } from "../ui/CompositeSearchView";
 import type { CommentTarget } from "./CommentsPanel";
 import { RoamingModeBar } from "./RoamingModeBar";
 import { ArrowDownCircle, Check, HeartPulse } from "lucide-react";
@@ -89,7 +90,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
   const [activeTitle, setActiveTitle] = useState<string>("探索音乐");
   const [activeSubtitle, setActiveSubtitle] = useState<string>("");
   const [radioIdInput, setRadioIdInput] = useState<string>("");
-  const [searchCat, setSearchCat] = useState<SearchCategory>("track");
+  const [searchCat, setSearchCat] = useState<SearchCategory | "composite">("composite");
   const [localKeywords, setLocalKeywords] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [roamingMode, setRoamingMode] = useState<string>("DEFAULT");
@@ -201,15 +202,15 @@ export function LibraryPanel(props: LibraryPanelProps) {
     if (navRequest.artistId) { void openArtistDetail(navRequest.artistId); return; }
     if (navRequest.albumId) { void openAlbumDetail(navRequest.albumId); return; }
     if (view === "search") {
-      setContextMode("main");
-      clearDetails();
-      if (searchCategory !== undefined) setSearchCat(searchCategory);
+      setContextMode("main"); clearDetails();
+      const targetCat: SearchCategory | "composite" = searchCategory ?? "composite";
+      setSearchCat(targetCat);
       if (searchKeywords !== undefined && searchKeywords.trim() !== "") {
         setLocalKeywords(searchKeywords);
-        void executeSearch(searchKeywords, searchCategory ?? searchCat);
+        if (targetCat !== "composite") void executeSearch(searchKeywords, targetCat);
+        else applyView([], [], `搜索 “${searchKeywords.trim()}”`, "综合结果");
       } else {
-        setLocalKeywords("");
-        applyView([], [], "探索与搜索", "输入关键词搜索单曲、歌单、专辑、歌手或播客");
+        setLocalKeywords(""); applyView([], [], "探索与搜索", "输入关键词搜索单曲、歌单、专辑、歌手或播客");
       }
       return;
     }
@@ -344,9 +345,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
   }
 
   const isOwnedPlaylist =
-    activePlaylist !== null &&
-    auth?.logged_in === true &&
-    auth.user_id !== null &&
+    activePlaylist !== null && auth?.logged_in === true && auth.user_id !== null &&
     activePlaylist.creator_id === auth.user_id;
 
   const renderCoverBox = (url: string | null, alt: string, roundedFull = false, size = "h-32 w-32") => {
@@ -354,12 +353,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
     return url ? (
       <img src={url} alt={alt} className={`${size} shrink-0 ${shape} object-cover shadow-lg ring-1 ring-white/15`} />
     ) : (
-      <div
-        className={
-          `flex ${size} shrink-0 items-center justify-center ${shape} ` +
-          "bg-zinc-900 text-zinc-600 ring-1 ring-white/10"
-        }
-      >
+      <div className={`flex ${size} shrink-0 items-center justify-center ${shape} bg-zinc-900 text-zinc-600`}>
         <MusicNoteIcon size={36} />
       </div>
     );
@@ -369,12 +363,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
     url ? (
       <img src={url} alt={alt} className="mb-2.5 aspect-square w-full rounded-lg object-cover" />
     ) : (
-      <div
-        className={
-          "mb-2.5 flex aspect-square w-full items-center justify-center " +
-          "rounded-lg bg-zinc-900 text-zinc-600"
-        }
-      >
+      <div className="mb-2.5 flex aspect-square w-full items-center justify-center rounded-lg bg-zinc-900">
         {isDisc ? <DiscIcon size={32} /> : <MusicNoteIcon size={32} />}
       </div>
     );
@@ -382,10 +371,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
   const renderPlayAllBtn = (label = "播放全部") =>
     tracks.length > 0 && (
       <button type="button" onClick={() => onPlayTracks(tracks, 0)} className={CLS_PRIMARY_BTN}>
-        <PlayIcon size={13} />
-        <span>
-          {label} ({tracks.length})
-        </span>
+        <PlayIcon size={13} /><span>{label} ({tracks.length})</span>
       </button>
     );
 
@@ -399,15 +385,17 @@ export function LibraryPanel(props: LibraryPanelProps) {
             </h1>
             <div className="mt-3 flex flex-wrap items-center gap-1">
               {(
-                [["track", "单曲"], ["playlist", "歌单"], ["album", "专辑"], ["artist", "歌手"], ["podcast", "播客"]] as
-                Array<[SearchCategory, string]>
+                [
+                  ["composite", "综合"], ["track", "单曲"], ["playlist", "歌单"],
+                  ["album", "专辑"], ["artist", "歌手"], ["podcast", "播客"],
+                ] as Array<[SearchCategory | "composite", string]>
               ).map(([cat, label]) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => {
                     setSearchCat(cat);
-                    if (localKeywords.trim() !== "") void executeSearch(localKeywords, cat);
+                    if (cat !== "composite" && localKeywords.trim() !== "") void executeSearch(localKeywords, cat);
                   }}
                   className={`relative px-3.5 py-2 text-xs font-medium transition ${
                     searchCat === cat ? "text-white" : "text-zinc-400 hover:text-zinc-100"
@@ -456,6 +444,16 @@ export function LibraryPanel(props: LibraryPanelProps) {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
         <div className="mx-auto max-w-5xl">
+        {navRequest.view === "search" && contextMode === "main" && searchCat === "composite" ? (
+          <CompositeSearchView
+            keywords={localKeywords} likedIds={likedIds} downloadedKeys={downloadedKeys}
+            onPlayTracks={onPlayTracks} onToggleLike={onToggleLike} onDownloadTrack={onDownloadTrack}
+            onOpenArtist={(id) => void openArtistDetail(id)} onOpenAlbum={(id) => void openAlbumDetail(id)}
+            onOpenPlaylist={(id) => void openPlaylistById(id, false)}
+            onSwitchTab={(cat) => { setSearchCat(cat); void executeSearch(localKeywords, cat); }}
+          />
+        ) : (
+        <>
         {activePlaylist !== null ? (
           <div className="squircle-card mb-6 flex flex-wrap items-center gap-5 bg-white/[0.03] p-6">
             {renderCoverBox(activePlaylist.cover_url, activePlaylist.title)}
@@ -791,6 +789,8 @@ export function LibraryPanel(props: LibraryPanelProps) {
             <MusicNoteIcon size={28} className="mb-2 text-zinc-600" />
             <span>暂无内容，请在顶部搜索或切换上方发现与漫游频道</span>
           </div>
+        )}
+        </>
         )}
         </div>
       </div>
