@@ -90,6 +90,8 @@ export interface PlaylistSummary {
   cover_url: string | null;
   track_count: number;
   creator_name: string | null;
+  description?: string | null;
+  creator_id?: number | null;
 }
 
 export interface PlaylistDetail {
@@ -180,6 +182,8 @@ export interface TrackQualityOption {
   is_ai_remaster: boolean;
 }
 
+export type PlayMode = "sequential" | "repeat_all" | "repeat_one" | "shuffle";
+
 export type PlayableItem =
   | { source_type: "local_file"; path: string; title: string | null }
   | { source_type: "provider_track"; track: TrackSummary };
@@ -205,12 +209,59 @@ export interface PlaybackProgressSnapshot {
 export interface QueueSnapshot {
   items: PlayableItem[];
   current_index: number | null;
+  play_mode: PlayMode;
 }
 
 export interface PlaybackSettings {
   quality_tier: AudioQualityTier;
   allow_unblock: boolean;
   scrobble_enabled: boolean;
+  play_mode: PlayMode;
+  show_ai_qualities: boolean;
+  close_to_tray: boolean;
+  global_media_keys_enabled: boolean;
+  local_folders: string[];
+}
+
+export interface LocalTrackEntry {
+  path: string;
+  title: string;
+  artists: string[];
+  album: string;
+  album_artist: string | null;
+  track_number: number | null;
+  disc_number: number | null;
+  year: number | null;
+  duration_ms: number | null;
+  format: string;
+  sample_rate_hz: number | null;
+  bit_depth: number | null;
+  channels: number | null;
+  file_size_bytes: number;
+}
+
+export interface LocalAlbumGroup {
+  key: string;
+  title: string;
+  album_artist: string | null;
+  track_count: number;
+  total_duration_ms: number;
+  tracks: LocalTrackEntry[];
+}
+
+export interface LocalArtistGroup {
+  name: string;
+  track_count: number;
+  album_count: number;
+}
+
+export interface LocalLibrarySnapshot {
+  folders: string[];
+  tracks: LocalTrackEntry[];
+  albums: LocalAlbumGroup[];
+  artists: LocalArtistGroup[];
+  last_scan_unix_ms: number | null;
+  skipped_files: string[];
 }
 
 export interface InitialWorkbenchState {
@@ -230,4 +281,5 @@ export type CoreEvent =
     }
   | { event: "stream_recovered"; item: PlayableItem; position_ms: number }
   | { event: "auth_changed"; status: AuthSessionStatus }
+  | { event: "settings_changed"; settings: PlaybackSettings }
   | { event: "core_error"; message: string };

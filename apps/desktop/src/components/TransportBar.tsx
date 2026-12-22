@@ -1,25 +1,47 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type {
   AudioQualityTier,
+  LocalTrackEntry,
   LyricBundle,
+  PlayMode,
   PlayableItem,
   PlaybackProgressSnapshot,
   PlaybackSettings,
   QueueSnapshot,
   TrackQualityOption,
+  TrackSummary,
 } from "../types";
+import { formatBitrate, formatDurationMs, formatSampleRate } from "../utils/format";
+import { findActiveLyricCursor, parseLyricBundle } from "../utils/lyrics";
+import {
+  ChevronDownIcon,
+  CommentIcon,
+  DiscIcon,
+  ExpandIcon,
+  HeartIcon,
+  NextIcon,
+  PauseIcon,
+  PlayIcon,
+  PrevIcon,
+  QueueIcon,
+  RepeatAllIcon,
+  RepeatOneIcon,
+  SequentialIcon,
+  ShuffleIcon,
+  StopIcon,
+} from "./Icons";
 
 const TIER_LABELS: Record<AudioQualityTier, string> = {
   standard: "标准",
   higher: "较高",
   exhigh: "极高 (HQ)",
   lossless: "无损 (SQ)",
-  hires: "高解析度无损 (Hi-Res)",
-  jyeffect: "高清臻音 (Spatial)",
-  sky: "沉浸环绕声 (Surround)",
-  vivid: "臻音全景声 (Vivid)",
-  dolby: "杜比全景声 (Dolby)",
-  jymaster: "超清母带 (Master)",
+  hires: "Hi-Res 无损",
+  jyeffect: "高清臻音 [AI]",
+  sky: "沉浸环绕声 [AI]",
+  vivid: "臻音全景声 [AI]",
+  dolby: "杜比全景声 [AI]",
+  jymaster: "超清母带 [AI]",
 };
 
 const FALLBACK_TIERS: AudioQualityTier[] = [
@@ -35,44 +57,74 @@ const FALLBACK_TIERS: AudioQualityTier[] = [
   "jymaster",
 ];
 
-const FALLBACK_AI_TIERS = new Set<AudioQualityTier>([
-  "jyeffect",
-  "sky",
-  "vivid",
-  "dolby",
-  "jymaster",
-]);
+const AI_TIERS = new Set<AudioQualityTier>(["jyeffect", "sky", "vivid", "dolby", "jymaster"]);
 
-const TIER_BIT_DEPTH_HINT: Partial<Record<AudioQualityTier, string>> = {
-  lossless: "16-bit",
-  hires: "24-bit",
-  jyeffect: "24-bit",
-  jymaster: "24-bit",
-};
+const PLAY_MODE_ORDER: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
+
+function playModeMeta(mode: PlayMode): { label: string; Icon: typeof SequentialIcon } {
+  switch (mode) {
+    case "sequential":
+      return { label: "顺序播放", Icon: SequentialIcon };
+    case "repeat_all":
+      return { label: "列表循环", Icon: RepeatAllIcon };
+    case "repeat_one":
+      return { label: "单曲循环", Icon: RepeatOneIcon };
+    case "shuffle":
+      return { label: "随机播放", Icon: ShuffleIcon };
+  }
+}
 
 function formatQualityOptionLabel(opt: TrackQualityOption): string {
-  const originTag = opt.is_ai_remaster
-    ? "[AI]"
-    : opt.tier === "lossless" || opt.tier === "hires" || opt.tier === "jymaster"
-      ? "[原生]"
-      : "";
-  const title = originTag !== "" ? `${TIER_LABELS[opt.tier]} ${originTag}` : TIER_LABELS[opt.tier];
-  const parts: string[] = [title];
-  const bitHint = TIER_BIT_DEPTH_HINT[opt.tier];
+  const parts = [TIER_LABELS[opt.tier]];
   if (opt.sample_rate_hz !== null && opt.sample_rate_hz > 0) {
-    const khz = opt.sample_rate_hz / 1000;
-    const rateText = Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
-    parts.push(bitHint !== undefined ? `${rateText} / ${bitHint}` : rateText);
-  } else if (bitHint !== undefined) {
-    parts.push(bitHint);
-  }
-  if (bitHint === undefined && opt.bitrate_bps !== null && opt.bitrate_bps > 0 && !opt.is_ai_remaster) {
-    parts.push(`${Math.round(opt.bitrate_bps / 1000)} kbps`);
-  }
-  if (opt.size_bytes !== null && opt.size_bytes > 0) {
-    parts.push(`${(opt.size_bytes / (1024 * 1024)).toFixed(1)} MB`);
+    parts.push(formatSampleRate(opt.sample_rate_hz));
+  } else if (opt.bitrate_bps !== null && opt.bitrate_bps > 0 && !opt.is_ai_remaster) {
+    parts.push(formatBitrate(opt.bitrate_bps));
   }
   return parts.join(" · ");
+}
+
+function resolveDisplayInfo(
+  item: PlayableItem | null,
+  localTrackMap: Map<string, LocalTrackEntry>,
+): {
+  title: string;
+  artist: string;
+  coverUrl: string | null;
+  providerTrack: TrackSummary | null;
+} {
+  if (item === null) {
+    return {
+      title: "未加载曲目",
+      artist: "从曲库或本地音乐选择一首曲目开始聆听",
+      coverUrl: null,
+      providerTrack: null,
+    };
+  }
+  if (item.source_type === "local_file") {
+    const local = localTrackMap.get(item.path);
+    if (local !== undefined) {
+      return {
+        title: local.title,
+        artist: `${local.artists.join(" / ") || "未知艺人"} · ${local.format.toUpperCase()}`,
+        coverUrl: null,
+        providerTrack: null,
+      };
+    }
+    const fileName = item.title ?? item.path.split(/[\\/]/).pop() ?? item.path;
+    return {
+      title: fileName,
+      artist: "本地音频文件",
+      coverUrl: null,
+      providerTrack: null,
+    };
+  }
+  return {
+    title: item.track.title,
+    artist: item.track.artists.join(" / ") || "未知艺人",
+    coverUrl: item.track.cover_url,
+    providerTrack: item.track,
+  };
 }
 
 interface TransportBarProps {
@@ -81,8 +133,15 @@ interface TransportBarProps {
   settings: PlaybackSettings;
   lyric: LyricBundle | null;
   availableQualities: TrackQualityOption[] | null;
-  showAiQualities: boolean;
-  onShowAiQualitiesChange: (enabled: boolean) => void;
+  localTrackMap: Map<string, LocalTrackEntry>;
+  likedIds: Set<string>;
+  nowPlayingOpen: boolean;
+  drawerOpen: boolean;
+  drawerTab: "queue" | "comments";
+  onToggleNowPlaying: () => void;
+  onToggleDrawerTab: (tab: "queue" | "comments") => void;
+  onToggleLike: (track: TrackSummary) => void;
+  onCyclePlayMode: (nextMode: PlayMode) => void;
   onPause: () => void;
   onResume: () => void;
   onStop: () => void;
@@ -90,63 +149,7 @@ interface TransportBarProps {
   onNext: () => void;
   onSeek: (targetMs: number) => void;
   onQualityChange: (tier: AudioQualityTier) => void;
-  onAllowUnblockChange: (enabled: boolean) => void;
   onPlayQueueIndex: (index: number) => void;
-}
-
-function formatMs(ms: number): string {
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
-function itemLabel(item: PlayableItem | null): string {
-  if (item === null) {
-    return "未加载曲目";
-  }
-  if (item.source_type === "local_file") {
-    return item.title ?? item.path;
-  }
-  const artists = item.track.artists.join(" / ");
-  return artists !== "" ? `${item.track.title} — ${artists}` : item.track.title;
-}
-
-interface ParsedLrcLine {
-  timeMs: number;
-  text: string;
-}
-
-function parseLrcLines(raw: string): ParsedLrcLine[] {
-  const out: ParsedLrcLine[] = [];
-  const lineRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)/;
-  for (const line of raw.split(/\r?\n/)) {
-    const match = lineRegex.exec(line);
-    if (match === null) {
-      continue;
-    }
-    const min = Number.parseInt(match[1], 10);
-    const sec = Number.parseInt(match[2], 10);
-    const fracRaw = match[3] ?? "0";
-    const fracMs = Number.parseInt(fracRaw.padEnd(3, "0").slice(0, 3), 10);
-    const text = match[4].trim();
-    if (text !== "") {
-      out.push({ timeMs: (min * 60 + sec) * 1000 + fracMs, text });
-    }
-  }
-  return out.sort((a, b) => a.timeMs - b.timeMs);
-}
-
-function findActiveLyricIndex(lines: ParsedLrcLine[], positionMs: number): number {
-  let idx = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (lines[i].timeMs <= positionMs) {
-      idx = i;
-    } else {
-      break;
-    }
-  }
-  return idx;
 }
 
 export function TransportBar({
@@ -155,8 +158,15 @@ export function TransportBar({
   settings,
   lyric,
   availableQualities,
-  showAiQualities,
-  onShowAiQualitiesChange,
+  localTrackMap,
+  likedIds,
+  nowPlayingOpen,
+  drawerOpen,
+  drawerTab,
+  onToggleNowPlaying,
+  onToggleDrawerTab,
+  onToggleLike,
+  onCyclePlayMode,
   onPause,
   onResume,
   onStop,
@@ -164,7 +174,6 @@ export function TransportBar({
   onNext,
   onSeek,
   onQualityChange,
-  onAllowUnblockChange,
   onPlayQueueIndex,
 }: TransportBarProps) {
   const [draggingMs, setDraggingMs] = useState<number | null>(null);
@@ -172,19 +181,25 @@ export function TransportBar({
   const displayPosMs = draggingMs ?? progress.position_ms;
   const isPlaying = progress.phase.state === "playing";
   const isPaused = progress.phase.state === "paused";
+  const canStartFromQueue = !isPlaying && !isPaused && queue.items.length > 0;
 
-  const parsedLines = lyric !== null ? parseLrcLines(lyric.original_lrc) : [];
-  const activeIdx = findActiveLyricIndex(parsedLines, progress.position_ms);
-  const activeLine = activeIdx >= 0 ? parsedLines[activeIdx].text : null;
-  const nextLine =
-    activeIdx >= 0 && activeIdx + 1 < parsedLines.length ? parsedLines[activeIdx + 1].text : null;
+  const timeline = useMemo(() => parseLyricBundle(lyric), [lyric]);
+  const activeCursor = useMemo(
+    () => findActiveLyricCursor(timeline, progress.position_ms),
+    [timeline, progress.position_ms],
+  );
+  const activeLyricText =
+    activeCursor.lineIndex >= 0 ? timeline.lines[activeCursor.lineIndex].text : null;
+
+  const display = resolveDisplayInfo(progress.current_item, localTrackMap);
+  const isLiked = display.providerTrack !== null && likedIds.has(display.providerTrack.id);
 
   const visibleQualities =
     availableQualities !== null
-      ? availableQualities.filter((opt) => showAiQualities || !opt.is_ai_remaster)
+      ? availableQualities.filter((opt) => settings.show_ai_qualities || !opt.is_ai_remaster)
       : null;
   const visibleFallbackTiers = FALLBACK_TIERS.filter(
-    (tier) => showAiQualities || !FALLBACK_AI_TIERS.has(tier),
+    (tier) => settings.show_ai_qualities || !AI_TIERS.has(tier),
   );
   const selectedTier =
     visibleQualities !== null && visibleQualities.length > 0
@@ -195,157 +210,266 @@ export function TransportBar({
         ? settings.quality_tier
         : visibleFallbackTiers[visibleFallbackTiers.length - 1];
 
+  const currentModeIdx = PLAY_MODE_ORDER.indexOf(settings.play_mode);
+  const nextPlayMode = PLAY_MODE_ORDER[(currentModeIdx + 1) % PLAY_MODE_ORDER.length];
+  const { label: modeLabel, Icon: ModeIcon } = playModeMeta(settings.play_mode);
+
+  const progressRatio = durationMs > 0 ? Math.min(100, (displayPosMs / durationMs) * 100) : 0;
+
+  function commitSeek() {
+    if (draggingMs !== null) {
+      const target = draggingMs;
+      setDraggingMs(null);
+      onSeek(target);
+    }
+  }
+
   return (
-    <footer className="border-t border-zinc-800 bg-zinc-900/95 px-4 py-2.5 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-medium text-zinc-100">
-            {itemLabel(progress.current_item)}
-          </div>
-          {activeLine !== null && (
-            <div className="mt-0.5 truncate text-sky-300">
-              {activeLine}
-              {nextLine !== null && <span className="ml-3 text-zinc-500">{nextLine}</span>}
-              {lyric?.word_by_word_yrc !== null && lyric?.word_by_word_yrc !== undefined && (
-                <span className="ml-2 rounded bg-sky-950 px-1 text-[10px] text-sky-300">
-                  YRC
-                </span>
-              )}
+    <footer
+      className={
+        "relative z-40 grid h-[88px] shrink-0 items-center gap-4 border-t " +
+        "border-white/8 bg-[#0b0b0f]/95 px-4 backdrop-blur-md " +
+        "grid-cols-[minmax(200px,1fr)_minmax(320px,1.4fr)_minmax(220px,1fr)]"
+      }
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <button
+          type="button"
+          onClick={onToggleNowPlaying}
+          title={nowPlayingOpen ? "收起播放页" : "展开沉浸播放页"}
+          className={
+            "group relative h-12 w-12 shrink-0 overflow-hidden rounded-lg " +
+            "border border-white/10 bg-zinc-900"
+          }
+        >
+          {display.coverUrl !== null ? (
+            <img src={display.coverUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-zinc-500">
+              <DiscIcon size={22} />
             </div>
           )}
-        </div>
+          <div
+            className={
+              "absolute inset-0 flex items-center justify-center bg-black/50 " +
+              "opacity-0 transition group-hover:opacity-100"
+            }
+          >
+            {nowPlayingOpen ? (
+              <ChevronDownIcon size={16} className="text-white" />
+            ) : (
+              <ExpandIcon size={14} className="text-white" />
+            )}
+          </div>
+        </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleNowPlaying}
+              className="truncate text-left text-xs font-semibold text-zinc-100 hover:text-sky-300"
+            >
+              {display.title}
+            </button>
+            {display.providerTrack !== null && (
+              <button
+                type="button"
+                title={isLiked ? "取消喜欢" : "红心喜欢"}
+                onClick={() => {
+                  if (display.providerTrack !== null) {
+                    onToggleLike(display.providerTrack);
+                  }
+                }}
+                className={`shrink-0 p-0.5 transition ${
+                  isLiked ? "text-rose-500" : "text-zinc-500 hover:text-rose-400"
+                }`}
+              >
+                <HeartIcon size={13} filled={isLiked} />
+              </button>
+            )}
+          </div>
+          <div className="mt-0.5 truncate text-[11px] text-zinc-400">{display.artist}</div>
+          {activeLyricText !== null && (
+            <div className="mt-0.5 truncate text-[11px] text-sky-400/90">{activeLyricText}</div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex min-w-0 flex-col items-center justify-center gap-1.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onPrev}
-            className="rounded border border-zinc-700 px-2 py-1 hover:bg-zinc-800"
+            title={`播放模式: ${modeLabel} (点击切换)`}
+            onClick={() => onCyclePlayMode(nextPlayMode)}
+            className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
+              settings.play_mode === "sequential"
+                ? "text-zinc-400 hover:bg-white/8 hover:text-zinc-100"
+                : "bg-sky-500/15 text-sky-300 hover:bg-sky-500/25"
+            }`}
           >
-            上一首
+            <ModeIcon size={15} />
           </button>
+
+          <button
+            type="button"
+            title="上一首"
+            onClick={onPrev}
+            className={
+              "flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 " +
+              "transition hover:bg-white/8 hover:text-white"
+            }
+          >
+            <PrevIcon size={16} />
+          </button>
+
           {isPlaying ? (
             <button
               type="button"
+              title="暂停"
               onClick={onPause}
-              className="rounded bg-amber-700 px-3 py-1 font-medium text-white hover:bg-amber-600"
+              className={
+                "flex h-9 w-9 items-center justify-center rounded-full bg-zinc-100 " +
+                "text-zinc-950 shadow transition hover:scale-105 hover:bg-white"
+              }
             >
-              暂停
+              <PauseIcon size={16} />
             </button>
           ) : (
             <button
               type="button"
-              disabled={!isPaused}
-              onClick={onResume}
+              title="播放 / 恢复"
+              disabled={!isPaused && !canStartFromQueue}
+              onClick={() => {
+                if (isPaused) {
+                  onResume();
+                } else if (canStartFromQueue) {
+                  onPlayQueueIndex(queue.current_index ?? 0);
+                }
+              }}
               className={
-                "rounded bg-emerald-700 px-3 py-1 font-medium text-white " +
-                "hover:bg-emerald-600 disabled:opacity-40"
+                "flex h-9 w-9 items-center justify-center rounded-full bg-sky-500 " +
+                "text-zinc-950 shadow transition hover:scale-105 hover:bg-sky-400 disabled:opacity-35"
               }
             >
-              继续
+              <PlayIcon size={16} />
             </button>
           )}
+
           <button
             type="button"
-            onClick={onStop}
-            className="rounded border border-zinc-700 px-2 py-1 hover:bg-zinc-800"
-          >
-            停止
-          </button>
-          <button
-            type="button"
+            title="下一首"
             onClick={onNext}
-            className="rounded border border-zinc-700 px-2 py-1 hover:bg-zinc-800"
+            className={
+              "flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 " +
+              "transition hover:bg-white/8 hover:text-white"
+            }
           >
-            下一首
+            <NextIcon size={16} />
+          </button>
+
+          <button
+            type="button"
+            title="停止播放"
+            onClick={onStop}
+            className={
+              "flex h-7 w-7 items-center justify-center rounded-full text-zinc-400 " +
+              "transition hover:bg-white/8 hover:text-zinc-100"
+            }
+          >
+            <StopIcon size={14} />
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <select
-            value={selectedTier}
-            onChange={(e) => onQualityChange(e.target.value as AudioQualityTier)}
-            className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1"
-          >
-            {visibleQualities !== null && visibleQualities.length > 0
-              ? visibleQualities.map((opt) => (
-                  <option key={opt.tier} value={opt.tier}>
-                    {formatQualityOptionLabel(opt)}
-                  </option>
-                ))
-              : visibleFallbackTiers.map((tier) => (
-                  <option key={tier} value={tier}>
-                    {TIER_LABELS[tier]} (默认偏好)
-                  </option>
-                ))}
-          </select>
-
-          <label className="flex items-center gap-1 text-zinc-300">
-            <input
-              type="checkbox"
-              checked={showAiQualities}
-              onChange={(e) => onShowAiQualitiesChange(e.target.checked)}
-            />
-            <span>显示 AI 音质</span>
-          </label>
-
-          <label className="flex items-center gap-1 text-zinc-300">
-            <input
-              type="checkbox"
-              checked={settings.allow_unblock}
-              onChange={(e) => onAllowUnblockChange(e.target.checked)}
-            />
-            <span>允许灰歌替换</span>
-          </label>
+        <div className="flex w-full max-w-xl items-center gap-2.5 text-[11px]">
+          <span className="w-10 text-right tabular-nums font-mono text-zinc-400">
+            {formatDurationMs(displayPosMs)}
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(durationMs, 1)}
+            value={Math.min(displayPosMs, Math.max(durationMs, 1))}
+            disabled={durationMs <= 0}
+            onChange={(e) => setDraggingMs(Number(e.target.value))}
+            onPointerUp={commitSeek}
+            onKeyUp={commitSeek}
+            style={{
+              background:
+                `linear-gradient(90deg, #38bdf8 ${progressRatio}%, ` +
+                `rgba(255,255,255,0.14) ${progressRatio}%)`,
+            }}
+            className="range-slider h-1 flex-1 rounded-full"
+          />
+          <span className="w-10 tabular-nums font-mono text-zinc-500">
+            {formatDurationMs(durationMs)}
+          </span>
         </div>
       </div>
 
-      <div className="mt-2 flex items-center gap-2">
-        <span className="w-10 font-mono text-zinc-400">{formatMs(displayPosMs)}</span>
-        <input
-          type="range"
-          min={0}
-          max={Math.max(durationMs, 1)}
-          value={Math.min(displayPosMs, Math.max(durationMs, 1))}
-          disabled={durationMs <= 0}
-          onChange={(e) => setDraggingMs(Number(e.target.value))}
-          onMouseUp={() => {
-            if (draggingMs !== null) {
-              const target = draggingMs;
-              setDraggingMs(null);
-              onSeek(target);
-            }
-          }}
-          onKeyUp={() => {
-            if (draggingMs !== null) {
-              const target = draggingMs;
-              setDraggingMs(null);
-              onSeek(target);
-            }
-          }}
-          className="flex-1 accent-sky-500"
-        />
-        <span className="w-10 text-right font-mono text-zinc-400">{formatMs(durationMs)}</span>
-      </div>
+      <div className="flex min-w-0 items-center justify-end gap-2">
+        <select
+          value={selectedTier}
+          onChange={(e) => onQualityChange(e.target.value as AudioQualityTier)}
+          title="切换音质档位"
+          className={
+            "max-w-40 truncate rounded-lg border border-white/10 bg-[#111114] " +
+            "px-2.5 py-1.5 text-[11px] text-zinc-200 outline-none focus:border-sky-500/50"
+          }
+        >
+          {visibleQualities !== null && visibleQualities.length > 0
+            ? visibleQualities.map((opt) => (
+                <option key={opt.tier} value={opt.tier}>
+                  {formatQualityOptionLabel(opt)}
+                </option>
+              ))
+            : visibleFallbackTiers.map((tier) => (
+                <option key={tier} value={tier}>
+                  {TIER_LABELS[tier]}
+                </option>
+              ))}
+        </select>
 
-      {queue.items.length > 0 && (
-        <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
-          <span className="shrink-0 text-zinc-500">队列 ({queue.items.length}):</span>
-          {queue.items.slice(0, 12).map((item, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => onPlayQueueIndex(idx)}
-              className={`max-w-44 shrink-0 truncate rounded px-2 py-0.5 ${
-                queue.current_index === idx
-                  ? "bg-sky-800 text-white"
-                  : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
-              }`}
-            >
-              {idx + 1}. {itemLabel(item)}
-            </button>
-          ))}
-        </div>
-      )}
+        <button
+          type="button"
+          title="播放队列"
+          onClick={() => onToggleDrawerTab("queue")}
+          className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] transition ${
+            drawerOpen && drawerTab === "queue"
+              ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
+              : "border-white/10 bg-[#111114] text-zinc-300 hover:bg-zinc-900"
+          }`}
+        >
+          <QueueIcon size={14} />
+          <span className="tabular-nums font-mono">{queue.items.length}</span>
+        </button>
+
+        <button
+          type="button"
+          title="评论区"
+          onClick={() => onToggleDrawerTab("comments")}
+          className={`flex items-center justify-center rounded-lg border p-1.5 transition ${
+            drawerOpen && drawerTab === "comments"
+              ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
+              : "border-white/10 bg-[#111114] text-zinc-300 hover:bg-zinc-900"
+          }`}
+        >
+          <CommentIcon size={15} />
+        </button>
+
+        <button
+          type="button"
+          title={nowPlayingOpen ? "收起播放页" : "打开沉浸播放页"}
+          onClick={onToggleNowPlaying}
+          className={`flex items-center justify-center rounded-lg border p-1.5 transition ${
+            nowPlayingOpen
+              ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
+              : "border-white/10 bg-[#111114] text-zinc-300 hover:bg-zinc-900"
+          }`}
+        >
+          {nowPlayingOpen ? <ChevronDownIcon size={15} /> : <ExpandIcon size={15} />}
+        </button>
+      </div>
     </footer>
   );
 }

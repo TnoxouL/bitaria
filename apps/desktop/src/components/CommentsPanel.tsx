@@ -29,6 +29,19 @@ function formatCommentTime(ms: number): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function resourceTypeLabel(type: CommentResourceType): string {
+  switch (type) {
+    case "track":
+      return "单曲";
+    case "playlist":
+      return "歌单";
+    case "album":
+      return "专辑";
+    case "podcast":
+      return "播客";
+  }
+}
+
 export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
   const [sort, setSort] = useState<CommentSortOrder>("hot");
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -106,28 +119,34 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
 
   if (target === null) {
     return (
-      <div className="rounded bg-zinc-900/60 p-2 text-zinc-500">
-        播放歌曲或点击曲目旁的“评论”查看热评与楼层回复
+      <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-zinc-500">
+        播放线上曲目或点击歌曲、歌单、专辑旁的“评论”按钮查看热评与楼层回复
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex items-center justify-between gap-1">
-        <span className="truncate font-medium text-zinc-200">
-          {target.title} ({total})
-        </span>
-        <div className="flex shrink-0 gap-1">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center justify-between gap-2 border-b border-white/8 px-4 py-2.5 text-xs">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
+              {resourceTypeLabel(target.resourceType)}
+            </span>
+            <span className="truncate font-medium text-zinc-100">{target.title}</span>
+          </div>
+          <div className="mt-0.5 tabular-nums text-[10px] text-zinc-500">共 {total} 条评论</div>
+        </div>
+        <div className="flex shrink-0 gap-1 rounded-lg border border-white/8 bg-zinc-900 p-0.5">
           {(["hot", "latest", "recommend"] as const).map((mode) => (
             <button
               key={mode}
               type="button"
               onClick={() => setSort(mode)}
-              className={`rounded px-1.5 py-0.5 text-[10px] ${
+              className={`rounded-md px-2 py-1 text-[10px] transition ${
                 sort === mode
-                  ? "bg-sky-700 text-white"
-                  : "bg-zinc-900 text-zinc-400 hover:bg-zinc-800"
+                  ? "bg-sky-600 font-medium text-white"
+                  : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
               {mode === "hot" ? "最热" : mode === "latest" ? "最新" : "推荐"}
@@ -136,44 +155,57 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-        {loading && comments.length === 0 && <div className="text-zinc-500">加载评论中...</div>}
-        {!loading && comments.length === 0 && <div className="text-zinc-500">暂无评论</div>}
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+        {loading && comments.length === 0 && (
+          <div className="py-8 text-center text-xs text-zinc-500">加载评论中...</div>
+        )}
+        {!loading && comments.length === 0 && (
+          <div className="py-8 text-center text-xs text-zinc-500">暂无评论</div>
+        )}
         {comments.map((item) => {
           const floor = floorMap[item.comment_id];
           return (
             <div
               key={item.comment_id}
-              className="rounded border border-zinc-800/80 bg-zinc-900/70 p-2 text-[11px]"
+              className="rounded-xl border border-white/8 bg-zinc-900/60 p-3 text-xs"
             >
-              <div className="flex items-center justify-between text-[10px] text-zinc-400">
-                <span className="truncate font-medium text-zinc-300">{item.nickname}</span>
-                <span className="shrink-0">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                <div className="flex min-w-0 items-center gap-2">
+                  {item.avatar_url && (
+                    <img
+                      src={item.avatar_url}
+                      alt=""
+                      className="h-5 w-5 shrink-0 rounded-full object-cover"
+                    />
+                  )}
+                  <span className="truncate font-medium text-zinc-200">{item.nickname}</span>
+                </div>
+                <span className="shrink-0 tabular-nums text-[10px] text-zinc-500">
                   {formatCommentTime(item.time_ms)} · 赞 {item.liked_count}
                 </span>
               </div>
-              <div className="mt-1 whitespace-pre-wrap break-words text-zinc-200">
+              <div className="mt-2 whitespace-pre-wrap break-words leading-relaxed text-zinc-200">
                 {item.content}
               </div>
               {item.reply_count > 0 && floor === undefined && (
                 <button
                   type="button"
                   onClick={() => void loadFloor(item.comment_id)}
-                  className="mt-1 text-[10px] text-sky-400 hover:underline"
+                  className="mt-2 text-[11px] text-sky-400 hover:text-sky-300 hover:underline"
                 >
-                  展开回复 ({item.reply_count})
+                  展开楼层回复 ({item.reply_count})
                 </button>
               )}
               {floor !== undefined && (
-                <div className="mt-1.5 space-y-1 border-l-2 border-zinc-700 pl-2">
+                <div className="mt-2.5 space-y-1.5 border-l-2 border-sky-500/40 pl-2.5">
                   {floor.comments.map((reply) => (
-                    <div key={reply.comment_id} className="text-[10px] text-zinc-300">
+                    <div key={reply.comment_id} className="text-[11px] leading-relaxed text-zinc-300">
                       <span className="font-medium text-zinc-400">{reply.nickname}: </span>
                       <span>{reply.content}</span>
                     </div>
                   ))}
                   {floor.comments.length === 0 && (
-                    <div className="text-[10px] text-zinc-500">暂无更多楼层回复</div>
+                    <div className="text-[11px] text-zinc-500">暂无更多楼层回复</div>
                   )}
                 </div>
               )}
@@ -185,7 +217,10 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
             type="button"
             disabled={loading}
             onClick={() => void loadComments(target, sort, pageNo + 1, cursor, true)}
-            className="w-full rounded border border-zinc-700 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+            className={
+              "w-full rounded-lg border border-white/10 bg-zinc-900 py-2 " +
+              "text-xs text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-40"
+            }
           >
             {loading ? "加载中..." : "加载更多评论"}
           </button>

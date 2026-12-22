@@ -1,21 +1,33 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { bitariaApi, subscribeCoreEvents } from "./api";
-import { AuthPanel } from "./components/AuthPanel";
 import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
-import { LibraryPanel } from "./components/LibraryPanel";
+import { CloseIcon, CommentIcon, QueueIcon } from "./components/Icons";
+import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
+import { LocalLibraryView } from "./components/LocalLibraryView";
+import { NowPlayingView } from "./components/NowPlayingView";
+import { PlaylistModal, type PlaylistModalState } from "./components/PlaylistModal";
+import { QueueDrawer } from "./components/QueueDrawer";
+import { SettingsView } from "./components/SettingsView";
+import { Sidebar, type NavView } from "./components/Sidebar";
 import { SignalPathBar } from "./components/SignalPathBar";
 import { TransportBar } from "./components/TransportBar";
 import type {
   AudioQualityTier,
   AuthSessionStatus,
+  LocalLibrarySnapshot,
+  LocalTrackEntry,
   LyricBundle,
+  PlayMode,
   PlayableItem,
   PlaybackProgressSnapshot,
   PlaybackSettings,
+  PlaylistSummary,
   QueueSnapshot,
+  SearchCategory,
   TrackQualityOption,
   TrackSummary,
 } from "./types";
+import { localTrackToPlayableItem } from "./utils/format";
 
 const EMPTY_PROGRESS: PlaybackProgressSnapshot = {
   phase: { state: "idle" },
@@ -40,26 +52,63 @@ const DEFAULT_SETTINGS: PlaybackSettings = {
   quality_tier: "hires",
   allow_unblock: false,
   scrobble_enabled: false,
+  play_mode: "sequential",
+  show_ai_qualities: false,
+  close_to_tray: true,
+  global_media_keys_enabled: true,
+  local_folders: [],
+};
+
+const EMPTY_LOCAL_LIBRARY: LocalLibrarySnapshot = {
+  folders: [],
+  tracks: [],
+  albums: [],
+  artists: [],
+  last_scan_unix_ms: null,
+  skipped_files: [],
 };
 
 export function App() {
   const [progress, setProgress] = useState<PlaybackProgressSnapshot>(EMPTY_PROGRESS);
-  const [queue, setQueue] = useState<QueueSnapshot>({ items: [], current_index: null });
+  const [queue, setQueue] = useState<QueueSnapshot>({
+    items: [],
+    current_index: null,
+    play_mode: "sequential",
+  });
   const [settings, setSettings] = useState<PlaybackSettings>(DEFAULT_SETTINGS);
   const [auth, setAuth] = useState<AuthSessionStatus | null>(null);
+  const [userPlaylists, setUserPlaylists] = useState<PlaylistSummary[]>([]);
+  const [localLibrary, setLocalLibrary] = useState<LocalLibrarySnapshot>(EMPTY_LOCAL_LIBRARY);
+  const [localBusy, setLocalBusy] = useState<boolean>(false);
   const [lyric, setLyric] = useState<LyricBundle | null>(null);
   const [availableQualities, setAvailableQualities] = useState<TrackQualityOption[] | null>(null);
-  const [showAiQualities, setShowAiQualities] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem("bitaria.show_ai_qualities") === "true";
-    } catch {
-      return false;
-    }
-  });
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
-  const [asideTab, setAsideTab] = useState<"lyric" | "comments">("lyric");
-  const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const [activeView, setActiveView] = useState<NavView>("search");
+  const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
+  const [navRequest, setNavRequest] = useState<LibraryNavigationRequest>({
+    view: "search",
+    seq: 1,
+  });
+  const [playlistRefreshSeq, setPlaylistRefreshSeq] = useState<number>(0);
+
+  const [searchKeywords, setSearchKeywords] = useState<string>("");
+  const [searchCategory, setSearchCategory] = useState<SearchCategory>("track");
+
+  const [nowPlayingOpen, setNowPlayingOpen] = useState<boolean>(false);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [drawerTab, setDrawerTab] = useState<"queue" | "comments">("queue");
+  const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
+  const [modal, setModal] = useState<PlaylistModalState>(null);
+
+  const localTrackMap = useMemo(() => {
+    const map = new Map<string, LocalTrackEntry>();
+    for (const track of localLibrary.tracks) {
+      map.set(track.path, track);
+    }
+    return map;
+  }, [localLibrary.tracks]);
 
   const refreshLikedIds = useCallback((status: AuthSessionStatus | null) => {
     if (status === null || !status.logged_in) {
@@ -70,6 +119,18 @@ export function App() {
     void bitariaApi
       .likedIds(uid)
       .then((ids) => setLikedIds(new Set(ids)))
+      .catch(() => {});
+  }, []);
+
+  const refreshUserPlaylists = useCallback((status: AuthSessionStatus | null) => {
+    if (status === null || !status.logged_in) {
+      setUserPlaylists([]);
+      return;
+    }
+    const uid = status.user_id !== null ? String(status.user_id) : null;
+    void bitariaApi
+      .userPlaylists(uid, 100, 0)
+      .then(setUserPlaylists)
       .catch(() => {});
   }, []);
 
@@ -101,6 +162,9 @@ export function App() {
         setProgress(init.progress);
         setQueue(init.queue);
         setSettings(init.settings);
+        if (init.progress.current_item !== null) {
+          loadLyricForItem(init.progress.current_item);
+        }
       })
       .catch((err: unknown) => setStatusMessage(`初始化失败: ${String(err)}`));
 
@@ -109,8 +173,14 @@ export function App() {
       .then((status) => {
         setAuth(status);
         refreshLikedIds(status);
+        refreshUserPlaylists(status);
       })
       .catch(() => setAuth(null));
+
+    void bitariaApi
+      .getLocalLibrary()
+      .then(setLocalLibrary)
+      .catch(() => {});
 
     let unlisten: (() => void) | null = null;
     void subscribeCoreEvents((evt) => {
@@ -124,6 +194,10 @@ export function App() {
       } else if (evt.event === "auth_changed") {
         setAuth(evt.status);
         refreshLikedIds(evt.status);
+        refreshUserPlaylists(evt.status);
+      } else if (evt.event === "settings_changed") {
+        setSettings(evt.settings);
+        setQueue((prev) => ({ ...prev, play_mode: evt.settings.play_mode }));
       } else if (evt.event === "core_error") {
         setStatusMessage(evt.message);
       }
@@ -136,7 +210,60 @@ export function App() {
         unlisten();
       }
     };
-  }, [loadLyricForItem, refreshLikedIds]);
+  }, [loadLyricForItem, refreshLikedIds, refreshUserPlaylists]);
+
+  const handleAuthUpdated = useCallback(
+    (next: AuthSessionStatus) => {
+      setAuth(next);
+      refreshLikedIds(next);
+      refreshUserPlaylists(next);
+    },
+    [refreshLikedIds, refreshUserPlaylists],
+  );
+
+  const runTransport = useCallback(
+    (action: Promise<PlaybackProgressSnapshot>, label: string) => {
+      void action
+        .then(setProgress)
+        .catch((err: unknown) => setStatusMessage(`${label}失败: ${String(err)}`));
+    },
+    [],
+  );
+
+  function handleSelectView(view: Exclude<NavView, "playlist_detail">) {
+    setActiveView(view);
+    setActivePlaylistId(null);
+    setNowPlayingOpen(false);
+    if (view !== "local" && view !== "settings") {
+      setNavRequest((prev) => ({ view, seq: prev.seq + 1 }));
+    }
+  }
+
+  function handleSelectPlaylist(playlist: PlaylistSummary) {
+    setActiveView("playlist_detail");
+    setActivePlaylistId(playlist.id);
+    setNowPlayingOpen(false);
+    setNavRequest((prev) => ({
+      view: "playlist_detail",
+      playlistId: playlist.id,
+      seq: prev.seq + 1,
+    }));
+  }
+
+  function handleTopSearchSubmit() {
+    if (searchKeywords.trim() === "") {
+      return;
+    }
+    setActiveView("search");
+    setActivePlaylistId(null);
+    setNowPlayingOpen(false);
+    setNavRequest((prev) => ({
+      view: "search",
+      searchKeywords: searchKeywords.trim(),
+      searchCategory,
+      seq: prev.seq + 1,
+    }));
+  }
 
   function handleToggleLike(track: TrackSummary) {
     const nextLike = !likedIds.has(track.id);
@@ -159,7 +286,17 @@ export function App() {
 
   function handleOpenComments(target: CommentTarget) {
     setCommentTarget(target);
-    setAsideTab("comments");
+    setDrawerTab("comments");
+    setDrawerOpen(true);
+  }
+
+  function handleToggleDrawerTab(tab: "queue" | "comments") {
+    if (drawerOpen && drawerTab === tab) {
+      setDrawerOpen(false);
+    } else {
+      setDrawerTab(tab);
+      setDrawerOpen(true);
+    }
   }
 
   function handlePlayTracks(tracks: TrackSummary[], startIndex: number) {
@@ -167,7 +304,7 @@ export function App() {
       source_type: "provider_track",
       track,
     }));
-    setQueue({ items, current_index: startIndex });
+    setQueue((prev) => ({ ...prev, items, current_index: startIndex }));
     setStatusMessage(null);
     void bitariaApi
       .replaceQueueAndPlay(items, startIndex)
@@ -178,16 +315,31 @@ export function App() {
       .catch((err: unknown) => setStatusMessage(`起播失败: ${String(err)}`));
   }
 
-  function handlePlayLocalFile(path: string) {
+  function handlePlayLocalTracks(tracks: LocalTrackEntry[], startIndex: number) {
+    const items: PlayableItem[] = tracks.map(localTrackToPlayableItem);
+    setQueue((prev) => ({ ...prev, items, current_index: startIndex }));
+    setStatusMessage(null);
+    void bitariaApi
+      .replaceQueueAndPlay(items, startIndex)
+      .then((snap) => {
+        setProgress(snap);
+        setLyric(null);
+        setAvailableQualities(null);
+      })
+      .catch((err: unknown) => setStatusMessage(`本地播放失败: ${String(err)}`));
+  }
+
+  function handlePlayLocalFilePath(path: string) {
     setStatusMessage(null);
     void bitariaApi
       .playLocalFile(path)
       .then((snap) => {
         setProgress(snap);
-        setQueue({
+        setQueue((prev) => ({
+          ...prev,
           items: [{ source_type: "local_file", path, title: null }],
           current_index: 0,
-        });
+        }));
         setLyric(null);
         setAvailableQualities(null);
       })
@@ -214,105 +366,299 @@ export function App() {
       .catch((err: unknown) => setStatusMessage(`切换音质失败: ${String(err)}`));
   }
 
+  function handleShowAiQualitiesChange(enabled: boolean) {
+    void bitariaApi
+      .setShowAiQualities(enabled)
+      .then((next) => {
+        setSettings(next);
+        setStatusMessage(
+          enabled
+            ? "已显示 AI 增强音质（高清臻音 / 沉浸环绕声 / 全景声 / 杜比 / 母带）"
+            : "已隐藏 AI 增强音质，仅显示纯净音质档位",
+        );
+      })
+      .catch((err: unknown) => setStatusMessage(`更新 AI 音质设置失败: ${String(err)}`));
+  }
+
   function handleAllowUnblockChange(enabled: boolean) {
     void bitariaApi
       .setAllowUnblock(enabled)
       .then((next) => {
         setSettings(next);
-        setStatusMessage(enabled ? "已开启可选灰歌替换（命中将显著标注）" : "已关闭灰歌替换");
+        setStatusMessage(enabled ? "已开启灰歌替换（命中将显著标注）" : "已关闭灰歌替换");
       })
       .catch((err: unknown) => setStatusMessage(`切换灰歌替换失败: ${String(err)}`));
   }
 
-  function handleShowAiQualitiesChange(enabled: boolean) {
-    setShowAiQualities(enabled);
+  function handleScrobbleChange(enabled: boolean) {
+    void bitariaApi
+      .setScrobbleEnabled(enabled)
+      .then((next) => {
+        setSettings(next);
+        setStatusMessage(enabled ? "已开启听歌打卡" : "已关闭听歌打卡");
+      })
+      .catch((err: unknown) => setStatusMessage(`更新打卡设置失败: ${String(err)}`));
+  }
+
+  function handleCloseToTrayChange(enabled: boolean) {
+    void bitariaApi
+      .setCloseToTray(enabled)
+      .then((next) => {
+        setSettings(next);
+        setStatusMessage(enabled ? "关闭窗口时将最小化到系统托盘" : "关闭窗口时将直接退出");
+      })
+      .catch((err: unknown) => setStatusMessage(`更新托盘设置失败: ${String(err)}`));
+  }
+
+  function handleGlobalMediaKeysChange(enabled: boolean) {
+    void bitariaApi
+      .setGlobalMediaKeysEnabled(enabled)
+      .then((next) => {
+        setSettings(next);
+        setStatusMessage(enabled ? "已启用全局媒体快捷键" : "已禁用全局媒体快捷键");
+      })
+      .catch((err: unknown) => setStatusMessage(`更新快捷键设置失败: ${String(err)}`));
+  }
+
+  function handleCyclePlayMode(nextMode: PlayMode) {
+    void bitariaApi
+      .setPlayMode(nextMode)
+      .then((next) => {
+        setSettings(next);
+        setQueue((prev) => ({ ...prev, play_mode: next.play_mode }));
+      })
+      .catch((err: unknown) => setStatusMessage(`切换播放模式失败: ${String(err)}`));
+  }
+
+  async function handleAddLocalFolder(path: string) {
+    setLocalBusy(true);
     try {
-      window.localStorage.setItem("bitaria.show_ai_qualities", String(enabled));
-    } catch {
-      void 0;
+      const snap = await bitariaApi.addLocalFolder(path);
+      setLocalLibrary(snap);
+      setSettings((prev) => ({ ...prev, local_folders: snap.folders }));
+      setStatusMessage(`已添加目录并扫描完成 (${snap.tracks.length} 首曲目)`);
+    } catch (err: unknown) {
+      setStatusMessage(`添加目录失败: ${String(err)}`);
+    } finally {
+      setLocalBusy(false);
     }
-    setStatusMessage(
-      enabled
-        ? "已显示 AI 增强音质（高清臻音 / 沉浸环绕声 / 全景声 / 杜比）"
-        : "已隐藏 AI 增强音质，仅显示纯净音质档位",
-    );
+  }
+
+  async function handleRemoveLocalFolder(path: string) {
+    setLocalBusy(true);
+    try {
+      const snap = await bitariaApi.removeLocalFolder(path);
+      setLocalLibrary(snap);
+      setSettings((prev) => ({ ...prev, local_folders: snap.folders }));
+      setStatusMessage(`已移除目录并刷新本地曲库 (${snap.tracks.length} 首曲目)`);
+    } catch (err: unknown) {
+      setStatusMessage(`移除目录失败: ${String(err)}`);
+    } finally {
+      setLocalBusy(false);
+    }
+  }
+
+  async function handleScanLocalLibrary() {
+    setLocalBusy(true);
+    try {
+      const snap = await bitariaApi.scanLocalLibrary();
+      setLocalLibrary(snap);
+      setStatusMessage(`本地曲库扫描完成: ${snap.tracks.length} 首 / ${snap.albums.length} 专辑`);
+    } catch (err: unknown) {
+      setStatusMessage(`扫描本地曲库失败: ${String(err)}`);
+    } finally {
+      setLocalBusy(false);
+    }
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="flex h-screen flex-col overflow-hidden bg-[#09090b] text-zinc-100">
       <SignalPathBar
         phase={progress.phase}
+        currentItem={progress.current_item}
         signalPath={progress.signal_path}
         statusMessage={statusMessage}
+        onDismissStatus={() => setStatusMessage(null)}
+        auth={auth}
+        searchKeywords={searchKeywords}
+        searchCategory={searchCategory}
+        onSearchKeywordsChange={setSearchKeywords}
+        onSearchCategoryChange={setSearchCategory}
+        onSearchSubmit={handleTopSearchSubmit}
+        onOpenSettings={() => handleSelectView("settings")}
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="flex w-80 shrink-0 flex-col overflow-hidden border-r border-zinc-800 bg-zinc-950">
-          <AuthPanel
-            auth={auth}
-            onAuthUpdated={(next) => {
-              setAuth(next);
-              refreshLikedIds(next);
-            }}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <Sidebar
+          activeView={activeView}
+          activePlaylistId={activePlaylistId}
+          auth={auth}
+          playlists={userPlaylists}
+          onSelectView={handleSelectView}
+          onSelectPlaylist={handleSelectPlaylist}
+          onCreatePlaylist={() => setModal({ mode: "create" })}
+          onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
+          onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}
+        />
+
+        {activeView === "local" ? (
+          <LocalLibraryView
+            snapshot={localLibrary}
+            busy={localBusy}
+            onAddFolder={handleAddLocalFolder}
+            onRemoveFolder={handleRemoveLocalFolder}
+            onScanLibrary={handleScanLocalLibrary}
+            onPlayLocalTracks={handlePlayLocalTracks}
+            onPlayLocalFilePath={handlePlayLocalFilePath}
+            onEnqueueItem={handleEnqueueItem}
             onNotice={setStatusMessage}
           />
-          <div className="flex gap-1 border-b border-zinc-800 px-3 py-1.5 text-xs">
+        ) : activeView === "settings" ? (
+          <SettingsView
+            settings={settings}
+            auth={auth}
+            localBusy={localBusy}
+            onQualityChange={handleQualityChange}
+            onShowAiQualitiesChange={handleShowAiQualitiesChange}
+            onAllowUnblockChange={handleAllowUnblockChange}
+            onScrobbleChange={handleScrobbleChange}
+            onCloseToTrayChange={handleCloseToTrayChange}
+            onGlobalMediaKeysChange={handleGlobalMediaKeysChange}
+            onAddLocalFolder={handleAddLocalFolder}
+            onRemoveLocalFolder={handleRemoveLocalFolder}
+            onScanLocalLibrary={handleScanLocalLibrary}
+            onAuthUpdated={handleAuthUpdated}
+            onNotice={setStatusMessage}
+          />
+        ) : (
+          <LibraryPanel
+            navRequest={navRequest}
+            playlistRefreshSeq={playlistRefreshSeq}
+            auth={auth}
+            likedIds={likedIds}
+            onToggleLike={handleToggleLike}
+            onOpenComments={handleOpenComments}
+            onPlayTracks={handlePlayTracks}
+            onEnqueueItem={handleEnqueueItem}
+            onAddToPlaylist={(track) => setModal({ mode: "add_track", tracks: [track] })}
+            onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
+            onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}
+            onPlaylistMutated={() => refreshUserPlaylists(auth)}
+            onNotice={setStatusMessage}
+          />
+        )}
+      </div>
+
+      <NowPlayingView
+        open={nowPlayingOpen}
+        progress={progress}
+        settings={settings}
+        lyric={lyric}
+        availableQualities={availableQualities}
+        localTrackMap={localTrackMap}
+        likedIds={likedIds}
+        onClose={() => setNowPlayingOpen(false)}
+        onSeek={(ms) => runTransport(bitariaApi.seekPlayback(ms), "跳转进度")}
+        onQualityChange={handleQualityChange}
+        onToggleLike={handleToggleLike}
+        onOpenComments={(track) =>
+          handleOpenComments({
+            resourceType: track.is_podcast ? "podcast" : "track",
+            resourceId: track.id,
+            title: track.title,
+          })
+        }
+        onAddToPlaylist={(track) => setModal({ mode: "add_track", tracks: [track] })}
+      />
+
+      {drawerOpen && (
+        <aside
+          className={
+            "fixed bottom-[88px] right-0 top-14 z-40 flex w-96 max-w-full flex-col " +
+            "border-l border-white/10 bg-[#0d0d12]/95 shadow-2xl shadow-black/80 backdrop-blur-xl"
+          }
+        >
+          <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/8 px-3">
+            <div className="flex gap-1 rounded-lg border border-white/8 bg-zinc-900/70 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setDrawerTab("queue")}
+                className={`flex items-center gap-1.5 rounded-md px-3 py-1 transition ${
+                  drawerTab === "queue"
+                    ? "bg-sky-600 font-medium text-white"
+                    : "text-zinc-400 hover:text-zinc-100"
+                }`}
+              >
+                <QueueIcon size={13} />
+                <span>播放队列 ({queue.items.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerTab("comments")}
+                className={`flex items-center gap-1.5 rounded-md px-3 py-1 transition ${
+                  drawerTab === "comments"
+                    ? "bg-sky-600 font-medium text-white"
+                    : "text-zinc-400 hover:text-zinc-100"
+                }`}
+              >
+                <CommentIcon size={13} />
+                <span>评论区</span>
+              </button>
+            </div>
             <button
               type="button"
-              onClick={() => setAsideTab("lyric")}
-              className={`rounded px-2 py-0.5 ${
-                asideTab === "lyric"
-                  ? "bg-sky-700 font-medium text-white"
-                  : "bg-zinc-900 text-zinc-400 hover:bg-zinc-800"
-              }`}
+              onClick={() => setDrawerOpen(false)}
+              title="关闭抽屉"
+              className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
             >
-              歌词预览
-            </button>
-            <button
-              type="button"
-              onClick={() => setAsideTab("comments")}
-              className={`rounded px-2 py-0.5 ${
-                asideTab === "comments"
-                  ? "bg-sky-700 font-medium text-white"
-                  : "bg-zinc-900 text-zinc-400 hover:bg-zinc-800"
-              }`}
-            >
-              评论区
+              <CloseIcon size={15} />
             </button>
           </div>
-          <section className="flex min-h-0 flex-1 flex-col gap-1.5 p-3 text-xs text-zinc-400">
-            {asideTab === "lyric" ? (
-              lyric !== null && lyric.original_lrc.trim() !== "" ? (
-                <pre
-                  className={
-                    "min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded " +
-                    "bg-zinc-900 p-2 font-sans text-[11px] leading-relaxed text-zinc-300"
-                  }
-                >
-                  {lyric.original_lrc}
-                  {lyric.translated_lrc !== null ? `\n\n--- 翻译 ---\n${lyric.translated_lrc}` : ""}
-                </pre>
-              ) : (
-                <div className="rounded bg-zinc-900/60 p-2 text-zinc-500">
-                  播放网易云曲目时自动加载双语/逐字歌词
-                </div>
-              )
-            ) : (
-              <CommentsPanel target={commentTarget} onNotice={setStatusMessage} />
-            )}
-          </section>
-        </aside>
 
-        <LibraryPanel
-          likedIds={likedIds}
-          onToggleLike={handleToggleLike}
-          onOpenComments={handleOpenComments}
-          onPlayTracks={handlePlayTracks}
-          onPlayLocalFile={handlePlayLocalFile}
-          onEnqueueItem={handleEnqueueItem}
-          onNotice={setStatusMessage}
-        />
-      </div>
+          {drawerTab === "queue" ? (
+            <QueueDrawer
+              queue={queue}
+              playMode={settings.play_mode}
+              localTrackMap={localTrackMap}
+              onPlayQueueIndex={(idx) => runTransport(bitariaApi.playQueueIndex(idx), "播放队列曲目")}
+              onStop={() => runTransport(bitariaApi.stopPlayback(), "停止播放")}
+            />
+          ) : (
+            <CommentsPanel target={commentTarget} onNotice={setStatusMessage} />
+          )}
+        </aside>
+      )}
+
+      <PlaylistModal
+        modal={modal}
+        auth={auth}
+        playlists={userPlaylists}
+        onClose={() => setModal(null)}
+        onSwitchToCreate={() => setModal({ mode: "create" })}
+        onCreated={(created) => {
+          refreshUserPlaylists(auth);
+          handleSelectPlaylist(created);
+        }}
+        onUpdated={(id) => {
+          refreshUserPlaylists(auth);
+          if (activePlaylistId === id) {
+            setPlaylistRefreshSeq((s) => s + 1);
+          }
+        }}
+        onDeleted={(id) => {
+          refreshUserPlaylists(auth);
+          if (activePlaylistId === id) {
+            handleSelectView("search");
+          }
+        }}
+        onTracksAdded={(playlistId) => {
+          refreshUserPlaylists(auth);
+          if (activePlaylistId === playlistId) {
+            setPlaylistRefreshSeq((s) => s + 1);
+          }
+        }}
+        onNotice={setStatusMessage}
+      />
 
       <TransportBar
         progress={progress}
@@ -320,17 +666,23 @@ export function App() {
         settings={settings}
         lyric={lyric}
         availableQualities={availableQualities}
-        showAiQualities={showAiQualities}
-        onShowAiQualitiesChange={handleShowAiQualitiesChange}
-        onPause={() => void bitariaApi.pausePlayback().then(setProgress)}
-        onResume={() => void bitariaApi.resumePlayback().then(setProgress)}
-        onStop={() => void bitariaApi.stopPlayback().then(setProgress)}
-        onPrev={() => void bitariaApi.prevTrack().then(setProgress)}
-        onNext={() => void bitariaApi.nextTrack().then(setProgress)}
-        onSeek={(ms) => void bitariaApi.seekPlayback(ms).then(setProgress)}
+        localTrackMap={localTrackMap}
+        likedIds={likedIds}
+        nowPlayingOpen={nowPlayingOpen}
+        drawerOpen={drawerOpen}
+        drawerTab={drawerTab}
+        onToggleNowPlaying={() => setNowPlayingOpen((o) => !o)}
+        onToggleDrawerTab={handleToggleDrawerTab}
+        onToggleLike={handleToggleLike}
+        onCyclePlayMode={handleCyclePlayMode}
+        onPause={() => runTransport(bitariaApi.pausePlayback(), "暂停播放")}
+        onResume={() => runTransport(bitariaApi.resumePlayback(), "恢复播放")}
+        onStop={() => runTransport(bitariaApi.stopPlayback(), "停止播放")}
+        onPrev={() => runTransport(bitariaApi.prevTrack(), "切换上一首")}
+        onNext={() => runTransport(bitariaApi.nextTrack(), "切换下一首")}
+        onSeek={(ms) => runTransport(bitariaApi.seekPlayback(ms), "跳转进度")}
         onQualityChange={handleQualityChange}
-        onAllowUnblockChange={handleAllowUnblockChange}
-        onPlayQueueIndex={(idx) => void bitariaApi.playQueueIndex(idx).then(setProgress)}
+        onPlayQueueIndex={(idx) => runTransport(bitariaApi.playQueueIndex(idx), "播放队列曲目")}
       />
     </div>
   );

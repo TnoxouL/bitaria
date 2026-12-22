@@ -11,7 +11,9 @@ import type {
   CommentSortOrder,
   CoreEvent,
   InitialWorkbenchState,
+  LocalLibrarySnapshot,
   LyricBundle,
+  PlayMode,
   PlayableItem,
   PlaybackProgressSnapshot,
   PlaybackSettings,
@@ -45,6 +47,15 @@ export const bitariaApi = {
     invoke("set_quality_tier", { tier }),
   setAllowUnblock: (allowUnblock: boolean): Promise<PlaybackSettings> =>
     invoke("set_allow_unblock", { allowUnblock }),
+  setScrobbleEnabled: (enabled: boolean): Promise<PlaybackSettings> =>
+    invoke("set_scrobble_enabled", { enabled }),
+  setPlayMode: (mode: PlayMode): Promise<PlaybackSettings> => invoke("set_play_mode", { mode }),
+  setShowAiQualities: (enabled: boolean): Promise<PlaybackSettings> =>
+    invoke("set_show_ai_qualities", { enabled }),
+  setCloseToTray: (enabled: boolean): Promise<PlaybackSettings> =>
+    invoke("set_close_to_tray", { enabled }),
+  setGlobalMediaKeysEnabled: (enabled: boolean): Promise<PlaybackSettings> =>
+    invoke("set_global_media_keys_enabled", { enabled }),
   searchCatalog: (
     keywords: string,
     category: SearchCategory,
@@ -125,4 +136,22 @@ export const bitariaApi = {
     invoke("comment_floor", { resourceType, resourceId, parentCommentId, limit, timeMs }),
   getTrackQualities: (id: string): Promise<TrackQualityOption[]> =>
     invoke("get_track_qualities", { id }),
+  playlistCreate: (name: string, privacy: boolean): Promise<PlaylistSummary> =>
+    invoke("playlist_create", { name, privacy }),
+  playlistUpdate: (id: string, name: string, description: string | null): Promise<void> =>
+    invoke("playlist_update", { id, name, description }),
+  playlistDelete: (id: string): Promise<void> => invoke("playlist_delete", { id }),
+  playlistTracksModify: (
+    playlistId: string,
+    trackIds: string[],
+    add: boolean,
+  ): Promise<void> => invoke("playlist_tracks_modify", { playlistId, trackIds, add }),
+  getLocalLibrary: (): Promise<LocalLibrarySnapshot> => invoke("get_local_library"),
+  addLocalFolder: (path: string): Promise<LocalLibrarySnapshot> =>
+    invoke("add_local_folder", { path }),
+  removeLocalFolder: (path: string): Promise<LocalLibrarySnapshot> =>
+    invoke("remove_local_folder", { path }),
+  scanLocalLibrary: (): Promise<LocalLibrarySnapshot> => invoke("scan_local_library"),
+  pickLocalFolder: (): Promise<string | null> => invoke("pick_local_folder"),
+  quitApp: (): Promise<void> => invoke("quit_app"),
 };

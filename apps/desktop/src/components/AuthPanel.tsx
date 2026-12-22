@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { bitariaApi } from "../api";
 import type { AuthSessionStatus, QrLoginTicket } from "../types";
+import { RefreshIcon, UserIcon } from "./Icons";
 
 interface AuthPanelProps {
   auth: AuthSessionStatus | null;
@@ -15,6 +16,8 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
   const [pollHint, setPollHint] = useState<string>("");
   const [cookieInput, setCookieInput] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
+  const onAuthUpdatedRef = useRef(onAuthUpdated);
+  onAuthUpdatedRef.current = onAuthUpdated;
 
   useEffect(() => {
     if (ticket === null) {
@@ -40,7 +43,18 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
             setPollHint("扫码授权成功，凭据已通过 DPAPI 加密持久化");
             setTicket(null);
             setQrDataUrl(null);
-            void bitariaApi.authStatus().then(onAuthUpdated);
+            void bitariaApi
+              .authStatus()
+              .then((status) => {
+                if (!cancelled) {
+                  onAuthUpdatedRef.current(status);
+                }
+              })
+              .catch((err: unknown) => {
+                if (!cancelled) {
+                  setPollHint(`获取登录状态失败: ${String(err)}`);
+                }
+              });
           }
         })
         .catch((err: unknown) => {
@@ -53,7 +67,7 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [ticket, onAuthUpdated]);
+  }, [ticket]);
 
   async function handleCreateQr() {
     setBusy(true);
@@ -124,76 +138,163 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
   }
 
   return (
-    <section className="flex flex-col gap-2.5 border-b border-zinc-800 p-3 text-xs">
-      <div className="flex items-center justify-between">
-        <span className="font-semibold text-zinc-200">账号会话</span>
+    <section className="surface-card rounded-xl p-4 text-xs">
+      <div className="mb-3 flex items-center justify-between">
+        <div>
+          <h3 className="text-sm font-semibold text-zinc-100">网易云账号会话</h3>
+          <p className="mt-0.5 text-[11px] text-zinc-400">
+            凭据经本地加密保险库持久化，支持扫码登录或导入 Cookie 快照
+          </p>
+        </div>
         <button
           type="button"
           disabled={busy}
           onClick={() => void handleRefreshStatus()}
-          className="rounded border border-zinc-700 px-2 py-0.5 text-zinc-300 hover:bg-zinc-800"
+          className={
+            "flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 " +
+            "px-2.5 py-1.5 text-zinc-300 transition hover:bg-zinc-800"
+          }
         >
-          刷新
+          <RefreshIcon size={13} />
+          <span>刷新状态</span>
         </button>
       </div>
 
       {auth?.logged_in ? (
-        <div className="rounded bg-zinc-900 p-2">
-          <div className="font-medium text-emerald-300">
-            {auth.nickname ?? "已登录用户"} (UID: {auth.user_id})
+        <div
+          className={
+            "flex flex-wrap items-center justify-between gap-3 rounded-lg " +
+            "border border-emerald-500/20 bg-emerald-500/5 p-3"
+          }
+        >
+          <div className="flex items-center gap-3">
+            {auth.avatar_url ? (
+              <img
+                src={auth.avatar_url}
+                alt=""
+                className="h-11 w-11 rounded-full object-cover ring-1 ring-white/15"
+              />
+            ) : (
+              <div
+                className={
+                  "flex h-11 w-11 items-center justify-center rounded-full " +
+                  "bg-zinc-800 text-zinc-400"
+                }
+              >
+                <UserIcon size={20} />
+              </div>
+            )}
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-emerald-300">
+                  {auth.nickname ?? "已登录用户"}
+                </span>
+                <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                  UID {auth.user_id}
+                </span>
+              </div>
+              <div className="mt-0.5 text-[11px] text-zinc-400">
+                VIP 等级代码: {auth.vip_type ?? 0}
+              </div>
+            </div>
           </div>
-          <div className="mt-0.5 text-zinc-400">VIP 类型: {auth.vip_type ?? 0}</div>
-          <div className="mt-2 flex gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={busy}
-              onClick={() => void bitariaApi.authRefresh().then(() => onNotice("会话令牌已续期"))}
-              className="rounded border border-zinc-700 px-2 py-1 hover:bg-zinc-800"
+              onClick={() =>
+                void bitariaApi
+                  .authRefresh()
+                  .then(() => onNotice("会话令牌已续期"))
+                  .catch((err: unknown) => onNotice(`续期失败: ${String(err)}`))
+              }
+              className={
+                "rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 " +
+                "text-zinc-200 transition hover:bg-zinc-800"
+              }
             >
-              续期
+              续期令牌
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={() => void handleLogout()}
-              className="rounded border border-rose-800 px-2 py-1 text-rose-300 hover:bg-rose-950"
+              className={
+                "rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 " +
+                "text-rose-300 transition hover:bg-rose-500/20"
+              }
             >
-              退出并清除凭据
+              退出并擦除凭据
             </button>
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleCreateQr()}
-            className="rounded bg-sky-700 px-2.5 py-1.5 font-medium text-white hover:bg-sky-600"
+        <div className="grid gap-3 md:grid-cols-2">
+          <div
+            className={
+              "flex flex-col items-center justify-center gap-2.5 rounded-lg " +
+              "border border-white/8 bg-zinc-900/60 p-3"
+            }
           >
-            生成网易云扫码登录二维码
-          </button>
-          {qrDataUrl !== null && (
-            <div className="flex flex-col items-center gap-1 rounded bg-zinc-900 p-2">
-              <img src={qrDataUrl} alt="QR Login" className="h-36 w-36 rounded bg-white p-1" />
-              <span className="text-center text-zinc-300">{pollHint}</span>
-            </div>
-          )}
-          <div className="flex gap-1">
-            <input
-              type="password"
-              value={cookieInput}
-              onChange={(e) => setCookieInput(e.target.value)}
-              placeholder="或粘贴 MUSIC_U=... Cookie"
-              className="min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1"
-            />
             <button
               type="button"
               disabled={busy}
-              onClick={() => void handleImportCookie()}
-              className="rounded border border-zinc-700 px-2 py-1 hover:bg-zinc-800"
+              onClick={() => void handleCreateQr()}
+              className={
+                "w-full rounded-lg bg-sky-600 px-3 py-2 font-medium text-white " +
+                "transition hover:bg-sky-500 disabled:opacity-50"
+              }
             >
-              导入
+              生成网易云扫码登录二维码
             </button>
+            {qrDataUrl !== null ? (
+              <div className="flex flex-col items-center gap-1.5">
+                <img src={qrDataUrl} alt="QR Login" className="h-36 w-36 rounded-lg bg-white p-1.5" />
+                <span className="text-center text-[11px] text-zinc-300">{pollHint}</span>
+              </div>
+            ) : (
+              <span className="text-center text-[11px] text-zinc-500">
+                点击按钮后使用网易云音乐 App 扫码授权
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-col justify-between gap-2 rounded-lg border border-white/8 bg-zinc-900/60 p-3">
+            <div>
+              <div className="font-medium text-zinc-200">导入 Cookie 快照</div>
+              <p className="mt-1 text-[11px] text-zinc-500">
+                适用于已有桌面端或浏览器会话，粘贴包含 MUSIC_U 的 Cookie 字符串。
+              </p>
+            </div>
+            <div className="flex gap-1.5">
+              <input
+                type="password"
+                value={cookieInput}
+                onChange={(e) => setCookieInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    void handleImportCookie();
+                  }
+                }}
+                placeholder="MUSIC_U=..."
+                className={
+                  "min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950 " +
+                  "px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none " +
+                  "focus:border-sky-500/50"
+                }
+              />
+              <button
+                type="button"
+                disabled={busy || cookieInput.trim() === ""}
+                onClick={() => void handleImportCookie()}
+                className={
+                  "rounded-lg border border-white/10 bg-zinc-800 px-3 py-1.5 " +
+                  "text-zinc-200 transition hover:bg-zinc-700 disabled:opacity-40"
+                }
+              >
+                导入
+              </button>
+            </div>
           </div>
         </div>
       )}

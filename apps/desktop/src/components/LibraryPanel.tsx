@@ -1,238 +1,337 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { bitariaApi } from "../api";
 import type {
+  AlbumDetail,
   AlbumSummary,
   ArtistSummary,
+  AuthSessionStatus,
   PlayableItem,
   PlaylistSummary,
   SearchCategory,
   TrackSummary,
 } from "../types";
+import { formatDurationMs } from "../utils/format";
 import type { CommentTarget } from "./CommentsPanel";
+import {
+  CommentIcon,
+  DiscIcon,
+  EditIcon,
+  HeartIcon,
+  MusicNoteIcon,
+  PlayIcon,
+  PlusIcon,
+  RefreshIcon,
+  SparkleIcon,
+  TrashIcon,
+} from "./Icons";
+import type { NavView } from "./Sidebar";
 
-type LibraryTab =
-  | "search"
-  | "playlists"
-  | "recommend"
-  | "toplists"
-  | "daily"
-  | "roaming"
-  | "fm"
-  | "recent"
-  | "cloud"
-  | "podcast"
-  | "local";
+export interface LibraryNavigationRequest {
+  view: Exclude<NavView, "local" | "settings">;
+  playlistId?: string;
+  searchKeywords?: string;
+  searchCategory?: SearchCategory;
+  seq: number;
+}
 
 interface LibraryPanelProps {
+  navRequest: LibraryNavigationRequest;
+  playlistRefreshSeq: number;
+  auth: AuthSessionStatus | null;
   likedIds: Set<string>;
   onToggleLike: (track: TrackSummary) => void;
   onOpenComments: (target: CommentTarget) => void;
   onPlayTracks: (tracks: TrackSummary[], startIndex: number) => void;
-  onPlayLocalFile: (path: string) => void;
   onEnqueueItem: (item: PlayableItem) => void;
+  onAddToPlaylist: (track: TrackSummary) => void;
+  onEditPlaylist: (playlist: PlaylistSummary) => void;
+  onDeletePlaylist: (playlist: PlaylistSummary) => void;
+  onPlaylistMutated: () => void;
   onNotice: (msg: string) => void;
 }
 
-function formatDuration(ms: number | null): string {
+const CLS_PRIMARY_BTN =
+  "flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-500";
+const CLS_SUBTLE_BTN =
+  "flex items-center gap-1 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200 " +
+  "hover:bg-zinc-800";
+const CLS_DANGER_BTN =
+  "flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs " +
+  "text-rose-300 hover:bg-rose-500/20";
+const CLS_ROW_BTN =
+  "rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/10";
+const CLS_TRACK_ROW =
+  "group flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs transition hover:bg-white/5";
+const CLS_THUMB_EMPTY =
+  "flex h-9 w-9 shrink-0 items-center justify-center rounded bg-zinc-900 text-zinc-600";
+const CLS_INPUT =
+  "min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950 px-3 py-1.5 text-zinc-100 outline-none " +
+  "focus:border-sky-500/50";
+const CLS_CARD =
+  "surface-card group flex flex-col rounded-xl p-3 text-left transition hover:border-sky-500/40 hover:bg-zinc-900";
+
+function formatPublishDate(ms: number | null): string {
   if (ms === null || ms <= 0) {
-    return "--:--";
+    return "";
   }
-  const totalSec = Math.floor(ms / 1000);
-  const min = Math.floor(totalSec / 60);
-  const sec = totalSec % 60;
-  return `${min}:${String(sec).padStart(2, "0")}`;
+  const d = new Date(ms);
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
 export function LibraryPanel({
+  navRequest,
+  playlistRefreshSeq,
+  auth,
   likedIds,
   onToggleLike,
   onOpenComments,
   onPlayTracks,
-  onPlayLocalFile,
   onEnqueueItem,
+  onAddToPlaylist,
+  onEditPlaylist,
+  onDeletePlaylist,
+  onPlaylistMutated,
   onNotice,
 }: LibraryPanelProps) {
-  const [tab, setTab] = useState<LibraryTab>("search");
-  const [keywords, setKeywords] = useState<string>("");
-  const [searchCategory, setSearchCategory] = useState<SearchCategory>("track");
   const [tracks, setTracks] = useState<TrackSummary[]>([]);
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
   const [activeArtist, setActiveArtist] = useState<ArtistSummary | null>(null);
+  const [activeAlbum, setActiveAlbum] = useState<AlbumDetail | null>(null);
   const [activePlaylist, setActivePlaylist] = useState<PlaylistSummary | null>(null);
   const [playlistSubscribed, setPlaylistSubscribed] = useState<boolean>(false);
-  const [activeHeader, setActiveHeader] = useState<string>("搜索结果");
+  const [activeTitle, setActiveTitle] = useState<string>("探索音乐");
+  const [activeSubtitle, setActiveSubtitle] = useState<string>("");
   const [radioIdInput, setRadioIdInput] = useState<string>("");
-  const [localPathInput, setLocalPathInput] = useState<string>("");
+  const [searchCat, setSearchCat] = useState<SearchCategory>("track");
+  const [localKeywords, setLocalKeywords] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
+  const [contextMode, setContextMode] = useState<"main" | "playlist" | "album" | "artist" | "podcast">(
+    "main",
+  );
 
-  function clearDetailContext() {
+  const clearDetails = useCallback(() => {
     setAlbums([]);
     setActiveArtist(null);
+    setActiveAlbum(null);
     setActivePlaylist(null);
-  }
+  }, []);
 
-  async function runSearch() {
-    if (keywords.trim() === "") {
-      return;
-    }
-    setLoading(true);
-    clearDetailContext();
-    try {
-      const page = await bitariaApi.searchCatalog(keywords.trim(), searchCategory, 30, 0);
-      setTracks(page.tracks);
-      setPlaylists(page.playlists);
-      setActiveHeader(`搜索 "${keywords.trim()}" (${page.total})`);
-    } catch (err: unknown) {
-      onNotice(`搜索失败: ${String(err)}`);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const applyView = useCallback(
+    (nextTracks: TrackSummary[], nextPlaylists: PlaylistSummary[], title: string, subtitle: string) => {
+      setTracks(nextTracks);
+      setPlaylists(nextPlaylists);
+      setActiveTitle(title);
+      setActiveSubtitle(subtitle);
+    },
+    [],
+  );
 
-  async function loadTab(nextTab: LibraryTab) {
-    setTab(nextTab);
-    clearDetailContext();
-    if (nextTab === "search" || nextTab === "local") {
-      return;
-    }
-    setLoading(true);
-    try {
-      if (nextTab === "playlists") {
-        const list = await bitariaApi.userPlaylists(null, 50, 0);
-        setPlaylists(list);
-        setTracks([]);
-        setActiveHeader(`我的歌单 (${list.length})`);
-      } else if (nextTab === "recommend") {
-        const list = await bitariaApi.recommendPlaylists();
-        setPlaylists(list);
-        setTracks([]);
-        setActiveHeader(`每日推荐歌单 (${list.length})`);
-      } else if (nextTab === "toplists") {
-        const list = await bitariaApi.toplists();
-        setPlaylists(list);
-        setTracks([]);
-        setActiveHeader(`官方排行榜 (${list.length})`);
-      } else if (nextTab === "daily") {
-        const list = await bitariaApi.dailyRecommend();
-        setTracks(list);
-        setPlaylists([]);
-        setActiveHeader(`每日推荐歌曲 (${list.length})`);
-      } else if (nextTab === "roaming") {
-        const list = await bitariaApi.personalRoaming();
-        setTracks(list);
-        setPlaylists([]);
-        setActiveHeader(`私人漫游 / AI DJ (${list.length})`);
-      } else if (nextTab === "fm") {
-        const list = await bitariaApi.personalFm();
-        setTracks(list);
-        setPlaylists([]);
-        setActiveHeader(`私人 FM (${list.length})`);
-      } else if (nextTab === "recent") {
-        const list = await bitariaApi.recentTracks(100);
-        setTracks(list);
-        setPlaylists([]);
-        setActiveHeader(`最近播放 (${list.length})`);
-      } else if (nextTab === "cloud") {
-        const page = await bitariaApi.cloudTracks(50, 0);
-        setTracks(page.tracks);
-        setPlaylists([]);
-        setActiveHeader(`私人音乐云盘 (${page.total})`);
-      } else if (nextTab === "podcast") {
-        const list = await bitariaApi.subscribedPodcasts(30, 0);
-        setPlaylists(list);
-        setTracks([]);
-        setActiveHeader(`已订阅播客电台 (${list.length})`);
+  const openPlaylistById = useCallback(
+    async (id: string, subscribedDefault: boolean) => {
+      setLoading(true);
+      clearDetails();
+      try {
+        const detail = await bitariaApi.playlistDetail(id);
+        setContextMode("playlist");
+        setActivePlaylist(detail.summary);
+        setPlaylistSubscribed(subscribedDefault);
+        applyView(detail.tracks, [], detail.summary.title, `${detail.tracks.length} 首曲目`);
+      } catch (err: unknown) {
+        onNotice(`打开歌单失败: ${String(err)}`);
+      } finally {
+        setLoading(false);
       }
-    } catch (err: unknown) {
-      onNotice(`加载列表失败: ${String(err)}`);
-    } finally {
-      setLoading(false);
-    }
-  }
+    },
+    [applyView, clearDetails, onNotice],
+  );
 
-  async function openArtistDetail(artistId: string) {
-    setLoading(true);
-    clearDetailContext();
-    try {
-      const detail = await bitariaApi.artistDetail(artistId, 30);
-      setActiveArtist(detail.artist);
-      setTracks(detail.hot_tracks);
-      setAlbums(detail.albums);
-      setPlaylists([]);
-      setActiveHeader(
-        `歌手: ${detail.artist.name} (热门 ${detail.hot_tracks.length} 首 / 专辑 ${detail.albums.length})`,
-      );
-    } catch (err: unknown) {
-      onNotice(`加载歌手详情失败: ${String(err)}`);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const openArtistDetail = useCallback(
+    async (artistId: string) => {
+      setLoading(true);
+      clearDetails();
+      try {
+        const detail = await bitariaApi.artistDetail(artistId, 30);
+        setContextMode("artist");
+        setActiveArtist(detail.artist);
+        setAlbums(detail.albums);
+        applyView(
+          detail.hot_tracks,
+          [],
+          detail.artist.name,
+          `热门 ${detail.hot_tracks.length} 首 · 专辑 ${detail.albums.length} 张`,
+        );
+      } catch (err: unknown) {
+        onNotice(`加载歌手详情失败: ${String(err)}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applyView, clearDetails, onNotice],
+  );
 
-  async function openAlbumDetail(albumId: string) {
-    setLoading(true);
-    clearDetailContext();
-    try {
-      const detail = await bitariaApi.albumDetail(albumId);
-      setTracks(detail.tracks);
-      setPlaylists([]);
-      setActiveHeader(`专辑: ${detail.summary.title} (${detail.tracks.length} 首)`);
-    } catch (err: unknown) {
-      onNotice(`加载专辑详情失败: ${String(err)}`);
-    } finally {
-      setLoading(false);
+  const openAlbumDetail = useCallback(
+    async (albumId: string) => {
+      setLoading(true);
+      clearDetails();
+      try {
+        const detail = await bitariaApi.albumDetail(albumId);
+        setContextMode("album");
+        setActiveAlbum(detail);
+        const artistLine = detail.summary.artists.join(" / ") || "未知艺人";
+        applyView(detail.tracks, [], detail.summary.title, `${artistLine} · ${detail.tracks.length} 首`);
+      } catch (err: unknown) {
+        onNotice(`加载专辑详情失败: ${String(err)}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applyView, clearDetails, onNotice],
+  );
+
+  const executeSearch = useCallback(
+    async (kw: string, cat: SearchCategory) => {
+      if (kw.trim() === "") return;
+      setLoading(true);
+      clearDetails();
+      setContextMode("main");
+      try {
+        const page = await bitariaApi.searchCatalog(kw.trim(), cat, 30, 0);
+        applyView(page.tracks, page.playlists, `搜索 “${kw.trim()}”`, `共找到 ${page.total} 条结果`);
+      } catch (err: unknown) {
+        onNotice(`搜索失败: ${String(err)}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applyView, clearDetails, onNotice],
+  );
+
+  useEffect(() => {
+    const { view, playlistId, searchKeywords, searchCategory } = navRequest;
+    if (view === "playlist_detail" && playlistId !== undefined) {
+      void openPlaylistById(playlistId, true);
+      return;
     }
-  }
+    if (view === "search") {
+      setContextMode("main");
+      clearDetails();
+      if (searchCategory !== undefined) setSearchCat(searchCategory);
+      if (searchKeywords !== undefined && searchKeywords.trim() !== "") {
+        setLocalKeywords(searchKeywords);
+        void executeSearch(searchKeywords, searchCategory ?? searchCat);
+      } else {
+        setLocalKeywords("");
+        applyView([], [], "探索与搜索", "输入关键词搜索单曲、歌单、专辑、歌手或播客");
+      }
+      return;
+    }
+
+    let cancelled = false;
+    async function loadNavView() {
+      setLoading(true);
+      setContextMode("main");
+      clearDetails();
+      try {
+        const simpleTrackViews = {
+          daily: ["每日推荐歌曲", (l: TrackSummary[]) => `今日精选 ${l.length} 首`, bitariaApi.dailyRecommend],
+          roaming: ["私人漫游 / AI DJ", (l: TrackSummary[]) => `为您定制 ${l.length} 首连播`, bitariaApi.personalRoaming],
+          fm: ["私人 FM", (l: TrackSummary[]) => `当前批次 ${l.length} 首`, bitariaApi.personalFm],
+          recent: ["最近播放", (l: TrackSummary[]) => `最近 ${l.length} 首听歌记录`, () => bitariaApi.recentTracks(100)],
+        } as const;
+        if (view in simpleTrackViews) {
+          const [title, subFn, fetchFn] = simpleTrackViews[view as keyof typeof simpleTrackViews];
+          const list = await fetchFn();
+          if (!cancelled) applyView(list, [], title, subFn(list));
+        } else if (view === "recommend") {
+          const list = await bitariaApi.recommendPlaylists();
+          if (!cancelled) applyView([], list, "每日推荐歌单", `${list.length} 个推荐歌单`);
+        } else if (view === "toplists") {
+          const list = await bitariaApi.toplists();
+          if (!cancelled) applyView([], list, "官方排行榜", `${list.length} 个榜单`);
+        } else if (view === "cloud") {
+          const page = await bitariaApi.cloudTracks(50, 0);
+          if (!cancelled) applyView(page.tracks, [], "私人音乐云盘", `云盘共 ${page.total} 首`);
+        } else if (view === "podcast") {
+          const list = await bitariaApi.subscribedPodcasts(30, 0);
+          if (!cancelled) applyView([], list, "播客与电台", `已订阅 ${list.length} 个电台`);
+        }
+      } catch (err: unknown) {
+        if (!cancelled) onNotice(`加载内容失败: ${String(err)}`);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void loadNavView();
+    return () => {
+      cancelled = true;
+    };
+  }, [navRequest, applyView, clearDetails, executeSearch, onNotice, openPlaylistById]);
+
+  useEffect(() => {
+    if (playlistRefreshSeq > 0 && activePlaylist !== null) {
+      void openPlaylistById(activePlaylist.id, playlistSubscribed);
+    }
+  }, [playlistRefreshSeq]);
 
   async function openCard(pl: PlaylistSummary) {
-    if (tab === "search" && searchCategory === "artist") {
+    if (navRequest.view === "search" && searchCat === "artist" && contextMode === "main") {
       await openArtistDetail(pl.id);
       return;
     }
-    if (tab === "search" && searchCategory === "album") {
+    if (navRequest.view === "search" && searchCat === "album" && contextMode === "main") {
       await openAlbumDetail(pl.id);
       return;
     }
-    setLoading(true);
-    clearDetailContext();
-    try {
-      if (tab === "podcast" || (tab === "search" && searchCategory === "podcast")) {
+    if (
+      (navRequest.view === "podcast" || (navRequest.view === "search" && searchCat === "podcast")) &&
+      contextMode === "main"
+    ) {
+      setLoading(true);
+      clearDetails();
+      try {
         const episodes = await bitariaApi.podcastEpisodes(pl.id, 50, 0);
-        setTracks(episodes);
-        setActiveHeader(`播客节目: ${pl.title} (${episodes.length})`);
-      } else {
-        const detail = await bitariaApi.playlistDetail(pl.id);
-        setTracks(detail.tracks);
-        setActivePlaylist(detail.summary);
-        setPlaylistSubscribed(tab === "playlists");
-        setActiveHeader(`歌单: ${detail.summary.title} (${detail.tracks.length} 首)`);
+        setContextMode("podcast");
+        applyView(episodes, [], pl.title, `播客节目 · ${episodes.length} 期`);
+      } catch (err: unknown) {
+        onNotice(`加载播客节目失败: ${String(err)}`);
+      } finally {
+        setLoading(false);
       }
-    } catch (err: unknown) {
-      onNotice(`打开歌单/播客失败: ${String(err)}`);
-    } finally {
-      setLoading(false);
+      return;
     }
+    await openPlaylistById(pl.id, false);
   }
 
   async function togglePlaylistSubscribe() {
-    if (activePlaylist === null) {
-      return;
-    }
+    if (activePlaylist === null) return;
     const next = !playlistSubscribed;
     try {
       await bitariaApi.playlistSubscribe(activePlaylist.id, next);
       setPlaylistSubscribed(next);
+      onPlaylistMutated();
       onNotice(next ? `已收藏歌单: ${activePlaylist.title}` : `已取消收藏: ${activePlaylist.title}`);
     } catch (err: unknown) {
       onNotice(`歌单收藏操作失败: ${String(err)}`);
     }
   }
 
-  async function startIntelligenceMode(track: TrackSummary) {
-    if (activePlaylist === null) {
-      return;
+  async function removeTrackFromOwnedPlaylist(track: TrackSummary) {
+    if (activePlaylist === null) return;
+    try {
+      await bitariaApi.playlistTracksModify(activePlaylist.id, [track.id], false);
+      onNotice(`已从歌单移除: ${track.title}`);
+      onPlaylistMutated();
+      await openPlaylistById(activePlaylist.id, playlistSubscribed);
+    } catch (err: unknown) {
+      onNotice(`移除曲目失败: ${String(err)}`);
     }
+  }
+
+  async function startIntelligenceMode(track: TrackSummary) {
+    if (activePlaylist === null) return;
     setLoading(true);
     try {
       const list = await bitariaApi.intelligenceList(track.id, activePlaylist.id, track.id, 1);
@@ -241,7 +340,8 @@ export function LibraryPanel({
         return;
       }
       setTracks(list);
-      setActiveHeader(`心动模式: ${track.title} (${list.length} 首)`);
+      setActiveTitle(`心动模式: ${track.title}`);
+      setActiveSubtitle(`智能推荐 ${list.length} 首`);
       onPlayTracks(list, 0);
     } catch (err: unknown) {
       onNotice(`开启心动模式失败: ${String(err)}`);
@@ -251,16 +351,13 @@ export function LibraryPanel({
   }
 
   async function loadPodcastById() {
-    if (radioIdInput.trim() === "") {
-      return;
-    }
+    if (radioIdInput.trim() === "") return;
     setLoading(true);
-    clearDetailContext();
+    clearDetails();
     try {
       const episodes = await bitariaApi.podcastEpisodes(radioIdInput.trim(), 50, 0);
-      setTracks(episodes);
-      setPlaylists([]);
-      setActiveHeader(`播客电台 ${radioIdInput.trim()} (${episodes.length} 期)`);
+      setContextMode("podcast");
+      applyView(episodes, [], `播客电台 ${radioIdInput.trim()}`, `${episodes.length} 期节目`);
     } catch (err: unknown) {
       onNotice(`加载播客失败: ${String(err)}`);
     } finally {
@@ -268,214 +365,253 @@ export function LibraryPanel({
     }
   }
 
-  async function handlePickLocal() {
-    try {
-      const picked = await bitariaApi.pickLocalAudioFile();
-      if (picked !== null) {
-        setLocalPathInput(picked);
-      }
-    } catch (err: unknown) {
-      onNotice(`打开文件选择器失败: ${String(err)}`);
-    }
-  }
+  const isOwnedPlaylist =
+    activePlaylist !== null &&
+    auth?.logged_in === true &&
+    auth.user_id !== null &&
+    activePlaylist.creator_id === auth.user_id;
 
-  const tabs: Array<{ id: LibraryTab; label: string }> = [
-    { id: "search", label: "搜索" },
-    { id: "playlists", label: "我的歌单" },
-    { id: "recommend", label: "推荐歌单" },
-    { id: "toplists", label: "排行榜" },
-    { id: "daily", label: "每日推荐" },
-    { id: "roaming", label: "私人漫游" },
-    { id: "fm", label: "私人 FM" },
-    { id: "recent", label: "最近播放" },
-    { id: "cloud", label: "音乐云盘" },
-    { id: "podcast", label: "播客电台" },
-    { id: "local", label: "本地 / NCM" },
-  ];
+  const renderCoverBox = (url: string | null, alt: string, roundedFull = false, size = "h-32 w-32") => {
+    const shape = roundedFull ? "rounded-full" : "rounded-xl";
+    return url ? (
+      <img src={url} alt={alt} className={`${size} shrink-0 ${shape} object-cover shadow-lg ring-1 ring-white/15`} />
+    ) : (
+      <div
+        className={
+          `flex ${size} shrink-0 items-center justify-center ${shape} ` +
+          "bg-zinc-900 text-zinc-600 ring-1 ring-white/10"
+        }
+      >
+        <MusicNoteIcon size={36} />
+      </div>
+    );
+  };
+
+  const renderCardThumb = (url: string | null, alt: string, isDisc: boolean) =>
+    url ? (
+      <img src={url} alt={alt} className="mb-2.5 aspect-square w-full rounded-lg object-cover" />
+    ) : (
+      <div
+        className={
+          "mb-2.5 flex aspect-square w-full items-center justify-center " +
+          "rounded-lg bg-zinc-900 text-zinc-600"
+        }
+      >
+        {isDisc ? <DiscIcon size={32} /> : <MusicNoteIcon size={32} />}
+      </div>
+    );
+
+  const renderPlayAllBtn = (label = "播放全部") =>
+    tracks.length > 0 && (
+      <button type="button" onClick={() => onPlayTracks(tracks, 0)} className={CLS_PRIMARY_BTN}>
+        <PlayIcon size={13} />
+        <span>
+          {label} ({tracks.length})
+        </span>
+      </button>
+    );
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col overflow-hidden text-xs">
-      <div className="flex flex-wrap gap-1 border-b border-zinc-800 bg-zinc-900/40 px-3 py-2">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => void loadTab(item.id)}
-            className={`rounded px-2.5 py-1 ${
-              tab === item.id
-                ? "bg-sky-700 font-medium text-white"
-                : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "search" && (
-        <div className="flex gap-2 border-b border-zinc-800 px-3 py-2">
+    <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#09090b]">
+      {navRequest.view === "search" && contextMode === "main" && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/8 bg-[#0c0c10] px-6 py-3 text-xs">
           <select
-            value={searchCategory}
-            onChange={(e) => setSearchCategory(e.target.value as SearchCategory)}
-            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1"
+            value={searchCat}
+            onChange={(e) => setSearchCat(e.target.value as SearchCategory)}
+            className="rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-zinc-200 outline-none"
           >
             <option value="track">单曲</option>
             <option value="playlist">歌单</option>
-            <option value="podcast">播客电台</option>
             <option value="album">专辑</option>
             <option value="artist">歌手</option>
+            <option value="podcast">播客电台</option>
           </select>
           <input
             type="text"
-            value={keywords}
-            onChange={(e) => setKeywords(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                void runSearch();
-              }
-            }}
+            value={localKeywords}
+            onChange={(e) => setLocalKeywords(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void executeSearch(localKeywords, searchCat)}
             placeholder="输入关键词回车搜索..."
-            className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1"
+            className={CLS_INPUT}
           />
           <button
             type="button"
             disabled={loading}
-            onClick={() => void runSearch()}
-            className="rounded bg-sky-700 px-3 py-1 font-medium text-white hover:bg-sky-600"
+            onClick={() => void executeSearch(localKeywords, searchCat)}
+            className="rounded-lg bg-sky-600 px-4 py-1.5 font-medium text-white hover:bg-sky-500 disabled:opacity-40"
           >
             搜索
           </button>
         </div>
       )}
 
-      {tab === "podcast" && (
-        <div className="flex gap-2 border-b border-zinc-800 px-3 py-2">
+      {navRequest.view === "podcast" && contextMode === "main" && (
+        <div className="flex items-center gap-2 border-b border-white/8 bg-[#0c0c10] px-6 py-3 text-xs">
           <input
             type="text"
             value={radioIdInput}
             onChange={(e) => setRadioIdInput(e.target.value)}
-            placeholder="可选：手动输入播客电台 radio_id..."
-            className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1"
+            onKeyDown={(e) => e.key === "Enter" && void loadPodcastById()}
+            placeholder="可选：按电台 radio_id 直接加载播客节目..."
+            className={CLS_INPUT}
           />
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || radioIdInput.trim() === ""}
             onClick={() => void loadPodcastById()}
-            className="rounded bg-sky-700 px-3 py-1 font-medium text-white hover:bg-sky-600"
+            className="rounded-lg bg-sky-600 px-3.5 py-1.5 font-medium text-white hover:bg-sky-500 disabled:opacity-40"
           >
             按 ID 加载
           </button>
         </div>
       )}
 
-      {tab === "local" && (
-        <div className="flex flex-col gap-2 border-b border-zinc-800 px-3 py-3">
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={localPathInput}
-              onChange={(e) => setLocalPathInput(e.target.value)}
-              placeholder="输入或选择本地 .flac / .wav / .ncm 文件绝对路径..."
-              className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono"
-            />
-            <button
-              type="button"
-              onClick={() => void handlePickLocal()}
-              className="rounded border border-zinc-700 px-3 py-1 hover:bg-zinc-800"
-            >
-              浏览文件
-            </button>
+      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        {activePlaylist !== null ? (
+          <div className="surface-card mb-5 flex flex-wrap items-center gap-5 rounded-2xl p-5">
+            {renderCoverBox(activePlaylist.cover_url, activePlaylist.title)}
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">
+                {isOwnedPlaylist ? "自建歌单" : "歌单"}
+              </div>
+              <h1 className="mt-1 truncate text-xl font-bold text-zinc-100">{activePlaylist.title}</h1>
+              <div className="mt-1 text-xs text-zinc-400">
+                创建者: {activePlaylist.creator_name ?? "未知"} · {tracks.length} 首曲目
+              </div>
+              {activePlaylist.description && (
+                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-400">
+                  {activePlaylist.description}
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {renderPlayAllBtn()}
+                {isOwnedPlaylist ? (
+                  <>
+                    <button type="button" onClick={() => onEditPlaylist(activePlaylist)} className={CLS_SUBTLE_BTN}>
+                      <EditIcon size={13} />
+                      <span>编辑歌单</span>
+                    </button>
+                    <button type="button" onClick={() => onDeletePlaylist(activePlaylist)} className={CLS_DANGER_BTN}>
+                      <TrashIcon size={13} />
+                      <span>删除歌单</span>
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => void togglePlaylistSubscribe()} className={CLS_SUBTLE_BTN}>
+                    {playlistSubscribed ? "取消收藏歌单" : "收藏歌单"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenComments({
+                      resourceType: "playlist",
+                      resourceId: activePlaylist.id,
+                      title: activePlaylist.title,
+                    })
+                  }
+                  className={CLS_SUBTLE_BTN}
+                >
+                  <CommentIcon size={13} />
+                  <span>歌单评论</span>
+                </button>
+              </div>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (localPathInput.trim() !== "") {
-                  onPlayLocalFile(localPathInput.trim());
-                }
-              }}
-              className="rounded bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-600"
-            >
-              立即播放本地文件 / NCM
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const p = localPathInput.trim();
-                if (p !== "") {
-                  onEnqueueItem({ source_type: "local_file", path: p, title: null });
-                }
-              }}
-              className="rounded border border-zinc-700 px-3 py-1.5 hover:bg-zinc-800"
-            >
-              追加到播放队列
-            </button>
+        ) : activeAlbum !== null ? (
+          <div className="surface-card mb-5 flex flex-wrap items-center gap-5 rounded-2xl p-5">
+            {renderCoverBox(activeAlbum.summary.cover_url, activeAlbum.summary.title)}
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">专辑详情</div>
+              <h1 className="mt-1 truncate text-xl font-bold text-zinc-100">{activeAlbum.summary.title}</h1>
+              <div className="mt-1 text-xs text-zinc-400">
+                {activeAlbum.summary.artists.join(" / ") || "未知艺人"}
+                {activeAlbum.summary.publish_time_ms !== null &&
+                  ` · 发行于 ${formatPublishDate(activeAlbum.summary.publish_time_ms)}`}
+                {` · ${tracks.length} 首`}
+              </div>
+              {activeAlbum.description && (
+                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-400">
+                  {activeAlbum.description}
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {renderPlayAllBtn("播放整张专辑")}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenComments({
+                      resourceType: "album",
+                      resourceId: activeAlbum.summary.id,
+                      title: activeAlbum.summary.title,
+                    })
+                  }
+                  className={CLS_SUBTLE_BTN}
+                >
+                  <CommentIcon size={13} />
+                  <span>专辑评论</span>
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
-
-      <div className="flex items-center justify-between gap-2 border-b border-zinc-900 px-3 py-1.5 text-zinc-400">
-        <span className="truncate">{loading ? "加载中..." : activeHeader}</span>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {activePlaylist !== null && (
-            <>
-              <button
-                type="button"
-                onClick={() => void togglePlaylistSubscribe()}
-                className="rounded border border-zinc-700 px-2 py-0.5 text-zinc-200 hover:bg-zinc-800"
-              >
-                {playlistSubscribed ? "取消收藏歌单" : "收藏歌单"}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenComments({
-                    resourceType: "playlist",
-                    resourceId: activePlaylist.id,
-                    title: activePlaylist.title,
-                  })
-                }
-                className="rounded border border-zinc-700 px-2 py-0.5 text-zinc-200 hover:bg-zinc-800"
-              >
-                歌单评论
-              </button>
-            </>
-          )}
-          {tracks.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onPlayTracks(tracks, 0)}
-              className="rounded border border-zinc-700 px-2 py-0.5 text-zinc-200 hover:bg-zinc-800"
-            >
-              播放全部 ({tracks.length})
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
-        {activeArtist !== null && activeArtist.brief_desc !== null && (
-          <div className="mb-3 rounded border border-zinc-800 bg-zinc-900/60 p-2 text-[11px] text-zinc-300">
-            {activeArtist.brief_desc}
+        ) : activeArtist !== null ? (
+          <div className="surface-card mb-5 flex flex-wrap items-center gap-5 rounded-2xl p-5">
+            {renderCoverBox(activeArtist.avatar_url, activeArtist.name, true, "h-24 w-24")}
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">歌手主页</div>
+              <h1 className="mt-1 text-xl font-bold text-zinc-100">{activeArtist.name}</h1>
+              <div className="mt-1 tabular-nums text-xs text-zinc-400">
+                单曲 {activeArtist.music_count} · 专辑 {activeArtist.album_count}
+              </div>
+              {activeArtist.brief_desc && (
+                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-400">
+                  {activeArtist.brief_desc}
+                </p>
+              )}
+              <div className="mt-3">{renderPlayAllBtn("播放热门歌曲")}</div>
+            </div>
+          </div>
+        ) : (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-lg font-semibold text-zinc-100">{loading ? "加载中..." : activeTitle}</h1>
+              {activeSubtitle !== "" && <div className="mt-0.5 text-xs text-zinc-400">{activeSubtitle}</div>}
+            </div>
+            <div className="flex items-center gap-2">
+              {(navRequest.view === "fm" || navRequest.view === "roaming") && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() =>
+                    void (navRequest.view === "fm" ? bitariaApi.personalFm() : bitariaApi.personalRoaming())
+                      .then((list) => {
+                        setTracks(list);
+                        setActiveSubtitle(`已换新推荐 ${list.length} 首`);
+                      })
+                      .catch((err: unknown) => onNotice(`刷新推荐失败: ${String(err)}`))
+                  }
+                  className={CLS_SUBTLE_BTN}
+                >
+                  <RefreshIcon size={13} />
+                  <span>换一批</span>
+                </button>
+              )}
+              {renderPlayAllBtn()}
+            </div>
           </div>
         )}
 
         {albums.length > 0 && (
-          <div className="mb-3">
-            <div className="mb-1 text-[11px] font-medium text-zinc-400">歌手专辑</div>
-            <div className="grid grid-cols-2 gap-1.5">
+          <div className="mb-6">
+            <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              歌手专辑 ({albums.length})
+            </h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {albums.map((alb) => (
-                <button
-                  key={alb.id}
-                  type="button"
-                  onClick={() => void openAlbumDetail(alb.id)}
-                  className={
-                    "flex items-center justify-between rounded border border-zinc-800 " +
-                    "bg-zinc-900/70 px-2.5 py-2 text-left hover:border-sky-700"
-                  }
-                >
-                  <span className="truncate font-medium text-zinc-200">{alb.title}</span>
-                  <span className="ml-2 shrink-0 text-zinc-400">{alb.track_count} 首</span>
+                <button key={alb.id} type="button" onClick={() => void openAlbumDetail(alb.id)} className={CLS_CARD}>
+                  {renderCardThumb(alb.cover_url, alb.title, true)}
+                  <div className="truncate text-xs font-medium text-zinc-100">{alb.title}</div>
+                  <div className="mt-0.5 tabular-nums text-[11px] text-zinc-500">{alb.track_count} 首</div>
                 </button>
               ))}
             </div>
@@ -483,126 +619,176 @@ export function LibraryPanel({
         )}
 
         {playlists.length > 0 && (
-          <div className="mb-3 grid grid-cols-2 gap-1.5">
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {playlists.map((pl) => (
-              <button
-                key={pl.id}
-                type="button"
-                onClick={() => void openCard(pl)}
-                className={
-                  "flex items-center justify-between rounded border border-zinc-800 " +
-                  "bg-zinc-900/70 px-2.5 py-2 text-left hover:border-sky-700"
-                }
-              >
-                <span className="truncate font-medium text-zinc-200">{pl.title}</span>
-                <span className="ml-2 shrink-0 text-zinc-400">{pl.track_count} 首</span>
+              <button key={pl.id} type="button" onClick={() => void openCard(pl)} className={CLS_CARD}>
+                {renderCardThumb(pl.cover_url, pl.title, false)}
+                <div className="truncate text-xs font-semibold text-zinc-100">{pl.title}</div>
+                <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                  {pl.creator_name ?? ""}
+                  {pl.track_count > 0 ? ` · ${pl.track_count} 首` : ""}
+                </div>
               </button>
             ))}
           </div>
         )}
 
-        <div className="flex flex-col divide-y divide-zinc-900">
-          {tracks.map((track, idx) => {
-            const isLiked = likedIds.has(track.id);
-            const firstArtistId = track.artist_ids[0] ?? null;
-            return (
-              <div
-                key={`${track.id}-${idx}`}
-                className="flex items-center justify-between gap-2 py-1.5 hover:bg-zinc-900/60"
-              >
-                <button
-                  type="button"
-                  title={isLiked ? "取消喜欢" : "红心喜欢"}
-                  onClick={() => onToggleLike(track)}
-                  className={`shrink-0 px-1 text-sm ${
-                    isLiked ? "text-rose-500" : "text-zinc-600 hover:text-rose-400"
-                  }`}
-                >
-                  {isLiked ? "♥" : "♡"}
-                </button>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-zinc-100">
-                    {track.title}
-                    {track.is_cloud && (
-                      <span className="ml-1.5 rounded bg-sky-950 px-1 text-[10px] text-sky-300">
-                        云盘
-                      </span>
-                    )}
-                    {track.is_podcast && (
-                      <span className="ml-1.5 rounded bg-amber-950 px-1 text-[10px] text-amber-300">
-                        播客
-                      </span>
-                    )}
+        {tracks.length > 0 && (
+          <div className="surface-card divide-y divide-white/5 rounded-xl p-2">
+            {tracks.map((track, idx) => {
+              const isLiked = likedIds.has(track.id);
+              const firstArtistId = track.artist_ids[0] ?? null;
+              return (
+                <div key={`${track.id}-${idx}`} className={CLS_TRACK_ROW}>
+                  <span className="w-6 shrink-0 text-center tabular-nums font-mono text-[11px] text-zinc-500">
+                    {idx + 1}
+                  </span>
+                  <button
+                    type="button"
+                    title={isLiked ? "取消喜欢" : "红心喜欢"}
+                    onClick={() => onToggleLike(track)}
+                    className={`shrink-0 p-1 transition ${
+                      isLiked ? "text-rose-500" : "text-zinc-600 hover:text-rose-400"
+                    }`}
+                  >
+                    <HeartIcon size={14} filled={isLiked} />
+                  </button>
+                  {track.cover_url ? (
+                    <img src={track.cover_url} alt="" className="h-9 w-9 shrink-0 rounded object-cover" />
+                  ) : (
+                    <div className={CLS_THUMB_EMPTY}>
+                      <MusicNoteIcon size={14} />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 truncate font-medium text-zinc-100">
+                      <span className="truncate">{track.title}</span>
+                      {track.is_cloud && (
+                        <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-[9px] text-sky-300">
+                          云盘
+                        </span>
+                      )}
+                      {track.is_podcast && (
+                        <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] text-amber-300">
+                          播客
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                      {firstArtistId !== null ? (
+                        <button
+                          type="button"
+                          onClick={() => void openArtistDetail(firstArtistId)}
+                          className="hover:text-sky-400 hover:underline"
+                        >
+                          {track.artists.join(" / ") || "未知艺人"}
+                        </button>
+                      ) : (
+                        <span>{track.artists.join(" / ") || "未知艺人"}</span>
+                      )}
+                      <span> — </span>
+                      {track.album_id !== null ? (
+                        <button
+                          type="button"
+                          onClick={() => void openAlbumDetail(track.album_id as string)}
+                          className="hover:text-sky-400 hover:underline"
+                        >
+                          {track.album || "未知专辑"}
+                        </button>
+                      ) : (
+                        <span>{track.album || "未知专辑"}</span>
+                      )}
+                    </div>
                   </div>
-                  <div className="truncate text-zinc-400">
-                    {firstArtistId !== null ? (
+                  <span className="w-12 shrink-0 text-right tabular-nums font-mono text-[11px] text-zinc-500">
+                    {formatDurationMs(track.duration_ms)}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onPlayTracks(tracks, idx)}
+                      className={
+                        "flex items-center gap-1 rounded-md bg-sky-600/90 px-2.5 py-1 " +
+                        "text-[11px] font-medium text-white hover:bg-sky-500"
+                      }
+                    >
+                      <PlayIcon size={11} />
+                      <span>播放</span>
+                    </button>
+                    {activePlaylist !== null && (
                       <button
                         type="button"
-                        onClick={() => void openArtistDetail(firstArtistId)}
-                        className="hover:text-sky-400 hover:underline"
+                        title="心动模式"
+                        onClick={() => void startIntelligenceMode(track)}
+                        className={
+                          "flex items-center gap-0.5 rounded-md border border-rose-500/30 " +
+                          "bg-rose-500/10 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/20"
+                        }
                       >
-                        {track.artists.join(" / ") || "未知艺人"}
+                        <SparkleIcon size={11} />
+                        <span>心动</span>
                       </button>
-                    ) : (
-                      <span>{track.artists.join(" / ") || "未知艺人"}</span>
                     )}
-                    <span> — </span>
-                    {track.album_id !== null ? (
+                    <button
+                      type="button"
+                      title="收藏到自建歌单"
+                      onClick={() => onAddToPlaylist(track)}
+                      className={`flex items-center gap-0.5 ${CLS_ROW_BTN}`}
+                    >
+                      <PlusIcon size={11} />
+                      <span>歌单</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenComments({
+                          resourceType: track.is_podcast ? "podcast" : "track",
+                          resourceId: track.id,
+                          title: track.title,
+                        })
+                      }
+                      className={CLS_ROW_BTN}
+                    >
+                      评论
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onEnqueueItem({ source_type: "provider_track", track })}
+                      className={CLS_ROW_BTN}
+                    >
+                      +队列
+                    </button>
+                    {isOwnedPlaylist && (
                       <button
                         type="button"
-                        onClick={() => void openAlbumDetail(track.album_id as string)}
-                        className="hover:text-sky-400 hover:underline"
+                        title="从歌单移除"
+                        onClick={() => void removeTrackFromOwnedPlaylist(track)}
+                        className={
+                          "rounded-md border border-rose-500/25 px-2 py-1 text-[11px] " +
+                          "text-rose-300 hover:bg-rose-500/15"
+                        }
                       >
-                        {track.album || "未知专辑"}
+                        移除
                       </button>
-                    ) : (
-                      <span>{track.album || "未知专辑"}</span>
                     )}
                   </div>
                 </div>
-                <span className="shrink-0 font-mono text-zinc-500">
-                  {formatDuration(track.duration_ms)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onPlayTracks(tracks, idx)}
-                  className="rounded bg-zinc-800 px-2 py-1 text-zinc-100 hover:bg-sky-700"
-                >
-                  播放
-                </button>
-                {activePlaylist !== null && (
-                  <button
-                    type="button"
-                    onClick={() => void startIntelligenceMode(track)}
-                    className="rounded border border-rose-800/80 px-1.5 py-1 text-rose-300 hover:bg-rose-950"
-                  >
-                    心动
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenComments({
-                      resourceType: track.is_podcast ? "podcast" : "track",
-                      resourceId: track.id,
-                      title: track.title,
-                    })
-                  }
-                  className="rounded border border-zinc-700 px-1.5 py-1 text-zinc-300 hover:bg-zinc-800"
-                >
-                  评论
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onEnqueueItem({ source_type: "provider_track", track })}
-                  className="rounded border border-zinc-700 px-1.5 py-1 text-zinc-300 hover:bg-zinc-800"
-                >
-                  +队列
-                </button>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
+
+        {!loading && tracks.length === 0 && playlists.length === 0 && albums.length === 0 && (
+          <div
+            className={
+              "surface-card flex flex-col items-center justify-center rounded-xl p-12 " +
+              "text-center text-xs text-zinc-500"
+            }
+          >
+            <MusicNoteIcon size={28} className="mb-2 text-zinc-600" />
+            <span>暂无内容，请在顶部搜索或从左侧切换发现频道</span>
+          </div>
+        )}
       </div>
     </main>
   );
