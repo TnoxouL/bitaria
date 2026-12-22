@@ -258,4 +258,6 @@ export const bitariaApi = {
     resourceId: string,
     content: string,
   ): Promise<unknown> => invoke("comment_add", { resourceType, resourceId, content }),
+  downloadTrack: (trackId: string, title: string, artist: string): Promise<string> =>
+    invoke("download_track", { trackId, title, artist }),
 };

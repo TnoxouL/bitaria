@@ -584,6 +584,20 @@ impl BitAriaCore {
             .comment_add(resource_type, resource_id, content)?)
     }
 
+    pub fn resolve_track_stream(
+        &self,
+        track_id: &str,
+    ) -> Result<bitaria_protocol::ResolvedAudioStream, CoreError> {
+        let (tier, allow_unblock) = {
+            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            (guard.settings.quality_tier, guard.settings.allow_unblock)
+        };
+        Ok(self
+            .inner
+            .provider
+            .resolve_stream(track_id, tier, allow_unblock)?)
+    }
+
     pub fn search(
         &self,
         keywords: &str,

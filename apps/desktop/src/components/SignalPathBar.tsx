@@ -81,8 +81,39 @@ export function SignalPathBar({
   const [isMaximized, setIsMaximized] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [history, setHistory] = useState<string[]>(loadSearchHistory);
+  const [guessList, setGuessList] = useState<string[]>(HOT_SUGGESTIONS);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!auth?.logged_in) return;
+    let cancelled = false;
+    void bitariaApi
+      .dailyRecommend()
+      .then((list) => {
+        if (cancelled || list.length === 0) return;
+        const picks: string[] = [];
+        const seen = new Set<string>();
+        for (const t of list) {
+          const title = t.title.split(/[（(]/)[0].trim();
+          if (title && !seen.has(title)) {
+            seen.add(title);
+            picks.push(title);
+          }
+          const artist = t.artists[0]?.trim();
+          if (artist && !seen.has(artist)) {
+            seen.add(artist);
+            picks.push(artist);
+          }
+          if (picks.length >= 12) break;
+        }
+        if (picks.length > 0) setGuessList(picks);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [auth?.logged_in]);
 
   useEffect(() => {
     void bitariaApi
@@ -123,8 +154,8 @@ export function SignalPathBar({
   const isPlaylistsActive =
     !nowPlayingOpen &&
     (activeView === "playlists" || activeView === "playlist_detail" || activeView === "recent");
-  const isLocalActive = !nowPlayingOpen && activeView === "local";
-  const isDownloadsActive = !nowPlayingOpen && (activeView === "downloads" || activeView === "cloud");
+  const isDownloadsActive =
+    !nowPlayingOpen && (activeView === "downloads" || activeView === "local" || activeView === "cloud");
 
   const navItems: Array<{
     id: Exclude<NavView, "playlist_detail">;
@@ -134,15 +165,14 @@ export function SignalPathBar({
     { id: "home", label: "首页", active: isHomeActive },
     { id: "recommend", label: "发现", active: isDiscoverActive },
     { id: "playlists", label: "歌单", active: isPlaylistsActive },
-    { id: "local", label: "本地", active: isLocalActive },
     { id: "downloads", label: "下载", active: isDownloadsActive },
   ];
 
   const trimmed = searchKeywords.trim();
   const filteredHot =
     trimmed === ""
-      ? HOT_SUGGESTIONS
-      : HOT_SUGGESTIONS.filter((s) => s.toLowerCase().includes(trimmed.toLowerCase()));
+      ? guessList
+      : guessList.filter((s) => s.toLowerCase().includes(trimmed.toLowerCase()));
 
   function commitSearch(keyword: string) {
     const target = keyword.trim();
@@ -289,10 +319,22 @@ export function SignalPathBar({
               )}
 
               {history.length > 0 && (
-                <div className="mb-2.5">
-                  <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[10px] text-zinc-500">
-                    <History className="h-3 w-3" />
-                    <span>最近搜索</span>
+                <div className="mb-3">
+                  <div className="mb-1.5 flex items-center justify-between px-1 text-[10px] text-zinc-500">
+                    <span className="flex items-center gap-1.5">
+                      <History className="h-3 w-3" />
+                      <span>搜索历史</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.localStorage.removeItem(HISTORY_KEY);
+                        setHistory([]);
+                      }}
+                      className="text-zinc-500 hover:text-rose-400"
+                    >
+                      清空
+                    </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {history.map((kw) => (
@@ -313,20 +355,19 @@ export function SignalPathBar({
               )}
 
               <div>
-                <div className="mb-1.5 px-1 text-[10px] text-zinc-500">推荐搜索</div>
-                <div className="grid grid-cols-2 gap-1">
+                <div className="mb-1.5 px-1 text-[10px] text-zinc-500">猜你喜欢</div>
+                <div className="flex flex-wrap gap-1.5">
                   {filteredHot.map((kw) => (
                     <button
                       key={kw}
                       type="button"
                       onClick={() => commitSearch(kw)}
                       className={
-                        "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left " +
-                        "text-zinc-300 hover:bg-white/[0.08] hover:text-white"
+                        "max-w-[160px] truncate rounded-full bg-white/[0.06] px-2.5 py-1 " +
+                        "text-[11px] text-zinc-300 hover:bg-white/[0.14] hover:text-white"
                       }
                     >
-                      <Search className="h-3 w-3 text-zinc-500" />
-                      <span className="truncate">{kw}</span>
+                      {kw}
                     </button>
                   ))}
                 </div>

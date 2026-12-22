@@ -20,6 +20,7 @@ import {
 import type { SlotComponentProps } from "../plugins/sdk";
 import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
+import { ArtistTextLink } from "../components/ArtistTextLink";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
@@ -270,19 +271,17 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                 >
                   {title}
                 </h1>
-                <button
-                  type="button"
-                  disabled={!providerTrack?.artist_ids?.[0]}
-                  onClick={() => {
-                    const aid = providerTrack?.artist_ids?.[0];
-                    if (aid) actions.openArtist?.(aid);
-                  }}
-                  className={`mt-1 block max-w-full truncate text-left text-xs ${
-                    isLight ? "text-zinc-600" : "text-stone-400"
-                  } ${providerTrack?.artist_ids?.[0] ? "cursor-pointer hover:underline" : ""}`}
-                >
-                  {artist}
-                </button>
+                <div className={`mt-1 text-xs ${isLight ? "text-zinc-600" : "text-stone-400"}`}>
+                  {providerTrack ? (
+                    <ArtistTextLink
+                      artists={providerTrack.artists}
+                      artistIds={providerTrack.artist_ids}
+                      onSelectArtist={actions.openArtist}
+                    />
+                  ) : (
+                    <span className="block truncate">{artist}</span>
+                  )}
+                </div>
               </div>
               {providerTrack && (
                 <div className="mt-4 flex shrink-0 items-center gap-1.5">

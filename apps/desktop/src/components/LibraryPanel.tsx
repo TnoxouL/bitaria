@@ -5,9 +5,11 @@ import type {
   NavView, PlayableItem, PlaylistSummary, SearchCategory, TrackSummary,
 } from "../types";
 import { formatDurationMs } from "../utils/format";
+import { ArtistTextLink } from "./ArtistTextLink";
+import { SearchCardGrid } from "../skins/SearchCardGrid";
 import type { CommentTarget } from "./CommentsPanel";
 import { RoamingModeBar } from "./RoamingModeBar";
-import { HeartPulse } from "lucide-react";
+import { ArrowDownCircle, HeartPulse } from "lucide-react";
 import {
   CommentIcon, DiscIcon, EditIcon, HeartIcon, MusicNoteIcon, PlayIcon, PlusIcon, RefreshIcon, TrashIcon,
 } from "./Icons";
@@ -389,34 +391,35 @@ export function LibraryPanel(props: LibraryPanelProps) {
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#09090b]">
       {navRequest.view === "search" && contextMode === "main" && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-white/8 bg-[#0c0c10] px-6 py-3 text-xs">
-          <select
-            value={searchCat}
-            onChange={(e) => setSearchCat(e.target.value as SearchCategory)}
-            className="rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-zinc-200 outline-none"
-          >
-            <option value="track">单曲</option>
-            <option value="playlist">歌单</option>
-            <option value="album">专辑</option>
-            <option value="artist">歌手</option>
-            <option value="podcast">播客电台</option>
-          </select>
-          <input
-            type="text"
-            value={localKeywords}
-            onChange={(e) => setLocalKeywords(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void executeSearch(localKeywords, searchCat)}
-            placeholder="输入关键词回车搜索..."
-            className={CLS_INPUT}
-          />
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void executeSearch(localKeywords, searchCat)}
-            className="rounded-lg bg-sky-600 px-4 py-1.5 font-medium text-white hover:bg-sky-500 disabled:opacity-40"
-          >
-            搜索
-          </button>
+        <div className="border-b border-white/8 px-8 pt-5">
+          <div className="mx-auto max-w-5xl">
+            <h1 className="truncate text-2xl font-bold tracking-tight text-white">
+              {localKeywords.trim() !== "" ? localKeywords : "搜索音乐"}
+            </h1>
+            <div className="mt-3 flex flex-wrap items-center gap-1">
+              {(
+                [["track", "单曲"], ["playlist", "歌单"], ["album", "专辑"], ["artist", "歌手"], ["podcast", "播客"]] as
+                Array<[SearchCategory, string]>
+              ).map(([cat, label]) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setSearchCat(cat);
+                    if (localKeywords.trim() !== "") void executeSearch(localKeywords, cat);
+                  }}
+                  className={`relative px-3.5 py-2 text-xs font-medium transition ${
+                    searchCat === cat ? "text-white" : "text-zinc-400 hover:text-zinc-100"
+                  }`}
+                >
+                  {label}
+                  {searchCat === cat && (
+                    <span className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-sky-400" />
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
@@ -519,7 +522,12 @@ export function LibraryPanel(props: LibraryPanelProps) {
                 {activeAlbum.summary.title}
               </h1>
               <div className="mt-1 text-xs text-zinc-400">
-                {activeAlbum.summary.artists.join(" / ") || "未知艺人"}
+                <ArtistTextLink
+                  artists={activeAlbum.summary.artists}
+                  artistIds={tracks[0]?.artist_ids ?? []}
+                  className="hover:text-sky-400"
+                  onSelectArtist={(id) => void openArtistDetail(id)}
+                />
                 {activeAlbum.summary.publish_time_ms !== null &&
                   ` · 发行于 ${formatPublishDate(activeAlbum.summary.publish_time_ms)}`}
                 {` · ${tracks.length} 首`}
@@ -607,20 +615,11 @@ export function LibraryPanel(props: LibraryPanelProps) {
           </div>
         )}
 
-        {playlists.length > 0 && (
-          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {playlists.map((pl) => (
-              <button key={pl.id} type="button" onClick={() => void openCard(pl)} className={CLS_CARD}>
-                {renderCardThumb(pl.cover_url, pl.title, false)}
-                <div className="truncate text-xs font-semibold text-zinc-100">{pl.title}</div>
-                <div className="mt-0.5 truncate text-[11px] text-zinc-400">
-                  {pl.creator_name ?? ""}
-                  {pl.track_count > 0 ? ` · ${pl.track_count} 首` : ""}
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
+        <SearchCardGrid
+          playlists={playlists}
+          isArtistGrid={searchCat === "artist" && navRequest.view === "search"}
+          onOpenCard={(pl) => void openCard(pl)}
+        />
 
         {tracks.length > 0 && (
           <div className="surface-card divide-y divide-white/5 rounded-2xl p-2">
@@ -637,7 +636,6 @@ export function LibraryPanel(props: LibraryPanelProps) {
             </div>
             {tracks.map((track, idx) => {
               const isLiked = likedIds.has(track.id);
-              const firstArtistId = track.artist_ids[0] ?? null;
               return (
                 <div
                   key={`${track.id}-${idx}`}
@@ -651,9 +649,8 @@ export function LibraryPanel(props: LibraryPanelProps) {
                     type="button"
                     onClick={() => onPlayTracks(tracks, idx)}
                     className="flex h-7 w-7 items-center justify-center rounded-full"
-                    title="播放"
                   >
-                    <span className="font-mono text-[11px] tabular-nums text-zinc-500 group-hover:hidden">
+                    <span className="font-mono text-[11px] text-zinc-500 group-hover:hidden">
                       {String(idx + 1).padStart(2, "0")}
                     </span>
                     <PlayIcon size={12} className="hidden text-white group-hover:block" />
@@ -681,22 +678,32 @@ export function LibraryPanel(props: LibraryPanelProps) {
                             </span>
                           )}
                         </div>
-                        <div className="mt-0.5 truncate text-[11px] text-zinc-400">
-                          {firstArtistId !== null ? (
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); void openArtistDetail(firstArtistId); }}
-                              className="hover:text-sky-400 hover:underline"
-                            >
-                              {track.artists.join(" / ") || "未知艺人"}
-                            </button>
-                          ) : (
-                            <span>{track.artists.join(" / ") || "未知艺人"}</span>
-                          )}
+                        <div className="mt-0.5 text-[11px] text-zinc-400">
+                          <ArtistTextLink
+                            artists={track.artists}
+                            artistIds={track.artist_ids}
+                            className="hover:text-sky-400"
+                            onSelectArtist={(id) => void openArtistDetail(id)}
+                          />
                         </div>
                       </div>
                     </div>
                     <div className="hidden shrink-0 items-center gap-1 group-hover:flex">
+                      <button
+                        type="button"
+                        title="下载到本地"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNotice(`正在下载「${track.title}」...`);
+                          void bitariaApi
+                            .downloadTrack(track.id, track.title, track.artists.join(" "))
+                            .then((p) => onNotice(`已下载至 ${p}`))
+                            .catch((err: unknown) => onNotice(`下载失败: ${String(err)}`));
+                        }}
+                        className={CLS_HOVER_ICON}
+                      >
+                        <ArrowDownCircle className="h-4 w-4" />
+                      </button>
                       {activePlaylist !== null && (
                         <button
                           type="button"
@@ -761,32 +768,25 @@ export function LibraryPanel(props: LibraryPanelProps) {
                       <span className="truncate">{track.album || "未知专辑"}</span>
                     )}
                   </div>
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      title={isLiked ? "取消喜欢" : "红心喜欢"}
-                      onClick={(e) => { e.stopPropagation(); onToggleLike(track); }}
-                      className={`p-1 transition ${isLiked ? "text-rose-500" : "text-zinc-600 hover:text-rose-400"}`}
-                    >
-                      <HeartIcon size={14} filled={isLiked} />
-                    </button>
-                    <span className="w-11 text-right font-mono text-[11px] tabular-nums text-zinc-500">
-                      {formatDurationMs(track.duration_ms)}
-                    </span>
-                  </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); onToggleLike(track); }}
+                        className={`p-1 transition ${isLiked ? "text-rose-500" : "text-zinc-600 hover:text-rose-400"}`}
+                      >
+                        <HeartIcon size={14} filled={isLiked} />
+                      </button>
+                      <span className="w-11 text-right font-mono text-[11px] text-zinc-500">
+                        {formatDurationMs(track.duration_ms)}
+                      </span>
+                    </div>
                 </div>
               );
             })}
           </div>
         )}
-
         {!loading && tracks.length === 0 && playlists.length === 0 && albums.length === 0 && (
-          <div
-            className={
-              "surface-card flex flex-col items-center justify-center rounded-xl p-12 " +
-              "text-center text-xs text-zinc-500"
-            }
-          >
+          <div className="surface-card flex flex-col items-center justify-center rounded-xl p-12 text-xs text-zinc-500">
             <MusicNoteIcon size={28} className="mb-2 text-zinc-600" />
             <span>暂无内容，请在顶部搜索或切换上方发现与漫游频道</span>
           </div>

@@ -167,6 +167,7 @@ pub fn run() {
             storage_commands::update_general_settings,
             storage_commands::daily_signin,
             storage_commands::comment_add,
+            storage_commands::download_track,
         ])
         .build(tauri::generate_context!())
         .expect("build BitAria desktop application");

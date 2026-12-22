@@ -304,6 +304,14 @@
   color: #18181b;
 }
 
+[data-ba-scheme="light"] .hover\:text-white:hover {
+  color: #09090b;
+}
+
+[data-ba-scheme="light"] .preserve-light-text .hover\:text-white:hover {
+  color: #ffffff;
+}
+
 [data-ba-scheme="light"] .text-white\/75 {
   color: #3f3f46;
 }

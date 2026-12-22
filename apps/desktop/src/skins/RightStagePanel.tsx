@@ -20,6 +20,7 @@ import {
 import type { BitAriaPluginContextValue } from "../plugins/sdk";
 import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
+import { ArtistTextLink } from "../components/ArtistTextLink";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
@@ -122,20 +123,18 @@ export function RightStagePanel({
             >
               {title}
             </button>
-            <button
-              type="button"
-              disabled={!providerTrack?.artist_ids?.[0]}
-              onClick={() => {
-                const aid = providerTrack?.artist_ids?.[0];
-                if (aid) actions.openArtist?.(aid);
-              }}
-              className={
-                "mt-0.5 block w-full truncate text-left text-xs text-zinc-400 " +
-                (providerTrack?.artist_ids?.[0] ? "cursor-pointer hover:text-white hover:underline" : "")
-              }
-            >
-              {artist}
-            </button>
+            <div className="mt-0.5 text-xs text-zinc-400">
+              {providerTrack ? (
+                <ArtistTextLink
+                  artists={providerTrack.artists}
+                  artistIds={providerTrack.artist_ids}
+                  className="hover:text-white"
+                  onSelectArtist={actions.openArtist}
+                />
+              ) : (
+                <span className="block truncate">{artist}</span>
+              )}
+            </div>
           </div>
         </div>
 

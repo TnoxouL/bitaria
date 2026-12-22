@@ -167,3 +167,93 @@ pub async fn comment_add(
     .await
     .map_err(|err| format!("background task join error: {err}"))?
 }
+
+fn sanitize_filename(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            _ => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        "track".to_string()
+    } else {
+        trimmed.chars().take(100).collect()
+    }
+}
+
+fn default_downloads_dir() -> PathBuf {
+    if let Some(profile) = std::env::var_os("USERPROFILE")
+        && !profile.is_empty()
+    {
+        return PathBuf::from(profile)
+            .join("Downloads")
+            .join("BitAria-Music");
+    }
+    if let Some(home) = std::env::var_os("HOME")
+        && !home.is_empty()
+    {
+        return PathBuf::from(home).join("Downloads").join("BitAria-Music");
+    }
+    default_desktop_config_dir().join("downloads")
+}
+
+#[tauri::command]
+pub async fn download_track(
+    state: State<'_, AppState>,
+    track_id: String,
+    title: String,
+    artist: String,
+) -> Result<String, String> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let stream = core
+            .resolve_track_stream(&track_id)
+            .map_err(|e| e.to_string())?;
+        let dir = default_downloads_dir();
+        fs::create_dir_all(&dir).map_err(|e| format!("create download dir failed: {e}"))?;
+        let ext = stream
+            .container_hint
+            .as_deref()
+            .map(|s| {
+                s.chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .collect::<String>()
+                    .to_ascii_lowercase()
+            })
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "flac".to_string());
+        let file_name = format!(
+            "{} - {}.{}",
+            sanitize_filename(&artist),
+            sanitize_filename(&title),
+            ext
+        );
+        let out_path = dir.join(file_name);
+        let curl_bin = if cfg!(windows) { "curl.exe" } else { "curl" };
+        let mut cmd = std::process::Command::new(curl_bin);
+        cmd.args(["-sS", "-L", "--fail", "--connect-timeout", "15", "-o"])
+            .arg(&out_path);
+        for h in &stream.headers {
+            cmd.arg("-H").arg(format!("{}: {}", h.name, h.value));
+        }
+        cmd.arg(&stream.url);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let status = cmd
+            .status()
+            .map_err(|e| format!("spawn download command failed: {e}"))?;
+        if !status.success() {
+            let _ = fs::remove_file(&out_path);
+            return Err("download failed: upstream returned non-zero status".to_string());
+        }
+        Ok(out_path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|err| format!("background task join error: {err}"))?
+}

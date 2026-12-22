@@ -11,7 +11,6 @@ import { SignalPathBar } from "./components/SignalPathBar";
 import { BitAriaPluginProvider, PluginSlot } from "./plugins/registry";
 import type { BitAriaPluginContextValue } from "./plugins/sdk";
 import { BUILTIN_SLOT_PLUGINS, DEFAULT_SLOT_IDS } from "./skins";
-import { DownloadsView } from "./skins/DownloadsView";
 import { HomeGalleryView } from "./skins/HomeGalleryView";
 import { PlaylistsGalleryView } from "./skins/PlaylistsGalleryView";
 import { RightOverlayDrawer } from "./skins/RightOverlayDrawer";
@@ -667,23 +666,32 @@ export function App() {
                 onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
                 onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}
               />
-            ) : activeView === "downloads" ? (
-              <DownloadsView
-                onOpenCloud={() => handleSelectView("cloud")}
-                onOpenLocal={() => handleSelectView("local")}
-              />
-            ) : activeView === "local" ? (
-              <LocalLibraryView
-                snapshot={localLibrary}
-                busy={localBusy}
-                onAddFolder={handleAddLocalFolder}
-                onRemoveFolder={handleRemoveLocalFolder}
-                onScanLibrary={handleScanLocalLibrary}
-                onPlayLocalTracks={handlePlayLocalTracks}
-                onPlayLocalFilePath={handlePlayLocalFilePath}
-                onEnqueueItem={handleEnqueueItem}
-                onNotice={setStatusMessage}
-              />
+            ) : activeView === "downloads" || activeView === "local" ? (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="flex shrink-0 items-center gap-1.5 border-b border-white/8 px-8 py-2.5">
+                  <span className="rounded-full bg-white/14 px-3.5 py-1 text-xs font-medium text-white">
+                    本地与已下载音乐
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectView("cloud")}
+                    className="rounded-full px-3.5 py-1 text-xs text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+                  >
+                    我的音乐云盘
+                  </button>
+                </div>
+                <LocalLibraryView
+                  snapshot={localLibrary}
+                  busy={localBusy}
+                  onAddFolder={handleAddLocalFolder}
+                  onRemoveFolder={handleRemoveLocalFolder}
+                  onScanLibrary={handleScanLocalLibrary}
+                  onPlayLocalTracks={handlePlayLocalTracks}
+                  onPlayLocalFilePath={handlePlayLocalFilePath}
+                  onEnqueueItem={handleEnqueueItem}
+                  onNotice={setStatusMessage}
+                />
+              </div>
             ) : activeView === "comments" ? (
               <div className="flex min-h-0 flex-1 flex-col px-6 py-4">
                 <CommentsPanel target={commentTarget} onNotice={setStatusMessage} />

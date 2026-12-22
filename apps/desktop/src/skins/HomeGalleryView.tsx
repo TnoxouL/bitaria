@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type UIEvent } from "react";
 import {
+  ArrowDownCircle,
   Calendar,
   Disc3,
   Heart,
@@ -13,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { bitariaApi } from "../api";
+import { ArtistTextLink } from "../components/ArtistTextLink";
 import { RoamingModeBar } from "../components/RoamingModeBar";
 import { TrackContextMenu, type TrackContextMenuState } from "../components/TrackContextMenu";
 import type { AuthSessionStatus, PlayableItem, PlaylistSummary, TrackSummary } from "../types";
@@ -495,7 +497,6 @@ export function HomeGalleryView({
               </div>
               {visibleTracks.map((t, idx) => {
                 const liked = likedIds.has(t.id);
-                const firstArtistId = t.artist_ids[0];
                 return (
                   <div
                     key={`${t.id}-${idx}`}
@@ -540,26 +541,36 @@ export function HomeGalleryView({
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-medium text-white">{t.title}</div>
-                          <div className="mt-0.5 truncate text-[11px] text-zinc-400">
-                            {firstArtistId ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onOpenArtist?.(firstArtistId);
-                                }}
-                                className="hover:text-white hover:underline"
-                              >
-                                {t.artists.join(" / ")}
-                              </button>
-                            ) : (
-                              <span>{t.artists.join(" / ")}</span>
-                            )}
+                          <div className="mt-0.5 text-[11px] text-zinc-400">
+                            <ArtistTextLink
+                              artists={t.artists}
+                              artistIds={t.artist_ids}
+                              className="hover:text-white"
+                              onSelectArtist={onOpenArtist}
+                            />
                           </div>
                         </div>
                       </div>
 
                       <div className="hidden shrink-0 items-center gap-1 group-hover:flex">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNotice(`正在下载「${t.title}」...`);
+                            void bitariaApi
+                              .downloadTrack(t.id, t.title, t.artists.join(" "))
+                              .then((p) => onNotice(`已下载至 ${p}`))
+                              .catch((err: unknown) => onNotice(`下载失败: ${String(err)}`));
+                          }}
+                          className={
+                            "flex h-7 w-7 items-center justify-center rounded-full " +
+                            "text-zinc-400 hover:bg-white/[0.12] hover:text-white"
+                          }
+                          title="下载到本地"
+                        >
+                          <ArrowDownCircle className="h-4 w-4" />
+                        </button>
                         <button
                           type="button"
                           onClick={(e) => {
