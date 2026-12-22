@@ -1,28 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { bitariaApi } from "../api";
 import type {
-  AlbumDetail,
-  AlbumSummary,
-  ArtistSummary,
-  AuthSessionStatus,
-  PlayableItem,
-  PlaylistSummary,
-  SearchCategory,
-  TrackSummary,
+  AlbumDetail, AlbumSummary, ArtistSummary, AuthSessionStatus,
+  PlayableItem, PlaylistSummary, SearchCategory, TrackSummary,
 } from "../types";
 import { formatDurationMs } from "../utils/format";
 import type { CommentTarget } from "./CommentsPanel";
+import { RoamingModeBar } from "./RoamingModeBar";
 import {
-  CommentIcon,
-  DiscIcon,
-  EditIcon,
-  HeartIcon,
-  MusicNoteIcon,
-  PlayIcon,
-  PlusIcon,
-  RefreshIcon,
-  SparkleIcon,
-  TrashIcon,
+  CommentIcon, DiscIcon, EditIcon, HeartIcon, MusicNoteIcon,
+  PlayIcon, PlusIcon, RefreshIcon, SparkleIcon, TrashIcon,
 } from "./Icons";
 import type { NavView } from "./Sidebar";
 
@@ -67,6 +54,16 @@ const CLS_THUMB_EMPTY =
 const CLS_INPUT =
   "min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950 px-3 py-1.5 text-zinc-100 outline-none " +
   "focus:border-sky-500/50";
+const CLS_HEART_BTN =
+  "flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-rose-600 to-pink-600 px-3.5 py-1.5 " +
+  "text-xs font-medium text-white shadow hover:brightness-110 disabled:opacity-40";
+const CLS_ROW_PLAY =
+  "flex items-center gap-1 rounded-md bg-sky-600/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-sky-500";
+const CLS_ROW_HEART =
+  "flex items-center gap-0.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 " +
+  "text-[11px] text-rose-300 hover:bg-rose-500/20";
+const CLS_ROW_DEL =
+  "rounded-md border border-rose-500/25 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15";
 const CLS_CARD =
   "surface-card group flex flex-col rounded-xl p-3 text-left transition hover:border-sky-500/40 hover:bg-zinc-900";
 
@@ -80,21 +77,12 @@ function formatPublishDate(ms: number | null): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-export function LibraryPanel({
-  navRequest,
-  playlistRefreshSeq,
-  auth,
-  likedIds,
-  onToggleLike,
-  onOpenComments,
-  onPlayTracks,
-  onEnqueueItem,
-  onAddToPlaylist,
-  onEditPlaylist,
-  onDeletePlaylist,
-  onPlaylistMutated,
-  onNotice,
-}: LibraryPanelProps) {
+export function LibraryPanel(props: LibraryPanelProps) {
+  const {
+    navRequest, playlistRefreshSeq, auth, likedIds, onToggleLike, onOpenComments,
+    onPlayTracks, onEnqueueItem, onAddToPlaylist, onEditPlaylist, onDeletePlaylist,
+    onPlaylistMutated, onNotice,
+  } = props;
   const [tracks, setTracks] = useState<TrackSummary[]>([]);
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
@@ -108,6 +96,8 @@ export function LibraryPanel({
   const [searchCat, setSearchCat] = useState<SearchCategory>("track");
   const [localKeywords, setLocalKeywords] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
+  const [roamingMode, setRoamingMode] = useState<string>("DEFAULT");
+  const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
   const [contextMode, setContextMode] = useState<"main" | "playlist" | "album" | "artist" | "podcast">(
     "main",
   );
@@ -129,30 +119,58 @@ export function LibraryPanel({
     [],
   );
 
-  const openPlaylistById = useCallback(
-    async (id: string, subscribedDefault: boolean) => {
+  const runTask = useCallback(
+    async (errPrefix: string, clear: boolean, work: () => Promise<void>) => {
       setLoading(true);
-      clearDetails();
+      if (clear) clearDetails();
       try {
+        await work();
+      } catch (err: unknown) {
+        onNotice(`${errPrefix}: ${String(err)}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [clearDetails, onNotice],
+  );
+
+  const loadRoamingByMode = useCallback(
+    (mode: string, subMode: string | null, modeLabel: string) => {
+      setRoamingMode(mode);
+      setRoamingSubMode(subMode);
+      return runTask("切换漫游模式失败", false, async () => {
+        const list = await bitariaApi.personalFmMode(mode, subMode, 10);
+        applyView(list, [], `私人漫游 · ${modeLabel}`, `官方接口实时返回 ${list.length} 首连播`);
+      });
+    },
+    [applyView, runTask],
+  );
+
+  async function handleTrashTrack(track: TrackSummary) {
+    try {
+      await bitariaApi.fmTrash(track.id);
+      setTracks((prev) => prev.filter((item) => item.id !== track.id));
+      onNotice(`已将「${track.title}」移入漫游不喜欢列表`);
+    } catch (err: unknown) {
+      onNotice(`不喜欢操作失败: ${String(err)}`);
+    }
+  }
+
+  const openPlaylistById = useCallback(
+    (id: string, subscribedDefault: boolean) =>
+      runTask("打开歌单失败", true, async () => {
         const detail = await bitariaApi.playlistDetail(id);
         setContextMode("playlist");
         setActivePlaylist(detail.summary);
         setPlaylistSubscribed(subscribedDefault);
         applyView(detail.tracks, [], detail.summary.title, `${detail.tracks.length} 首曲目`);
-      } catch (err: unknown) {
-        onNotice(`打开歌单失败: ${String(err)}`);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [applyView, clearDetails, onNotice],
+      }),
+    [applyView, runTask],
   );
 
   const openArtistDetail = useCallback(
-    async (artistId: string) => {
-      setLoading(true);
-      clearDetails();
-      try {
+    (artistId: string) =>
+      runTask("加载歌手详情失败", true, async () => {
         const detail = await bitariaApi.artistDetail(artistId, 30);
         setContextMode("artist");
         setActiveArtist(detail.artist);
@@ -163,50 +181,32 @@ export function LibraryPanel({
           detail.artist.name,
           `热门 ${detail.hot_tracks.length} 首 · 专辑 ${detail.albums.length} 张`,
         );
-      } catch (err: unknown) {
-        onNotice(`加载歌手详情失败: ${String(err)}`);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [applyView, clearDetails, onNotice],
+      }),
+    [applyView, runTask],
   );
 
   const openAlbumDetail = useCallback(
-    async (albumId: string) => {
-      setLoading(true);
-      clearDetails();
-      try {
+    (albumId: string) =>
+      runTask("加载专辑详情失败", true, async () => {
         const detail = await bitariaApi.albumDetail(albumId);
         setContextMode("album");
         setActiveAlbum(detail);
         const artistLine = detail.summary.artists.join(" / ") || "未知艺人";
         applyView(detail.tracks, [], detail.summary.title, `${artistLine} · ${detail.tracks.length} 首`);
-      } catch (err: unknown) {
-        onNotice(`加载专辑详情失败: ${String(err)}`);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [applyView, clearDetails, onNotice],
+      }),
+    [applyView, runTask],
   );
 
   const executeSearch = useCallback(
-    async (kw: string, cat: SearchCategory) => {
-      if (kw.trim() === "") return;
-      setLoading(true);
-      clearDetails();
-      setContextMode("main");
-      try {
+    (kw: string, cat: SearchCategory) => {
+      if (kw.trim() === "") return Promise.resolve();
+      return runTask("搜索失败", true, async () => {
+        setContextMode("main");
         const page = await bitariaApi.searchCatalog(kw.trim(), cat, 30, 0);
         applyView(page.tracks, page.playlists, `搜索 “${kw.trim()}”`, `共找到 ${page.total} 条结果`);
-      } catch (err: unknown) {
-        onNotice(`搜索失败: ${String(err)}`);
-      } finally {
-        setLoading(false);
-      }
+      });
     },
-    [applyView, clearDetails, onNotice],
+    [applyView, runTask],
   );
 
   useEffect(() => {
@@ -237,7 +237,11 @@ export function LibraryPanel({
       try {
         const simpleTrackViews = {
           daily: ["每日推荐歌曲", (l: TrackSummary[]) => `今日精选 ${l.length} 首`, bitariaApi.dailyRecommend],
-          roaming: ["私人漫游 / AI DJ", (l: TrackSummary[]) => `为您定制 ${l.length} 首连播`, bitariaApi.personalRoaming],
+          roaming: [
+            "私人漫游 · 默认",
+            (l: TrackSummary[]) => `官方漫游 ${l.length} 首连播`,
+            () => bitariaApi.personalFmMode("DEFAULT", null, 10),
+          ],
           fm: ["私人 FM", (l: TrackSummary[]) => `当前批次 ${l.length} 首`, bitariaApi.personalFm],
           recent: ["最近播放", (l: TrackSummary[]) => `最近 ${l.length} 首听歌记录`, () => bitariaApi.recentTracks(100)],
         } as const;
@@ -350,19 +354,13 @@ export function LibraryPanel({
     }
   }
 
-  async function loadPodcastById() {
+  function loadPodcastById() {
     if (radioIdInput.trim() === "") return;
-    setLoading(true);
-    clearDetails();
-    try {
+    void runTask("加载播客失败", true, async () => {
       const episodes = await bitariaApi.podcastEpisodes(radioIdInput.trim(), 50, 0);
       setContextMode("podcast");
       applyView(episodes, [], `播客电台 ${radioIdInput.trim()}`, `${episodes.length} 期节目`);
-    } catch (err: unknown) {
-      onNotice(`加载播客失败: ${String(err)}`);
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   const isOwnedPlaylist =
@@ -445,6 +443,15 @@ export function LibraryPanel({
         </div>
       )}
 
+      {(navRequest.view === "roaming" || navRequest.view === "fm") && contextMode === "main" && (
+        <RoamingModeBar
+          mode={roamingMode}
+          subMode={roamingSubMode}
+          loading={loading}
+          onSelectMode={(m, sub, label) => void loadRoamingByMode(m, sub, label)}
+        />
+      )}
+
       {navRequest.view === "podcast" && contextMode === "main" && (
         <div className="flex items-center gap-2 border-b border-white/8 bg-[#0c0c10] px-6 py-3 text-xs">
           <input
@@ -485,6 +492,17 @@ export function LibraryPanel({
               )}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {renderPlayAllBtn()}
+                {tracks.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void startIntelligenceMode(tracks[0])}
+                    className={CLS_HEART_BTN}
+                  >
+                    <SparkleIcon size={13} />
+                    <span>心动模式</span>
+                  </button>
+                )}
                 {isOwnedPlaylist ? (
                   <>
                     <button type="button" onClick={() => onEditPlaylist(activePlaylist)} className={CLS_SUBTLE_BTN}>
@@ -503,13 +521,9 @@ export function LibraryPanel({
                 )}
                 <button
                   type="button"
-                  onClick={() =>
-                    onOpenComments({
-                      resourceType: "playlist",
-                      resourceId: activePlaylist.id,
-                      title: activePlaylist.title,
-                    })
-                  }
+                  onClick={() => onOpenComments({
+                    resourceType: "playlist", resourceId: activePlaylist.id, title: activePlaylist.title,
+                  })}
                   className={CLS_SUBTLE_BTN}
                 >
                   <CommentIcon size={13} />
@@ -531,21 +545,15 @@ export function LibraryPanel({
                 {` · ${tracks.length} 首`}
               </div>
               {activeAlbum.description && (
-                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-400">
-                  {activeAlbum.description}
-                </p>
+                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-400">{activeAlbum.description}</p>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {renderPlayAllBtn("播放整张专辑")}
                 <button
                   type="button"
-                  onClick={() =>
-                    onOpenComments({
-                      resourceType: "album",
-                      resourceId: activeAlbum.summary.id,
-                      title: activeAlbum.summary.title,
-                    })
-                  }
+                  onClick={() => onOpenComments({
+                    resourceType: "album", resourceId: activeAlbum.summary.id, title: activeAlbum.summary.title,
+                  })}
                   className={CLS_SUBTLE_BTN}
                 >
                   <CommentIcon size={13} />
@@ -564,9 +572,7 @@ export function LibraryPanel({
                 单曲 {activeArtist.music_count} · 专辑 {activeArtist.album_count}
               </div>
               {activeArtist.brief_desc && (
-                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-400">
-                  {activeArtist.brief_desc}
-                </p>
+                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-400">{activeArtist.brief_desc}</p>
               )}
               <div className="mt-3">{renderPlayAllBtn("播放热门歌曲")}</div>
             </div>
@@ -704,14 +710,7 @@ export function LibraryPanel({
                     {formatDurationMs(track.duration_ms)}
                   </span>
                   <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => onPlayTracks(tracks, idx)}
-                      className={
-                        "flex items-center gap-1 rounded-md bg-sky-600/90 px-2.5 py-1 " +
-                        "text-[11px] font-medium text-white hover:bg-sky-500"
-                      }
-                    >
+                    <button type="button" onClick={() => onPlayTracks(tracks, idx)} className={CLS_ROW_PLAY}>
                       <PlayIcon size={11} />
                       <span>播放</span>
                     </button>
@@ -720,10 +719,7 @@ export function LibraryPanel({
                         type="button"
                         title="心动模式"
                         onClick={() => void startIntelligenceMode(track)}
-                        className={
-                          "flex items-center gap-0.5 rounded-md border border-rose-500/30 " +
-                          "bg-rose-500/10 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/20"
-                        }
+                        className={CLS_ROW_HEART}
                       >
                         <SparkleIcon size={11} />
                         <span>心动</span>
@@ -740,13 +736,11 @@ export function LibraryPanel({
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        onOpenComments({
-                          resourceType: track.is_podcast ? "podcast" : "track",
-                          resourceId: track.id,
-                          title: track.title,
-                        })
-                      }
+                      onClick={() => onOpenComments({
+                        resourceType: track.is_podcast ? "podcast" : "track",
+                        resourceId: track.id,
+                        title: track.title,
+                      })}
                       className={CLS_ROW_BTN}
                     >
                       评论
@@ -758,15 +752,22 @@ export function LibraryPanel({
                     >
                       +队列
                     </button>
+                    {(navRequest.view === "roaming" || navRequest.view === "fm") && contextMode === "main" && (
+                      <button
+                        type="button"
+                        title="不喜欢，移入垃圾桶"
+                        onClick={() => void handleTrashTrack(track)}
+                        className={CLS_ROW_BTN}
+                      >
+                        不喜欢
+                      </button>
+                    )}
                     {isOwnedPlaylist && (
                       <button
                         type="button"
                         title="从歌单移除"
                         onClick={() => void removeTrackFromOwnedPlaylist(track)}
-                        className={
-                          "rounded-md border border-rose-500/25 px-2 py-1 text-[11px] " +
-                          "text-rose-300 hover:bg-rose-500/15"
-                        }
+                        className={CLS_ROW_DEL}
                       >
                         移除
                       </button>

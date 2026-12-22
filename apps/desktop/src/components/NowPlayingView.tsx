@@ -27,6 +27,8 @@ interface NowPlayingViewProps {
   onToggleLike: (track: TrackSummary) => void;
   onOpenComments: (track: TrackSummary) => void;
   onAddToPlaylist: (track: TrackSummary) => void;
+  onStartIntelligence: (track: TrackSummary) => void;
+  onOpenListenTogether: () => void;
 }
 
 const TIER_NAMES: Record<AudioQualityTier, string> = {
@@ -78,6 +80,8 @@ export function NowPlayingView({
   onToggleLike,
   onOpenComments,
   onAddToPlaylist,
+  onStartIntelligence,
+  onOpenListenTogether,
 }: NowPlayingViewProps) {
   const [showTranslation, setShowTranslation] = useState<boolean>(true);
   const [showRomanization, setShowRomanization] = useState<boolean>(false);
@@ -360,6 +364,26 @@ export function NowPlayingView({
                   >
                     <CommentIcon size={14} />
                     <span>评论</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onStartIntelligence(providerTrack)}
+                    className={
+                      "flex items-center gap-1.5 rounded-lg border border-rose-500/30 " +
+                      "bg-rose-500/15 px-3 py-1.5 text-xs text-rose-200 transition hover:bg-rose-500/25"
+                    }
+                  >
+                    <span>♥ 心动模式</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenListenTogether}
+                    className={
+                      "flex items-center gap-1.5 rounded-lg border border-sky-500/30 " +
+                      "bg-sky-500/15 px-3 py-1.5 text-xs text-sky-200 transition hover:bg-sky-500/25"
+                    }
+                  >
+                    <span>一起听</span>
                   </button>
                 </>
               )}

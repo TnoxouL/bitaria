@@ -11,6 +11,9 @@ import type {
   CommentSortOrder,
   CoreEvent,
   InitialWorkbenchState,
+  ListenTogetherRoomInfo,
+  ListenTogetherStatus,
+  ListenTogetherSyncPlaylist,
   LocalLibrarySnapshot,
   LyricBundle,
   PlayMode,
@@ -154,4 +157,61 @@ export const bitariaApi = {
   scanLocalLibrary: (): Promise<LocalLibrarySnapshot> => invoke("scan_local_library"),
   pickLocalFolder: (): Promise<string | null> => invoke("pick_local_folder"),
   quitApp: (): Promise<void> => invoke("quit_app"),
+  personalFmMode: (
+    mode: string,
+    subMode: string | null,
+    limit: number,
+  ): Promise<TrackSummary[]> => invoke("personal_fm_mode", { mode, subMode, limit }),
+  fmTrash: (id: string): Promise<void> => invoke("fm_trash", { id }),
+  listenTogetherStatus: (): Promise<ListenTogetherStatus> => invoke("listen_together_status"),
+  listenTogetherRoomCreate: (): Promise<ListenTogetherRoomInfo> =>
+    invoke("listen_together_room_create"),
+  listenTogetherRoomCheck: (roomId: string): Promise<ListenTogetherRoomInfo> =>
+    invoke("listen_together_room_check", { roomId }),
+  listenTogetherAccept: (roomId: string, inviterId: string): Promise<void> =>
+    invoke("listen_together_accept", { roomId, inviterId }),
+  listenTogetherHeartbeat: (
+    roomId: string,
+    songId: string,
+    playStatus: string,
+    progressMs: number,
+  ): Promise<void> =>
+    invoke("listen_together_heartbeat", { roomId, songId, playStatus, progressMs }),
+  listenTogetherPlayCommand: (
+    roomId: string,
+    commandType: string,
+    progressMs: number,
+    playStatus: string,
+    formerSongId: string,
+    targetSongId: string,
+    clientSeq: string,
+  ): Promise<void> =>
+    invoke("listen_together_play_command", {
+      roomId,
+      commandType,
+      progressMs,
+      playStatus,
+      formerSongId,
+      targetSongId,
+      clientSeq,
+    }),
+  listenTogetherSyncListCommand: (
+    roomId: string,
+    commandType: string,
+    userId: string,
+    version: string,
+    displayList: string[],
+    randomList: string[],
+  ): Promise<void> =>
+    invoke("listen_together_sync_list_command", {
+      roomId,
+      commandType,
+      userId,
+      version,
+      displayList,
+      randomList,
+    }),
+  listenTogetherSyncPlaylistGet: (roomId: string): Promise<ListenTogetherSyncPlaylist> =>
+    invoke("listen_together_sync_playlist_get", { roomId }),
+  listenTogetherEnd: (roomId: string): Promise<void> => invoke("listen_together_end", { roomId }),
 };

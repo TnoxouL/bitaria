@@ -182,6 +182,36 @@ export interface TrackQualityOption {
   is_ai_remaster: boolean;
 }
 
+export interface ListenTogetherUser {
+  user_id: string;
+  nickname: string;
+  avatar_url: string | null;
+  role: string | null;
+}
+
+export interface ListenTogetherRoomInfo {
+  room_id: string;
+  creator_id: string | null;
+  room_type: string | null;
+  status: string | null;
+  joinable: boolean;
+  share_url: string;
+}
+
+export interface ListenTogetherStatus {
+  in_room: boolean;
+  room_id: string | null;
+  creator_id: string | null;
+  status: string | null;
+  users: ListenTogetherUser[];
+}
+
+export interface ListenTogetherSyncPlaylist {
+  room_id: string;
+  song_ids: string[];
+  version: string | null;
+}
+
 export type PlayMode = "sequential" | "repeat_all" | "repeat_one" | "shuffle";
 
 export type PlayableItem =

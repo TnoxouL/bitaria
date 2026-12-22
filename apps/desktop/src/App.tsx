@@ -3,6 +3,7 @@ import { bitariaApi, subscribeCoreEvents } from "./api";
 import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
 import { CloseIcon, CommentIcon, QueueIcon } from "./components/Icons";
 import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
+import { ListenTogetherPanel } from "./components/ListenTogetherPanel";
 import { LocalLibraryView } from "./components/LocalLibraryView";
 import { NowPlayingView } from "./components/NowPlayingView";
 import { PlaylistModal, type PlaylistModalState } from "./components/PlaylistModal";
@@ -98,7 +99,7 @@ export function App() {
 
   const [nowPlayingOpen, setNowPlayingOpen] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
-  const [drawerTab, setDrawerTab] = useState<"queue" | "comments">("queue");
+  const [drawerTab, setDrawerTab] = useState<"queue" | "comments" | "together">("queue");
   const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
   const [modal, setModal] = useState<PlaylistModalState>(null);
 
@@ -290,13 +291,32 @@ export function App() {
     setDrawerOpen(true);
   }
 
-  function handleToggleDrawerTab(tab: "queue" | "comments") {
+  function handleToggleDrawerTab(tab: "queue" | "comments" | "together") {
     if (drawerOpen && drawerTab === tab) {
       setDrawerOpen(false);
     } else {
       setDrawerTab(tab);
       setDrawerOpen(true);
     }
+  }
+
+  function handleStartIntelligenceFromTrack(track: TrackSummary) {
+    const likedPlaylist = userPlaylists[0];
+    if (likedPlaylist === undefined) {
+      setStatusMessage("请先登录并加载“我喜欢的音乐”歌单后再开启心动模式");
+      return;
+    }
+    void bitariaApi
+      .intelligenceList(track.id, likedPlaylist.id, track.id, 1)
+      .then((list) => {
+        if (list.length === 0) {
+          setStatusMessage("心动模式未返回推荐曲目");
+          return;
+        }
+        handlePlayTracks(list, 0);
+        setStatusMessage(`已开启心动模式 (${list.length} 首)`);
+      })
+      .catch((err: unknown) => setStatusMessage(`开启心动模式失败: ${String(err)}`));
   }
 
   function handlePlayTracks(tracks: TrackSummary[], startIndex: number) {
@@ -576,6 +596,11 @@ export function App() {
           })
         }
         onAddToPlaylist={(track) => setModal({ mode: "add_track", tracks: [track] })}
+        onStartIntelligence={handleStartIntelligenceFromTrack}
+        onOpenListenTogether={() => {
+          setDrawerTab("together");
+          setDrawerOpen(true);
+        }}
       />
 
       {drawerOpen && (
@@ -611,6 +636,17 @@ export function App() {
                 <CommentIcon size={13} />
                 <span>评论区</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setDrawerTab("together")}
+                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 transition ${
+                  drawerTab === "together"
+                    ? "bg-rose-600 font-medium text-white"
+                    : "text-zinc-400 hover:text-zinc-100"
+                }`}
+              >
+                <span>一起听</span>
+              </button>
             </div>
             <button
               type="button"
@@ -630,8 +666,15 @@ export function App() {
               onPlayQueueIndex={(idx) => runTransport(bitariaApi.playQueueIndex(idx), "播放队列曲目")}
               onStop={() => runTransport(bitariaApi.stopPlayback(), "停止播放")}
             />
-          ) : (
+          ) : drawerTab === "comments" ? (
             <CommentsPanel target={commentTarget} onNotice={setStatusMessage} />
+          ) : (
+            <ListenTogetherPanel
+              auth={auth}
+              progress={progress}
+              queue={queue}
+              onNotice={setStatusMessage}
+            />
           )}
         </aside>
       )}

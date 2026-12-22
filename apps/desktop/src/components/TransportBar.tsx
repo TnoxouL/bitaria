@@ -127,9 +127,9 @@ interface TransportBarProps {
   likedIds: Set<string>;
   nowPlayingOpen: boolean;
   drawerOpen: boolean;
-  drawerTab: "queue" | "comments";
+  drawerTab: "queue" | "comments" | "together";
   onToggleNowPlaying: () => void;
-  onToggleDrawerTab: (tab: "queue" | "comments") => void;
+  onToggleDrawerTab: (tab: "queue" | "comments" | "together") => void;
   onToggleLike: (track: TrackSummary) => void;
   onCyclePlayMode: (nextMode: PlayMode) => void;
   onPause: () => void;
@@ -445,6 +445,19 @@ export function TransportBar({
           }`}
         >
           <CommentIcon size={15} />
+        </button>
+
+        <button
+          type="button"
+          title="一起听"
+          onClick={() => onToggleDrawerTab("together")}
+          className={`flex items-center justify-center rounded-lg border px-2 py-1.5 text-[11px] transition ${
+            drawerOpen && drawerTab === "together"
+              ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+              : "border-white/10 bg-[#111114] text-zinc-300 hover:bg-zinc-900"
+          }`}
+        >
+          一起听
         </button>
 
         <button
