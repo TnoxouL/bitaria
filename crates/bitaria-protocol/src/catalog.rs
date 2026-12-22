@@ -66,7 +66,11 @@ pub struct TrackSummary {
     pub title: String,
     #[serde(default, deserialize_with = "deserialize_null_default_vec")]
     pub artists: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub artist_ids: Vec<String>,
     pub album: String,
+    #[serde(default)]
+    pub album_id: Option<String>,
     pub cover_url: Option<String>,
     pub duration_ms: Option<u64>,
     pub is_cloud: bool,
@@ -134,4 +138,90 @@ pub struct ResolvedAudioStream {
     pub size_bytes: Option<u64>,
     pub expires_at_unix_ms: Option<u64>,
     pub origin_tag: SourceOriginTag,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlbumSummary {
+    pub id: String,
+    pub title: String,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub artists: Vec<String>,
+    pub cover_url: Option<String>,
+    pub publish_time_ms: Option<i64>,
+    pub track_count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlbumDetail {
+    pub summary: AlbumSummary,
+    pub description: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub tracks: Vec<TrackSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtistSummary {
+    pub id: String,
+    pub name: String,
+    pub avatar_url: Option<String>,
+    pub brief_desc: Option<String>,
+    pub music_count: u32,
+    pub album_count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtistDetail {
+    pub artist: ArtistSummary,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub hot_tracks: Vec<TrackSummary>,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub albums: Vec<AlbumSummary>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommentResourceType {
+    Track,
+    Playlist,
+    Album,
+    Podcast,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommentSortOrder {
+    Hot,
+    Latest,
+    Recommend,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentItem {
+    pub comment_id: String,
+    pub user_id: i64,
+    pub nickname: String,
+    pub avatar_url: Option<String>,
+    pub content: String,
+    pub time_ms: i64,
+    pub liked_count: u32,
+    pub reply_count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentPage {
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub comments: Vec<CommentItem>,
+    pub total: u32,
+    pub has_more: bool,
+    pub cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentFloorPage {
+    pub owner_comment: Option<CommentItem>,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub comments: Vec<CommentItem>,
+    pub total: u32,
+    pub has_more: bool,
+    pub next_time_ms: Option<i64>,
 }

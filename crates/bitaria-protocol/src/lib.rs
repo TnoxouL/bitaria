@@ -8,9 +8,10 @@ pub use audio::{
     OutputRouteKind, SampleBitDepth, SignalPathSnapshot, SourceOriginTag,
 };
 pub use catalog::{
-    AuthSessionStatus, HeaderPair, LyricBundle, PlaylistDetail, PlaylistSummary,
-    ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
-    SearchCategory, SearchPage, TrackSummary,
+    AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, AuthSessionStatus, CommentFloorPage,
+    CommentItem, CommentPage, CommentResourceType, CommentSortOrder, HeaderPair, LyricBundle,
+    PlaylistDetail, PlaylistSummary, ProviderCapability, ProviderHandshake, QrLoginTicket,
+    QrPollState, ResolvedAudioStream, SearchCategory, SearchPage, TrackSummary,
 };
 pub use jsonrpc::{
     JSONRPC_VERSION, JsonRpcErrorCode, JsonRpcErrorPayload, JsonRpcFrameError, JsonRpcRequest,

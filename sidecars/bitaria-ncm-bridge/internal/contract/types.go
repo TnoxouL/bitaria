@@ -39,6 +39,15 @@ const (
 	SearchCategoryArtist   = "artist"
 	SearchCategoryPlaylist = "playlist"
 	SearchCategoryPodcast  = "podcast"
+
+	CommentResourceTrack    = "track"
+	CommentResourcePlaylist = "playlist"
+	CommentResourceAlbum    = "album"
+	CommentResourcePodcast  = "podcast"
+
+	CommentSortHot       = "hot"
+	CommentSortLatest    = "latest"
+	CommentSortRecommend = "recommend"
 )
 
 type JsonRpcRequest struct {
@@ -220,7 +229,9 @@ type TrackSummary struct {
 	ProviderID string   `json:"provider_id"`
 	Title      string   `json:"title"`
 	Artists    []string `json:"artists"`
+	ArtistIDs  []string `json:"artist_ids"`
 	Album      string   `json:"album"`
+	AlbumID    *string  `json:"album_id"`
 	CoverURL   *string  `json:"cover_url"`
 	DurationMs *uint64  `json:"duration_ms"`
 	IsCloud    bool     `json:"is_cloud"`
@@ -292,6 +303,62 @@ type ResolvedAudioStream struct {
 	OriginTag          SourceOriginTag `json:"origin_tag"`
 }
 
+type AlbumSummary struct {
+	ID            string   `json:"id"`
+	Title         string   `json:"title"`
+	Artists       []string `json:"artists"`
+	CoverURL      *string  `json:"cover_url"`
+	PublishTimeMs *int64   `json:"publish_time_ms"`
+	TrackCount    uint32   `json:"track_count"`
+}
+
+type AlbumDetail struct {
+	Summary     AlbumSummary   `json:"summary"`
+	Description *string        `json:"description"`
+	Tracks      []TrackSummary `json:"tracks"`
+}
+
+type ArtistSummary struct {
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	AvatarURL  *string `json:"avatar_url"`
+	BriefDesc  *string `json:"brief_desc"`
+	MusicCount uint32  `json:"music_count"`
+	AlbumCount uint32  `json:"album_count"`
+}
+
+type ArtistDetail struct {
+	Artist    ArtistSummary  `json:"artist"`
+	HotTracks []TrackSummary `json:"hot_tracks"`
+	Albums    []AlbumSummary `json:"albums"`
+}
+
+type CommentItem struct {
+	CommentID  string  `json:"comment_id"`
+	UserID     int64   `json:"user_id"`
+	Nickname   string  `json:"nickname"`
+	AvatarURL  *string `json:"avatar_url"`
+	Content    string  `json:"content"`
+	TimeMs     int64   `json:"time_ms"`
+	LikedCount uint32  `json:"liked_count"`
+	ReplyCount uint32  `json:"reply_count"`
+}
+
+type CommentPage struct {
+	Comments []CommentItem `json:"comments"`
+	Total    uint32        `json:"total"`
+	HasMore  bool          `json:"has_more"`
+	Cursor   *string       `json:"cursor"`
+}
+
+type CommentFloorPage struct {
+	OwnerComment *CommentItem  `json:"owner_comment"`
+	Comments     []CommentItem `json:"comments"`
+	Total        uint32        `json:"total"`
+	HasMore      bool          `json:"has_more"`
+	NextTimeMs   *int64        `json:"next_time_ms"`
+}
+
 func ValidateQualityTier(level string) (string, error) {
 	cleaned := strings.TrimSpace(level)
 	switch cleaned {
@@ -313,5 +380,31 @@ func ValidateSearchCategory(category string) (string, error) {
 		return cleaned, nil
 	default:
 		return "", errors.New("unsupported search category: " + cleaned)
+	}
+}
+
+func ValidateCommentResourceType(kind string) (string, error) {
+	cleaned := strings.TrimSpace(kind)
+	switch cleaned {
+	case CommentResourceTrack,
+		CommentResourcePlaylist,
+		CommentResourceAlbum,
+		CommentResourcePodcast:
+		return cleaned, nil
+	default:
+		return "", errors.New("unsupported comment resource type: " + cleaned)
+	}
+}
+
+func ValidateCommentSortOrder(sort string) (string, error) {
+	cleaned := strings.TrimSpace(sort)
+	if cleaned == "" {
+		return CommentSortHot, nil
+	}
+	switch cleaned {
+	case CommentSortHot, CommentSortLatest, CommentSortRecommend:
+		return cleaned, nil
+	default:
+		return "", errors.New("unsupported comment sort order: " + cleaned)
 	}
 }
