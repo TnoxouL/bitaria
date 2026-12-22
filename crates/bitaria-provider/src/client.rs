@@ -1,0 +1,268 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use bitaria_protocol::{
+    AudioQualityTier, AuthSessionStatus, LyricBundle, PlaylistDetail, PlaylistSummary,
+    ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SearchCategory, SearchPage,
+    TrackSummary,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::error::ProviderHostError;
+use crate::host::StdioProviderHost;
+use crate::process::ProviderLaunchConfig;
+use crate::vault::CredentialVault;
+
+pub const NETEASE_PROVIDER_ID: &str = "netease";
+
+#[derive(Debug, Deserialize)]
+struct CookieSnapshotEnvelope {
+    cookie_snapshot: String,
+}
+
+pub struct NeteaseProviderClient {
+    host: StdioProviderHost,
+}
+
+impl NeteaseProviderClient {
+    pub fn new(launch_config: ProviderLaunchConfig, vault: Arc<dyn CredentialVault>) -> Self {
+        Self {
+            host: StdioProviderHost::new(launch_config, NETEASE_PROVIDER_ID, vault),
+        }
+    }
+
+    pub fn with_host(host: StdioProviderHost) -> Self {
+        Self { host }
+    }
+
+    pub fn with_default_timeout(mut self, timeout: Duration) -> Self {
+        self.host = self.host.with_default_timeout(timeout);
+        self
+    }
+
+    pub fn host(&self) -> &StdioProviderHost {
+        &self.host
+    }
+
+    pub fn vault(&self) -> &Arc<dyn CredentialVault> {
+        self.host.vault()
+    }
+
+    pub fn handshake(&self) -> Result<ProviderHandshake, ProviderHostError> {
+        let handshake: ProviderHandshake = self.host.call("provider.handshake", json!({}))?;
+        self.host.verify_handshake(handshake)
+    }
+
+    pub fn import_cookies(&self, cookie_snapshot: &str) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call(
+            "auth.import_cookies",
+            json!({ "cookie_snapshot": cookie_snapshot }),
+        )?;
+        self.host
+            .vault()
+            .save_secret(self.host.provider_id(), cookie_snapshot)?;
+        Ok(())
+    }
+
+    pub fn export_cookies(&self) -> Result<String, ProviderHostError> {
+        let raw: Value = self.host.call("auth.export_cookies", json!({}))?;
+        extract_cookie_snapshot("auth.export_cookies", raw)
+    }
+
+    pub fn qr_create(&self) -> Result<QrLoginTicket, ProviderHostError> {
+        self.host.call("auth.qr_create", json!({}))
+    }
+
+    pub fn qr_poll(&self, unikey: &str) -> Result<QrPollState, ProviderHostError> {
+        let state: QrPollState = self
+            .host
+            .call("auth.qr_poll", json!({ "unikey": unikey }))?;
+        if let QrPollState::Authorized {
+            ref cookie_snapshot,
+        } = state
+        {
+            self.host
+                .vault()
+                .save_secret(self.host.provider_id(), cookie_snapshot)?;
+        }
+        Ok(state)
+    }
+
+    pub fn auth_status(&self) -> Result<AuthSessionStatus, ProviderHostError> {
+        self.host.call("auth.status", json!({}))
+    }
+
+    pub fn auth_refresh(&self) -> Result<String, ProviderHostError> {
+        let raw: Value = self.host.call("auth.refresh", json!({}))?;
+        let snapshot = match extract_cookie_snapshot("auth.refresh", raw) {
+            Ok(cookie) if !cookie.is_empty() => cookie,
+            _ => self.export_cookies()?,
+        };
+        if !snapshot.is_empty() {
+            self.host
+                .vault()
+                .save_secret(self.host.provider_id(), &snapshot)?;
+        }
+        Ok(snapshot)
+    }
+
+    pub fn auth_logout(&self) -> Result<(), ProviderHostError> {
+        let rpc_outcome: Result<Value, ProviderHostError> =
+            self.host.call("auth.logout", json!({}));
+        let purge_outcome = self.host.vault().purge_secret(self.host.provider_id());
+        rpc_outcome?;
+        purge_outcome?;
+        Ok(())
+    }
+
+    pub fn resolve_stream(
+        &self,
+        id: &str,
+        level: AudioQualityTier,
+        allow_unblock: bool,
+    ) -> Result<ResolvedAudioStream, ProviderHostError> {
+        self.host.call(
+            "track.resolve_stream",
+            json!({
+                "id": id,
+                "level": level.as_wire_str(),
+                "allow_unblock": allow_unblock,
+            }),
+        )
+    }
+
+    pub fn search(
+        &self,
+        keywords: &str,
+        category: SearchCategory,
+        limit: u32,
+        offset: u32,
+    ) -> Result<SearchPage, ProviderHostError> {
+        self.host.call(
+            "catalog.search",
+            json!({
+                "keywords": keywords,
+                "category": category,
+                "limit": limit,
+                "offset": offset,
+            }),
+        )
+    }
+
+    pub fn user_playlists(
+        &self,
+        uid: Option<&str>,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        let raw: Value = self.host.call(
+            "catalog.user_playlists",
+            json!({
+                "uid": uid,
+                "limit": limit,
+                "offset": offset,
+            }),
+        )?;
+        decode_nullable_vec("catalog.user_playlists", raw)
+    }
+
+    pub fn playlist_detail(&self, id: &str) -> Result<PlaylistDetail, ProviderHostError> {
+        self.host
+            .call("catalog.playlist_detail", json!({ "id": id }))
+    }
+
+    pub fn daily_recommend(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        let raw: Value = self.host.call("catalog.daily_recommend", json!({}))?;
+        decode_nullable_vec("catalog.daily_recommend", raw)
+    }
+
+    pub fn personal_fm(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        let raw: Value = self.host.call("catalog.personal_fm", json!({}))?;
+        decode_nullable_vec("catalog.personal_fm", raw)
+    }
+
+    pub fn cloud_tracks(&self, limit: u32, offset: u32) -> Result<SearchPage, ProviderHostError> {
+        self.host.call(
+            "catalog.cloud_tracks",
+            json!({
+                "limit": limit,
+                "offset": offset,
+            }),
+        )
+    }
+
+    pub fn podcast_episodes(
+        &self,
+        radio_id: &str,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        let raw: Value = self.host.call(
+            "catalog.podcast_episodes",
+            json!({
+                "radio_id": radio_id,
+                "limit": limit,
+                "offset": offset,
+            }),
+        )?;
+        decode_nullable_vec("catalog.podcast_episodes", raw)
+    }
+
+    pub fn lyric(&self, id: &str, is_cloud: bool) -> Result<LyricBundle, ProviderHostError> {
+        self.host.call(
+            "lyric.get",
+            json!({
+                "id": id,
+                "is_cloud": is_cloud,
+            }),
+        )
+    }
+
+    pub fn scrobble(
+        &self,
+        id: &str,
+        source_id: &str,
+        played_seconds: u64,
+    ) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call(
+            "track.scrobble",
+            json!({
+                "id": id,
+                "source_id": source_id,
+                "played_seconds": played_seconds,
+            }),
+        )?;
+        Ok(())
+    }
+}
+
+fn extract_cookie_snapshot(method: &str, value: Value) -> Result<String, ProviderHostError> {
+    match value {
+        Value::Null => Ok(String::new()),
+        Value::String(text) => Ok(text),
+        other => {
+            let parsed: CookieSnapshotEnvelope =
+                serde_json::from_value(other).map_err(|source| {
+                    ProviderHostError::PayloadDeserialize {
+                        method: method.to_string(),
+                        source,
+                    }
+                })?;
+            Ok(parsed.cookie_snapshot)
+        }
+    }
+}
+
+fn decode_nullable_vec<T>(method: &str, value: Value) -> Result<Vec<T>, ProviderHostError>
+where
+    T: serde::de::DeserializeOwned,
+{
+    if value.is_null() {
+        return Ok(Vec::new());
+    }
+    serde_json::from_value(value).map_err(|source| ProviderHostError::PayloadDeserialize {
+        method: method.to_string(),
+        source,
+    })
+}
