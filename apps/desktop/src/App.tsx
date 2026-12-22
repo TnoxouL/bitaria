@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bitariaApi, subscribeCoreEvents } from "./api";
 import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
-import { CloseIcon } from "./components/Icons";
+import { ToastStack, pushToast } from "./ui/ToastStack";
 import { ListenTogetherPanel } from "./components/ListenTogetherPanel";
 import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
 import { LocalLibraryView } from "./components/LocalLibraryView";
@@ -50,7 +50,9 @@ export function App() {
   const [lyric, setLyric] = useState<LyricBundle | null>(null);
   const [availableQualities, setAvailableQualities] = useState<TrackQualityOption[] | null>(null);
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const setStatusMessage = useCallback((msg: string | null) => {
+    pushToast(msg);
+  }, []);
 
   const [activeView, setActiveView] = useState<NavView>("home");
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
@@ -68,6 +70,20 @@ export function App() {
   const extendingRef = useRef<boolean>(false);
   const queueRef = useRef<QueueSnapshot>(queue);
   queueRef.current = queue;
+
+  useEffect(() => {
+    if (activeView !== "downloads" && activeView !== "local") return;
+    void bitariaApi
+      .getLocalLibrary()
+      .then((snap) => {
+        setLocalLibrary(snap);
+        if (snap.last_scan_unix_ms === null) {
+          return bitariaApi.scanLocalLibrary().then(setLocalLibrary);
+        }
+        return undefined;
+      })
+      .catch(() => {});
+  }, [activeView]);
 
   const localTrackMap = useMemo(() => {
     const map = new Map<string, LocalTrackEntry>();
@@ -586,8 +602,8 @@ export function App() {
           phase={progress.phase}
           currentItem={progress.current_item}
           signalPath={progress.signal_path}
-          statusMessage={statusMessage}
-          onDismissStatus={() => setStatusMessage(null)}
+          statusMessage={null}
+          onDismissStatus={() => {}}
           auth={auth}
           activeView={activeView}
           nowPlayingOpen={nowPlayingOpen}
@@ -633,14 +649,6 @@ export function App() {
                     );
                   })}
                 </div>
-                {statusMessage !== null && (
-                  <div className="flex max-w-sm items-center gap-1.5 text-[11px] text-amber-300 2xl:hidden">
-                    <span className="truncate">{statusMessage}</span>
-                    <button type="button" onClick={() => setStatusMessage(null)} className="shrink-0">
-                      <CloseIcon size={12} />
-                    </button>
-                  </div>
-                )}
               </div>
             )}
 
@@ -784,6 +792,7 @@ export function App() {
           }}
           onNotice={setStatusMessage}
         />
+        <ToastStack />
       </div>
     </BitAriaPluginProvider>
   );
