@@ -23,7 +23,51 @@
     background-color: var(--ba-bg-base);
     color: var(--ba-text-primary);
     font-family: var(--ba-font-sans);
+    transition: background-color 0.35s ease, color 0.35s ease;
     user-select: none;
+  }
+
+  [data-ba-scheme="light"] .text-white {
+    color: #18181b;
+  }
+
+  [data-ba-scheme="light"] .text-zinc-100,
+  [data-ba-scheme="light"] .text-zinc-200 {
+    color: #27272a;
+  }
+
+  [data-ba-scheme="light"] .text-zinc-300,
+  [data-ba-scheme="light"] .text-zinc-400 {
+    color: #52525b;
+  }
+
+  [data-ba-scheme="light"] .bg-white\/\[0\.03\],
+  [data-ba-scheme="light"] .bg-white\/\[0\.04\],
+  [data-ba-scheme="light"] .bg-white\/\[0\.05\],
+  [data-ba-scheme="light"] .bg-white\/\[0\.06\],
+  [data-ba-scheme="light"] .bg-white\/\[0\.07\],
+  [data-ba-scheme="light"] .bg-white\/\[0\.08\] {
+    background-color: rgba(24, 24, 27, 0.055);
+  }
+
+  [data-ba-scheme="light"] .bg-white\/12,
+  [data-ba-scheme="light"] .bg-white\/14,
+  [data-ba-scheme="light"] .bg-white\/15 {
+    background-color: rgba(24, 24, 27, 0.11);
+  }
+
+  [data-ba-scheme="light"] .surface-card {
+    background-color: #ffffff;
+    border-color: rgba(24, 24, 27, 0.08);
+  }
+
+  [data-ba-scheme="light"] .squircle-card::before {
+    background: linear-gradient(
+      145deg,
+      rgba(24, 24, 27, 0.14) 0%,
+      rgba(24, 24, 27, 0.05) 45%,
+      rgba(24, 24, 27, 0.02) 100%
+    );
   }
 
   input,

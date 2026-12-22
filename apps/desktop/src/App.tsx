@@ -35,6 +35,7 @@ import type {
 } from "./types";
 import { DEFAULT_SETTINGS, EMPTY_LOCAL_LIBRARY, EMPTY_PROGRESS } from "./utils/defaults";
 import { localTrackToPlayableItem } from "./utils/format";
+import { resolveItemLyrics } from "./utils/lyricFallback";
 
 export function App() {
   const [progress, setProgress] = useState<PlaybackProgressSnapshot>(EMPTY_PROGRESS);
@@ -104,25 +105,29 @@ export function App() {
   }, []);
 
   const loadLyricForItem = useCallback((item: PlayableItem | null) => {
-    if (item === null || item.source_type !== "provider_track") {
+    if (item === null) {
       setLyric(null);
       setAvailableQualities(null);
       return;
     }
-    setCommentTarget({
-      resourceType: item.track.is_podcast ? "podcast" : "track",
-      resourceId: item.track.id,
-      title: item.track.title,
-    });
-    void bitariaApi
-      .getLyric(item.track.id, item.track.is_cloud)
+    if (item.source_type === "provider_track") {
+      setCommentTarget({
+        resourceType: item.track.is_podcast ? "podcast" : "track",
+        resourceId: item.track.id,
+        title: item.track.title,
+      });
+      void bitariaApi
+        .getTrackQualities(item.track.id)
+        .then((opts) => setAvailableQualities(opts.length > 0 ? opts : null))
+        .catch(() => setAvailableQualities(null));
+    } else {
+      setAvailableQualities(null);
+    }
+    const local = item.source_type === "local_file" ? localTrackMap.get(item.path) : undefined;
+    void resolveItemLyrics(item, local, (id, isCloud) => bitariaApi.getLyric(id, isCloud))
       .then(setLyric)
       .catch(() => setLyric(null));
-    void bitariaApi
-      .getTrackQualities(item.track.id)
-      .then((opts) => setAvailableQualities(opts.length > 0 ? opts : null))
-      .catch(() => setAvailableQualities(null));
-  }, []);
+  }, [localTrackMap]);
 
   useEffect(() => {
     void bitariaApi
@@ -376,17 +381,13 @@ export function App() {
 
   function handlePlayLocalFilePath(path: string) {
     setStatusMessage(null);
+    const localItem: PlayableItem = { source_type: "local_file", path, title: null };
     void bitariaApi
       .playLocalFile(path)
       .then((snap) => {
         setProgress(snap);
-        setQueue((prev) => ({
-          ...prev,
-          items: [{ source_type: "local_file", path, title: null }],
-          current_index: 0,
-        }));
-        setLyric(null);
-        setAvailableQualities(null);
+        setQueue((prev) => ({ ...prev, items: [localItem], current_index: 0 }));
+        loadLyricForItem(localItem);
       })
       .catch((err: unknown) => setStatusMessage(`本地播放失败: ${String(err)}`));
   }

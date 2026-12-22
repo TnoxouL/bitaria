@@ -17,6 +17,7 @@ import type {
   SignalPathSnapshot,
 } from "../types";
 import { SignalPathPopover } from "../skins/AudioPopovers";
+import { ThemeToggleSwitch } from "../skins/ThemeToggleSwitch";
 import type { NavView } from "./Sidebar";
 
 const HISTORY_KEY = "bitaria.search.history";
@@ -327,6 +328,8 @@ export function SignalPathBar({
             direction="down"
           />
         </div>
+
+        <ThemeToggleSwitch />
 
         <button
           type="button"
