@@ -4,7 +4,7 @@
 
 本仓库固定归属于 GitHub 马甲账号 `TnoxouL`（`TnoxouL <360702186+TnoxouL@users.noreply.github.com>`）。克隆或初始化后须执行 `./scripts/setup-hooks.sh` 激活 `.githooks/` 身份门禁。
 
-**严禁执行 `gh auth switch -u TnoxouL` 修改本机全局 `gh` 默认账号**（全局默认必须始终保持 `Akira-TL`）。所有针对本仓库的 `gh` 命令必须通过单命令注入令牌执行：优先使用 `./scripts/gh.sh <subcommand>`，或在单条命令前显式冠以 `GH_TOKEN="$(gh auth token -u TnoxouL)" gh ...`。
+**严禁执行 `gh auth switch` 修改本机全局 `gh` 默认账号**。所有针对本仓库的 `gh` 命令必须通过单命令注入令牌执行：优先使用 `./scripts/gh.sh <subcommand>`，或在单条命令前显式冠以 `GH_TOKEN="$(gh auth token -u TnoxouL)" gh ...`。
 
 ## Agent skills
 

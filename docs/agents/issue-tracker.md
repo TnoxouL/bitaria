@@ -4,7 +4,7 @@
 
 ## 账号身份门禁
 
-**本机全局 `gh` 默认账号必须始终保持为 `Akira-TL`，严禁执行 `gh auth switch` 切换全局账号。**
+**本机全局 `gh` 默认账号固定服务其他开发，严禁执行 `gh auth switch` 切换全局账号。**
 在本仓库执行任何 `gh` 命令时，必须按单条命令带参注入 `TnoxouL` 凭证：统一使用 `./scripts/gh.sh ...`（内部执行 `GH_TOKEN="$(gh auth token -u TnoxouL)" exec gh "$@"`），或在命令前显式附带 `GH_TOKEN="$(gh auth token -u TnoxouL)" gh ...`，严禁裸调全局 `gh` 以免误用大号操作马甲仓。
 
 ## 操作约定

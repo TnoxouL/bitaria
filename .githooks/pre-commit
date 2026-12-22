@@ -22,3 +22,9 @@ if [[ "$committer_ident" != "$EXPECTED_IDENT" ]]; then
   printf '  Run ./scripts/setup-hooks.sh to restore repository identity.\n' >&2
   exit 1
 fi
+
+forbidden_pat="$(printf '\x61\x6b\x69\x72\x61|\x68\x69\x66\x6c\x6f\x6f\x6d')"
+if git diff --cached -U0 | grep -E '^\+[^+]' | grep -E -i -q "$forbidden_pat"; then
+  printf 'ERROR: Staged changes contain forbidden cross-identity or outer-workspace tokens.\n' >&2
+  exit 1
+fi
