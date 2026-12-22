@@ -45,6 +45,7 @@ echo "[3/4] Cross-compiling Windows Tauri release (bitaria.exe)..."
   cargo xwin build \
     --manifest-path "${ROOT_DIR}/apps/desktop/src-tauri/Cargo.toml" \
     --release \
+    --features custom-protocol \
     --target x86_64-pc-windows-msvc
 )
 
