@@ -132,3 +132,61 @@ export function formatQualityOptionLabel(opt: TrackQualityOption): string {
   }
   return parts.join(" · ");
 }
+
+const LOSSY_CODEC_NAMES = new Set([
+  "mp3",
+  "mp2",
+  "aac",
+  "vorbis",
+  "ogg",
+  "opus",
+  "wmav1",
+  "wmav2",
+  "wmapro",
+  "ac3",
+  "eac3",
+]);
+
+export function isLossyCodec(codecName: string | null | undefined): boolean {
+  if (codecName === null || codecName === undefined) {
+    return false;
+  }
+  const normalized = codecName.trim().toLowerCase();
+  if (normalized === "") {
+    return false;
+  }
+  if (LOSSY_CODEC_NAMES.has(normalized)) {
+    return true;
+  }
+  return (
+    normalized.startsWith("mp3") ||
+    normalized.startsWith("aac") ||
+    normalized.startsWith("opus") ||
+    normalized.startsWith("vorbis")
+  );
+}
+
+export function formatStreamPrecisionSummary(
+  sampleRateHz: number | null | undefined,
+  validBits: number | SampleBitDepth | null | undefined,
+  codecName: string | null | undefined,
+): string {
+  const rateText = formatSampleRate(sampleRateHz);
+  if (isLossyCodec(codecName)) {
+    const tag = codecName !== null && codecName !== undefined ? codecName.trim().toUpperCase() : "有损";
+    return `${rateText} · ${tag} 有损`;
+  }
+  return `${rateText} · ${formatBitDepth(validBits)}`;
+}
+
+export function formatStreamBitDepthDetail(
+  validBits: number | SampleBitDepth | null | undefined,
+  bitDepth: SampleBitDepth | null | undefined,
+  codecName: string | null | undefined,
+): string {
+  if (isLossyCodec(codecName)) {
+    return "有损编码 (32-bit float 解码)";
+  }
+  const base = formatBitDepth(validBits);
+  return bitDepth !== null && bitDepth !== undefined ? `${base} (${bitDepth})` : base;
+}

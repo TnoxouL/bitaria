@@ -367,14 +367,21 @@ export function App() {
   }
 
   function handleShowAiQualitiesChange(enabled: boolean) {
+    const aiTiers = new Set<AudioQualityTier>(["jyeffect", "sky", "vivid", "dolby", "jymaster"]);
     void bitariaApi
       .setShowAiQualities(enabled)
-      .then((next) => {
+      .then(async (next) => {
+        if (!enabled && aiTiers.has(next.quality_tier)) {
+          const reset = await bitariaApi.setQualityTier("hires");
+          setSettings(reset);
+          setStatusMessage("已隐藏 AI 音质并自动切回最高非 AI 原生无损 (Hi-Res / SQ)");
+          return;
+        }
         setSettings(next);
         setStatusMessage(
           enabled
             ? "已显示 AI 增强音质（高清臻音 / 沉浸环绕声 / 全景声 / 杜比 / 母带）"
-            : "已隐藏 AI 增强音质，仅显示纯净音质档位",
+            : "已隐藏 AI 增强音质，默认优先最高非 AI 原生音质",
         );
       })
       .catch((err: unknown) => setStatusMessage(`更新 AI 音质设置失败: ${String(err)}`));

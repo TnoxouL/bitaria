@@ -9,7 +9,7 @@ import type {
   TrackQualityOption,
   TrackSummary,
 } from "../types";
-import { formatBitDepth, formatQualityOptionLabel, formatSampleRate } from "../utils/format";
+import { formatQualityOptionLabel, formatStreamPrecisionSummary } from "../utils/format";
 import { findActiveLyricCursor, parseLyricBundle } from "../utils/lyrics";
 import { ChevronDownIcon, CommentIcon, DiscIcon, HeartIcon, PlusIcon } from "./Icons";
 
@@ -264,7 +264,7 @@ export function NowPlayingView({
                 "tabular-nums font-mono text-sky-300"
               }
             >
-              {formatSampleRate(effectiveRate)} / {formatBitDepth(effectiveBits)}
+              {formatStreamPrecisionSummary(effectiveRate, effectiveBits, effectiveCodec)}
             </span>
           )}
           <span

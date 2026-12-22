@@ -9,7 +9,12 @@ import type {
   SignalPathSnapshot,
   SourceOriginTag,
 } from "../types";
-import { formatBitDepth, formatDurationMs, formatSampleRate } from "../utils/format";
+import {
+  formatDurationMs,
+  formatSampleRate,
+  formatStreamBitDepthDetail,
+  formatStreamPrecisionSummary,
+} from "../utils/format";
 import { CloseIcon, SearchIcon, SettingsIcon, SignalIcon, UserIcon } from "./Icons";
 
 interface SignalPathBarProps {
@@ -165,7 +170,7 @@ export function SignalPathBar({
 
   const summarySpec =
     fmt !== null
-      ? `${formatSampleRate(fmt.sample_rate_hz)} · ${formatBitDepth(fmt.valid_bits)}`
+      ? formatStreamPrecisionSummary(fmt.sample_rate_hz, fmt.valid_bits, fmt.codec_name)
       : routeInfo.shortText;
 
   return (
@@ -329,7 +334,7 @@ export function SignalPathBar({
                       <div className="text-zinc-400">
                         有效位深:{" "}
                         <span className="font-mono text-zinc-100">
-                          {formatBitDepth(fmt.valid_bits)} ({fmt.bit_depth})
+                          {formatStreamBitDepthDetail(fmt.valid_bits, fmt.bit_depth, fmt.codec_name)}
                         </span>
                       </div>
                       <div className="text-zinc-400">
