@@ -744,19 +744,7 @@ export function SettingsView({
           </section>
         )}
 
-        {section === "plugins" && (
-          <div className="space-y-4">
-            {storageInfo && (
-              <div className="rounded-xl border border-white/8 bg-zinc-900/45 px-4 py-3 text-xs">
-                <div className="font-medium text-zinc-200">插件与主题持久化目录</div>
-                <div className="mt-1 truncate font-mono text-[11px] text-zinc-400">
-                  {storageInfo.plugins_dir}
-                </div>
-              </div>
-            )}
-            <PluginSettingsSection onNotice={onNotice} />
-          </div>
-        )}
+        {section === "plugins" && <PluginSettingsSection onNotice={onNotice} />}
 
         {section === "about" && <AboutCreditsSection storageInfo={storageInfo} />}
       </div>
