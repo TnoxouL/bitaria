@@ -1,0 +1,187 @@
+import type { ComponentType } from "react";
+import type {
+  AudioQualityTier,
+  LocalTrackEntry,
+  LyricBundle,
+  PlayMode,
+  PlaybackProgressSnapshot,
+  PlaybackSettings,
+  QueueSnapshot,
+  TrackQualityOption,
+  TrackSummary,
+} from "../types";
+
+export const PLUGIN_API_VERSION = "1" as const;
+
+export type PluginSlotName =
+  | "nowPlaying"
+  | "lyricsRenderer"
+  | "ambientBackground"
+  | "desktopLyrics"
+  | "mainShell";
+
+export type PluginPermission = "read:playback" | "read:lyrics" | "control:transport" | "control:quality";
+
+export type PluginColorScheme = "dark" | "light";
+
+export interface ThemeTokens {
+  bgBase: string;
+  bgElevated: string;
+  bgGlass: string;
+  borderSubtle: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  accent: string;
+  accentContrast: string;
+  fontSans: string;
+  fontEditorial: string;
+  radiusCard: string;
+}
+
+export interface ThemePluginDefinition {
+  id: string;
+  name: string;
+  author: string;
+  version: string;
+  description: string;
+  colorScheme: PluginColorScheme;
+  builtin?: boolean;
+  tokens: ThemeTokens;
+  customCss?: string;
+}
+
+export interface PluginManifestV1 {
+  id: string;
+  name: string;
+  version: string;
+  apiVersion: typeof PLUGIN_API_VERSION;
+  kind: "theme" | "slot";
+  author: string;
+  description: string;
+  slots?: PluginSlotName[];
+  colorScheme?: PluginColorScheme;
+  tokens?: Partial<ThemeTokens>;
+  customCss?: string;
+  entry?: string;
+  style?: string;
+  permissions?: PluginPermission[];
+}
+
+export interface BitAriaPluginActions {
+  togglePlay: () => void;
+  pause: () => void;
+  resume: () => void;
+  stop: () => void;
+  prev: () => void;
+  next: () => void;
+  seek: (ms: number) => void;
+  setQuality: (tier: AudioQualityTier) => void;
+  setShowAiQualities: (enabled: boolean) => void;
+  cyclePlayMode: (nextMode: PlayMode) => void;
+  toggleLike: (track: TrackSummary) => void;
+  openComments: (track: TrackSummary) => void;
+  addToPlaylist: (track: TrackSummary) => void;
+  startIntelligence: (track: TrackSummary) => void;
+  openListenTogether: () => void;
+  openNowPlaying: () => void;
+  closeNowPlaying: () => void;
+}
+
+export interface BitAriaPluginContextValue {
+  progress: PlaybackProgressSnapshot;
+  queue: QueueSnapshot;
+  settings: PlaybackSettings;
+  lyric: LyricBundle | null;
+  availableQualities: TrackQualityOption[] | null;
+  localTrackMap: Map<string, LocalTrackEntry>;
+  likedIds: Set<string>;
+  nowPlayingOpen: boolean;
+  actions: BitAriaPluginActions;
+}
+
+export interface SlotComponentProps {
+  ctx: BitAriaPluginContextValue;
+}
+
+export interface SlotPluginDefinition {
+  id: string;
+  name: string;
+  author: string;
+  version: string;
+  description: string;
+  slot: PluginSlotName;
+  builtin?: boolean;
+  component: ComponentType<SlotComponentProps>;
+}
+
+export interface ManifestValidationResult {
+  ok: boolean;
+  manifest?: PluginManifestV1;
+  error?: string;
+}
+
+const VALID_SLOTS = new Set<string>([
+  "nowPlaying",
+  "lyricsRenderer",
+  "ambientBackground",
+  "desktopLyrics",
+  "mainShell",
+]);
+
+export function validatePluginManifest(raw: unknown): ManifestValidationResult {
+  if (typeof raw !== "object" || raw === null) {
+    return { ok: false, error: "清单必须为 JSON 对象" };
+  }
+  const obj = raw as Record<string, unknown>;
+  const id = typeof obj.id === "string" ? obj.id.trim() : "";
+  const name = typeof obj.name === "string" ? obj.name.trim() : "";
+  const version = typeof obj.version === "string" ? obj.version.trim() : "";
+  const author = typeof obj.author === "string" ? obj.author.trim() : "";
+  const description = typeof obj.description === "string" ? obj.description.trim() : "";
+  const apiVersion = obj.apiVersion;
+  const kind = obj.kind;
+
+  if (id === "" || !/^[a-z0-9._-]+$/i.test(id)) {
+    return { ok: false, error: "清单 id 缺失或包含非法字符" };
+  }
+  if (name === "" || version === "" || author === "") {
+    return { ok: false, error: "清单缺少 name、version 或 author 字段" };
+  }
+  if (apiVersion !== PLUGIN_API_VERSION) {
+    return { ok: false, error: `不兼容的 apiVersion，当前宿主仅支持 "${PLUGIN_API_VERSION}"` };
+  }
+  if (kind !== "theme" && kind !== "slot") {
+    return { ok: false, error: 'kind 必须为 "theme" 或 "slot"' };
+  }
+
+  let slots: PluginSlotName[] | undefined;
+  if (Array.isArray(obj.slots)) {
+    const filtered = obj.slots.filter((s): s is PluginSlotName => typeof s === "string" && VALID_SLOTS.has(s));
+    slots = filtered;
+  }
+
+  const colorScheme = obj.colorScheme === "light" ? "light" : "dark";
+  const tokens =
+    typeof obj.tokens === "object" && obj.tokens !== null ? (obj.tokens as Partial<ThemeTokens>) : undefined;
+  const customCss = typeof obj.customCss === "string" ? obj.customCss : undefined;
+
+  return {
+    ok: true,
+    manifest: {
+      id,
+      name,
+      version,
+      apiVersion: PLUGIN_API_VERSION,
+      kind,
+      author,
+      description,
+      slots,
+      colorScheme,
+      tokens,
+      customCss,
+      entry: typeof obj.entry === "string" ? obj.entry : undefined,
+      style: typeof obj.style === "string" ? obj.style : undefined,
+    },
+  };
+}

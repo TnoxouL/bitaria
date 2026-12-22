@@ -1,13 +1,28 @@
 @import "tailwindcss";
 
+:root {
+  --ba-bg-base: #090a0d;
+  --ba-bg-elevated: #111218;
+  --ba-bg-glass: rgba(17, 18, 24, 0.78);
+  --ba-border-subtle: rgba(255, 255, 255, 0.07);
+  --ba-text-primary: #f4f4f5;
+  --ba-text-secondary: #a1a1aa;
+  --ba-text-muted: #71717a;
+  --ba-accent: #38bdf8;
+  --ba-accent-contrast: #09090b;
+  --ba-font-sans: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --ba-font-editorial: "Noto Serif SC", "Songti SC", Georgia, "Times New Roman", serif;
+  --ba-radius-card: 18px;
+}
+
 @layer base {
   html,
   body,
   #root {
     height: 100%;
-    background-color: #09090b;
-    color: #f4f4f5;
-    font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    background-color: var(--ba-bg-base);
+    color: var(--ba-text-primary);
+    font-family: var(--ba-font-sans);
     user-select: none;
   }
 
@@ -76,4 +91,62 @@
 .range-slider:disabled {
   cursor: default;
   opacity: 0.45;
+}
+
+@keyframes ambientDriftA {
+  0% {
+    transform: translate3d(-4%, -3%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, 4%, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-4%, -3%, 0) scale(1);
+  }
+}
+
+@keyframes ambientDriftB {
+  0% {
+    transform: translate3d(4%, 3%, 0) scale(1.04);
+  }
+  50% {
+    transform: translate3d(-5%, -4%, 0) scale(0.96);
+  }
+  100% {
+    transform: translate3d(4%, 3%, 0) scale(1.04);
+  }
+}
+
+@keyframes vinylSlowSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ambient-blob-a {
+  animation: ambientDriftA 22s ease-in-out infinite;
+}
+
+.ambient-blob-b {
+  animation: ambientDriftB 28s ease-in-out infinite;
+}
+
+.vinyl-spin {
+  animation: vinylSlowSpin 26s linear infinite;
+}
+
+.font-editorial {
+  font-family: var(--ba-font-editorial);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
