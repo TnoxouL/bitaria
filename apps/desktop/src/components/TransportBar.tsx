@@ -11,7 +11,7 @@ import type {
   TrackQualityOption,
   TrackSummary,
 } from "../types";
-import { formatBitrate, formatDurationMs, formatSampleRate } from "../utils/format";
+import { formatDurationMs, formatQualityOptionLabel } from "../utils/format";
 import { findActiveLyricCursor, parseLyricBundle } from "../utils/lyrics";
 import {
   ChevronDownIcon,
@@ -72,16 +72,6 @@ function playModeMeta(mode: PlayMode): { label: string; Icon: typeof SequentialI
     case "shuffle":
       return { label: "随机播放", Icon: ShuffleIcon };
   }
-}
-
-function formatQualityOptionLabel(opt: TrackQualityOption): string {
-  const parts = [TIER_LABELS[opt.tier]];
-  if (opt.sample_rate_hz !== null && opt.sample_rate_hz > 0) {
-    parts.push(formatSampleRate(opt.sample_rate_hz));
-  } else if (opt.bitrate_bps !== null && opt.bitrate_bps > 0 && !opt.is_ai_remaster) {
-    parts.push(formatBitrate(opt.bitrate_bps));
-  }
-  return parts.join(" · ");
 }
 
 function resolveDisplayInfo(

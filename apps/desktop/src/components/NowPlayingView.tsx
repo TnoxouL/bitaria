@@ -9,7 +9,7 @@ import type {
   TrackQualityOption,
   TrackSummary,
 } from "../types";
-import { formatBitDepth, formatBitrate, formatSampleRate } from "../utils/format";
+import { formatBitDepth, formatQualityOptionLabel, formatSampleRate } from "../utils/format";
 import { findActiveLyricCursor, parseLyricBundle } from "../utils/lyrics";
 import { ChevronDownIcon, CommentIcon, DiscIcon, HeartIcon, PlusIcon } from "./Icons";
 
@@ -56,16 +56,6 @@ const FALLBACK_TIERS: AudioQualityTier[] = [
 ];
 
 const AI_TIERS = new Set<AudioQualityTier>(["jyeffect", "sky", "vivid", "dolby", "jymaster"]);
-
-function formatQualityBadge(opt: TrackQualityOption): string {
-  const parts = [TIER_NAMES[opt.tier]];
-  if (opt.sample_rate_hz !== null && opt.sample_rate_hz > 0) {
-    parts.push(formatSampleRate(opt.sample_rate_hz));
-  } else if (opt.bitrate_bps !== null && opt.bitrate_bps > 0) {
-    parts.push(formatBitrate(opt.bitrate_bps));
-  }
-  return parts.join(" · ");
-}
 
 function itemIdentityKey(item: PlayableItem | null): string {
   if (item === null) {
@@ -391,7 +381,7 @@ export function NowPlayingView({
                   {visibleQualities !== null && visibleQualities.length > 0
                     ? visibleQualities.map((opt) => (
                         <option key={opt.tier} value={opt.tier}>
-                          {formatQualityBadge(opt)}
+                          {formatQualityOptionLabel(opt)}
                         </option>
                       ))
                     : visibleFallback.map((tier) => (

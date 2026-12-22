@@ -1,4 +1,10 @@
-import type { LocalTrackEntry, PlayableItem, SampleBitDepth } from "../types.ts";
+import type {
+  AudioQualityTier,
+  LocalTrackEntry,
+  PlayableItem,
+  SampleBitDepth,
+  TrackQualityOption,
+} from "../types.ts";
 
 export function formatSampleRate(hz: number | null | undefined): string {
   if (hz === null || hz === undefined || !Number.isFinite(hz) || hz <= 0) {
@@ -80,4 +86,49 @@ export function localTrackToPlayableItem(track: LocalTrackEntry): PlayableItem {
     path: track.path,
     title: title !== "" ? title : null,
   };
+}
+
+const QUALITY_BASE_LABELS: Record<AudioQualityTier, string> = {
+  standard: "标准",
+  higher: "较高",
+  exhigh: "极高 (HQ)",
+  lossless: "无损 (SQ)",
+  hires: "Hi-Res 无损",
+  jyeffect: "高清臻音",
+  sky: "沉浸环绕声",
+  vivid: "臻音全景声",
+  dolby: "杜比全景声",
+  jymaster: "超清母带",
+};
+
+const QUALITY_BIT_DEPTH_HINT: Partial<Record<AudioQualityTier, string>> = {
+  lossless: "16-bit",
+  hires: "24-bit",
+  jyeffect: "24-bit",
+  jymaster: "24-bit",
+};
+
+export function formatQualityOptionLabel(opt: TrackQualityOption): string {
+  const originTag = opt.is_ai_remaster
+    ? "[AI]"
+    : opt.tier === "lossless" || opt.tier === "hires" || opt.tier === "jymaster"
+      ? "[原生]"
+      : "";
+  const title =
+    originTag !== "" ? `${QUALITY_BASE_LABELS[opt.tier]} ${originTag}` : QUALITY_BASE_LABELS[opt.tier];
+  const parts: string[] = [title];
+  const bitHint = QUALITY_BIT_DEPTH_HINT[opt.tier];
+  if (opt.sample_rate_hz !== null && opt.sample_rate_hz > 0) {
+    const rateText = formatSampleRate(opt.sample_rate_hz);
+    parts.push(bitHint !== undefined ? `${rateText} / ${bitHint}` : rateText);
+  } else if (bitHint !== undefined) {
+    parts.push(bitHint);
+  }
+  if (bitHint === undefined && opt.bitrate_bps !== null && opt.bitrate_bps > 0 && !opt.is_ai_remaster) {
+    parts.push(formatBitrate(opt.bitrate_bps));
+  }
+  if (opt.size_bytes !== null && opt.size_bytes > 0) {
+    parts.push(formatFileSize(opt.size_bytes));
+  }
+  return parts.join(" · ");
 }
