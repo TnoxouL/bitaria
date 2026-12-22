@@ -9,6 +9,11 @@ pub enum ContractValidationError {
     InvalidChannels(u16),
     #[error("valid bits must be in 1..=32, got {0}")]
     InvalidValidBits(u16),
+    #[error("valid bits {valid_bits} exceed container bit depth {container_bits}")]
+    ValidBitsExceedContainer {
+        valid_bits: u16,
+        container_bits: u16,
+    },
     #[error("unsupported or excluded audio quality tier: {0}")]
     UnsupportedQualityTier(String),
 }
@@ -99,6 +104,13 @@ impl AuthoritativeStreamFormat {
         }
         if self.valid_bits == 0 || self.valid_bits > 32 {
             return Err(ContractValidationError::InvalidValidBits(self.valid_bits));
+        }
+        let container_bits = self.bit_depth.bits();
+        if self.valid_bits > container_bits {
+            return Err(ContractValidationError::ValidBitsExceedContainer {
+                valid_bits: self.valid_bits,
+                container_bits,
+            });
         }
         Ok(())
     }

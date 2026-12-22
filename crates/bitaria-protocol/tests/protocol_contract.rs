@@ -31,11 +31,42 @@ fn validates_authoritative_stream_format_and_rejects_excluded_ai_tiers() {
 
     let bad_bits = AuthoritativeStreamFormat {
         valid_bits: 40,
-        ..valid
+        ..valid.clone()
     };
     assert_eq!(
         bad_bits.validate(),
         Err(ContractValidationError::InvalidValidBits(40))
+    );
+
+    let zero_bits = AuthoritativeStreamFormat {
+        valid_bits: 0,
+        ..valid.clone()
+    };
+    assert_eq!(
+        zero_bits.validate(),
+        Err(ContractValidationError::InvalidValidBits(0))
+    );
+
+    let zero_channels = AuthoritativeStreamFormat {
+        channels: 0,
+        ..valid.clone()
+    };
+    assert_eq!(
+        zero_channels.validate(),
+        Err(ContractValidationError::InvalidChannels(0))
+    );
+
+    let mismatched_container = AuthoritativeStreamFormat {
+        valid_bits: 24,
+        bit_depth: SampleBitDepth::Pcm16,
+        ..valid
+    };
+    assert_eq!(
+        mismatched_container.validate(),
+        Err(ContractValidationError::ValidBitsExceedContainer {
+            valid_bits: 24,
+            container_bits: 16,
+        })
     );
 
     for tier in [
@@ -79,6 +110,35 @@ fn round_trips_jsonrpc_lines_and_domain_snapshots() {
     assert!(decode_request_line("   ").is_err());
     assert!(decode_request_line(r#"{"jsonrpc":"1.0","id":1,"method":"ping"}"#).is_err());
     assert!(decode_response_line(r#"{"jsonrpc":"2.0","id":1}"#).is_err());
+
+    let ok_null = JsonRpcResponse::ok(99, serde_json::Value::Null);
+    let wire_null = encode_response_line(&ok_null).expect("null ok response should encode");
+    let decoded_null = decode_response_line(&wire_null).expect("null ok response should decode");
+    assert_eq!(decoded_null.result, Some(serde_json::Value::Null));
+    assert!(decoded_null.error.is_none());
+
+    let go_nil_slices = r#"{"tracks":null,"playlists":null,"total":0,"has_more":false}"#;
+    let page: bitaria_protocol::SearchPage =
+        serde_json::from_str(go_nil_slices).expect("Go nil slices must decode to empty Vec");
+    assert!(page.tracks.is_empty());
+    assert!(page.playlists.is_empty());
+
+    let go_stream = concat!(
+        r#"{"url":"https://m8.music.126.net/a.flac","headers":null,"#,
+        r#""container_hint":"flac","declared_bitrate_bps":999000,"#,
+        r#""size_bytes":31457280,"expires_at_unix_ms":1900000000000,"#,
+        r#""origin_tag":{"kind":"free_trial_preview","start_ms":0,"end_ms":30000}}"#,
+    );
+    let stream: bitaria_protocol::ResolvedAudioStream =
+        serde_json::from_str(go_stream).expect("Go ResolvedAudioStream wire must decode in Rust");
+    assert!(stream.headers.is_empty());
+    assert_eq!(
+        stream.origin_tag,
+        SourceOriginTag::FreeTrialPreview {
+            start_ms: 0,
+            end_ms: 30_000,
+        }
+    );
 
     let qr = QrPollState::Authorized {
         cookie_snapshot: "MUSIC_U=abc; __csrf=def".to_string(),

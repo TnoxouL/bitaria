@@ -1,6 +1,13 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use thiserror::Error;
+
+fn deserialize_present_value<'de, D>(deserializer: D) -> Result<Option<Value>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Value::deserialize(deserializer).map(Some)
+}
 
 pub const JSONRPC_VERSION: &str = "2.0";
 pub const PROVIDER_PROTOCOL_VERSION: u32 = 1;
@@ -108,7 +115,11 @@ pub struct JsonRpcErrorPayload {
 pub struct JsonRpcResponse {
     pub jsonrpc: String,
     pub id: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_present_value"
+    )]
     pub result: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<JsonRpcErrorPayload>,

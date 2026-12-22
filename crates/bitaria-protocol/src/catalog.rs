@@ -1,6 +1,15 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::audio::SourceOriginTag;
+
+fn deserialize_null_default_vec<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let opt = Option::<Vec<T>>::deserialize(deserializer)?;
+    Ok(opt.unwrap_or_default())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -22,6 +31,7 @@ pub struct ProviderHandshake {
     pub provider_id: String,
     pub display_name: String,
     pub protocol_version: u32,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
     pub capabilities: Vec<ProviderCapability>,
 }
 
@@ -54,6 +64,7 @@ pub struct TrackSummary {
     pub id: String,
     pub provider_id: String,
     pub title: String,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
     pub artists: Vec<String>,
     pub album: String,
     pub cover_url: Option<String>,
@@ -74,6 +85,7 @@ pub struct PlaylistSummary {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaylistDetail {
     pub summary: PlaylistSummary,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
     pub tracks: Vec<TrackSummary>,
 }
 
@@ -89,7 +101,9 @@ pub enum SearchCategory {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchPage {
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
     pub tracks: Vec<TrackSummary>,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
     pub playlists: Vec<PlaylistSummary>,
     pub total: u32,
     pub has_more: bool,
@@ -113,6 +127,7 @@ pub struct HeaderPair {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedAudioStream {
     pub url: String,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
     pub headers: Vec<HeaderPair>,
     pub container_hint: Option<String>,
     pub declared_bitrate_bps: Option<u32>,

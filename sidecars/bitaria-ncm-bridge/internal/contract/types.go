@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -21,6 +22,23 @@ const (
 	ErrCodeUpstreamInvalidResponse = -32003
 	ErrCodeUnsupportedQualityTier  = -32004
 	ErrCodeStreamUnavailable       = -32005
+
+	CapQrLogin                    = "qr_login"
+	CapSearch                     = "search"
+	CapUserPlaylists              = "user_playlists"
+	CapDailyRecommend             = "daily_recommend"
+	CapPersonalFm                 = "personal_fm"
+	CapCloudDisk                  = "cloud_disk"
+	CapPodcast                    = "podcast"
+	CapWordByWordLyric            = "word_by_word_lyric"
+	CapScrobble                   = "scrobble"
+	CapOptionalUnblockReplacement = "optional_unblock_replacement"
+
+	SearchCategoryTrack    = "track"
+	SearchCategoryAlbum    = "album"
+	SearchCategoryArtist   = "artist"
+	SearchCategoryPlaylist = "playlist"
+	SearchCategoryPodcast  = "podcast"
 )
 
 type JsonRpcRequest struct {
@@ -30,6 +48,16 @@ type JsonRpcRequest struct {
 	Params  json.RawMessage `json:"params,omitempty"`
 }
 
+func (r JsonRpcRequest) Validate() error {
+	if r.JsonRpc != JsonRpcVersion {
+		return errors.New("unsupported jsonrpc version")
+	}
+	if strings.TrimSpace(r.Method) == "" {
+		return errors.New("empty jsonrpc method")
+	}
+	return nil
+}
+
 type JsonRpcErrorPayload struct {
 	Code    int             `json:"code"`
 	Message string          `json:"message"`
@@ -37,10 +65,121 @@ type JsonRpcErrorPayload struct {
 }
 
 type JsonRpcResponse struct {
-	JsonRpc string               `json:"jsonrpc"`
-	ID      uint64               `json:"id"`
-	Result  any                  `json:"result,omitempty"`
-	Error   *JsonRpcErrorPayload `json:"error,omitempty"`
+	JsonRpc string
+	ID      uint64
+	Result  json.RawMessage
+	HasRes  bool
+	Error   *JsonRpcErrorPayload
+}
+
+func NewOkResponse(id uint64, payload any) (JsonRpcResponse, error) {
+	var raw json.RawMessage
+	if payload == nil {
+		raw = json.RawMessage("null")
+	} else {
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			return JsonRpcResponse{}, err
+		}
+		raw = encoded
+	}
+	return JsonRpcResponse{
+		JsonRpc: JsonRpcVersion,
+		ID:      id,
+		Result:  raw,
+		HasRes:  true,
+	}, nil
+}
+
+func NewErrorResponse(id uint64, code int, message string) JsonRpcResponse {
+	return JsonRpcResponse{
+		JsonRpc: JsonRpcVersion,
+		ID:      id,
+		Error: &JsonRpcErrorPayload{
+			Code:    code,
+			Message: message,
+		},
+	}
+}
+
+func (r JsonRpcResponse) Validate() error {
+	if r.JsonRpc != JsonRpcVersion {
+		return errors.New("unsupported jsonrpc version")
+	}
+	if r.HasRes == (r.Error != nil) {
+		return errors.New("response must carry either result or error")
+	}
+	return nil
+}
+
+func (r JsonRpcResponse) MarshalJSON() ([]byte, error) {
+	if err := r.Validate(); err != nil {
+		return nil, err
+	}
+	if r.Error != nil {
+		type errWire struct {
+			JsonRpc string               `json:"jsonrpc"`
+			ID      uint64               `json:"id"`
+			Error   *JsonRpcErrorPayload `json:"error"`
+		}
+		return json.Marshal(errWire{JsonRpc: r.JsonRpc, ID: r.ID, Error: r.Error})
+	}
+	res := r.Result
+	if len(bytes.TrimSpace(res)) == 0 {
+		res = json.RawMessage("null")
+	}
+	type okWire struct {
+		JsonRpc string          `json:"jsonrpc"`
+		ID      uint64          `json:"id"`
+		Result  json.RawMessage `json:"result"`
+	}
+	return json.Marshal(okWire{JsonRpc: r.JsonRpc, ID: r.ID, Result: res})
+}
+
+func (r *JsonRpcResponse) UnmarshalJSON(data []byte) error {
+	var rawMap map[string]json.RawMessage
+	if err := json.Unmarshal(data, &rawMap); err != nil {
+		return err
+	}
+	var ver string
+	if v, ok := rawMap["jsonrpc"]; ok {
+		if err := json.Unmarshal(v, &ver); err != nil {
+			return err
+		}
+	}
+	var id uint64
+	if idRaw, ok := rawMap["id"]; ok {
+		if err := json.Unmarshal(idRaw, &id); err != nil {
+			return err
+		}
+	}
+	resRaw, hasRes := rawMap["result"]
+	errRaw, hasErr := rawMap["error"]
+	var errPayload *JsonRpcErrorPayload
+	if hasErr && !bytes.Equal(bytes.TrimSpace(errRaw), []byte("null")) {
+		var parsed JsonRpcErrorPayload
+		if err := json.Unmarshal(errRaw, &parsed); err != nil {
+			return err
+		}
+		errPayload = &parsed
+	} else {
+		hasErr = false
+	}
+	out := JsonRpcResponse{
+		JsonRpc: ver,
+		ID:      id,
+		Result:  resRaw,
+		HasRes:  hasRes,
+		Error:   errPayload,
+	}
+	if hasErr && hasRes {
+		return errors.New("ambiguous jsonrpc response")
+	}
+	if err := out.Validate(); err != nil {
+		return err
+	}
+	*r = out
+	return nil
 }
 
 type ProviderHandshake struct {
@@ -66,7 +205,14 @@ type QrLoginTicket struct {
 type QrPollState struct {
 	Status         string  `json:"status"`
 	Nickname       *string `json:"nickname,omitempty"`
-	CookieSnapshot string  `json:"cookie_snapshot,omitempty"`
+	CookieSnapshot *string `json:"cookie_snapshot,omitempty"`
+}
+
+func NewAuthorizedQrPollState(cookieSnapshot string) QrPollState {
+	return QrPollState{
+		Status:         "authorized",
+		CookieSnapshot: &cookieSnapshot,
+	}
 }
 
 type TrackSummary struct {
@@ -120,6 +266,22 @@ type SourceOriginTag struct {
 	EndMs   *uint64 `json:"end_ms,omitempty"`
 }
 
+func NewOfficialOriginTag() SourceOriginTag {
+	return SourceOriginTag{Kind: "official_original"}
+}
+
+func NewFreeTrialOriginTag(startMs, endMs uint64) SourceOriginTag {
+	return SourceOriginTag{
+		Kind:    "free_trial_preview",
+		StartMs: &startMs,
+		EndMs:   &endMs,
+	}
+}
+
+func NewUnblockedOriginTag() SourceOriginTag {
+	return SourceOriginTag{Kind: "unblocked_third_party_replacement"}
+}
+
 type ResolvedAudioStream struct {
 	URL                string          `json:"url"`
 	Headers            []HeaderPair    `json:"headers"`
@@ -137,5 +299,19 @@ func ValidateQualityTier(level string) (string, error) {
 		return cleaned, nil
 	default:
 		return "", errors.New("unsupported or excluded audio quality tier: " + cleaned)
+	}
+}
+
+func ValidateSearchCategory(category string) (string, error) {
+	cleaned := strings.TrimSpace(category)
+	switch cleaned {
+	case SearchCategoryTrack,
+		SearchCategoryAlbum,
+		SearchCategoryArtist,
+		SearchCategoryPlaylist,
+		SearchCategoryPodcast:
+		return cleaned, nil
+	default:
+		return "", errors.New("unsupported search category: " + cleaned)
 	}
 }
