@@ -42,6 +42,23 @@ const (
 	pathLyricLegacyWe    = "/weapi/song/lyric"
 	pathCloudLyric       = "/eapi/cloud/lyric/get"
 	pathCloudLyricKey    = "/api/cloud/lyric/get"
+	pathTrackLike        = "/weapi/radio/like"
+	pathLikedIDs         = "/weapi/song/like/get"
+	pathPlaylistSub      = "/weapi/playlist/subscribe"
+	pathPlaylistUnsub    = "/weapi/playlist/unsubscribe"
+	pathIntelligenceList = "/weapi/playmode/intelligence/list"
+	pathRecommendRes     = "/weapi/v1/discovery/recommend/resource"
+	pathToplist          = "/weapi/toplist"
+	pathArtistDetailBase = "/weapi/v1/artist/"
+	pathArtistAlbumsBase = "/weapi/artist/albums/"
+	pathAlbumDetailBase  = "/weapi/v1/album/"
+	pathRecentSongs      = "/weapi/play-record/song/list"
+	pathSubbedPodcasts   = "/weapi/djradio/get/subed"
+	pathPersonalRoaming  = "/eapi/aidj/content/rcmd/info"
+	pathPersonalRoamKey  = "/api/aidj/content/rcmd/info"
+	pathCommentList      = "/eapi/v2/resource/comments"
+	pathCommentListKey   = "/api/v2/resource/comments"
+	pathCommentFloor     = "/weapi/resource/comment/floor/get"
 )
 
 var canonicalMainOriginURL = mustParseCatalogURL(defaultMainOrigin)
@@ -68,6 +85,39 @@ type upstreamCaller interface {
 	lyricV1(ctx context.Context, id string) ([]byte, error)
 	lyricLegacy(ctx context.Context, id string) ([]byte, error)
 	cloudLyric(ctx context.Context, songID, userID string) ([]byte, error)
+	likeTrack(ctx context.Context, id string, like bool) ([]byte, error)
+	likedSongIDs(ctx context.Context, uid string) ([]byte, error)
+	subscribePlaylist(ctx context.Context, id string, subscribe bool) ([]byte, error)
+	intelligenceList(
+		ctx context.Context,
+		songID string,
+		playlistID string,
+		startSongID string,
+		count uint32,
+	) ([]byte, error)
+	recommendPlaylists(ctx context.Context) ([]byte, error)
+	toplists(ctx context.Context) ([]byte, error)
+	artistTopSongs(ctx context.Context, id string) ([]byte, error)
+	artistAlbums(ctx context.Context, id string, limit, offset uint32) ([]byte, error)
+	albumDetail(ctx context.Context, id string) ([]byte, error)
+	recentTracks(ctx context.Context, limit uint32) ([]byte, error)
+	subscribedPodcasts(ctx context.Context, limit, offset uint32) ([]byte, error)
+	personalRoaming(ctx context.Context) ([]byte, error)
+	commentList(
+		ctx context.Context,
+		threadID string,
+		sortType string,
+		pageNo uint32,
+		pageSize uint32,
+		cursor string,
+	) ([]byte, error)
+	commentFloor(
+		ctx context.Context,
+		parentCommentID string,
+		threadID string,
+		limit uint32,
+		timeMs int64,
+	) ([]byte, error)
 }
 
 func lyricV1FormParams(id string) map[string]string {

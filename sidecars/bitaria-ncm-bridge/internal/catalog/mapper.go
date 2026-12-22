@@ -111,13 +111,15 @@ type upstreamDjRadio struct {
 }
 
 type upstreamAlbumItem struct {
-	ID         flexID              `json:"id"`
-	Name       string              `json:"name"`
-	PicURL     string              `json:"picUrl"`
-	BlurPicURL string              `json:"blurPicUrl"`
-	Size       int64               `json:"size"`
-	Artist     upstreamArtistRef   `json:"artist"`
-	Artists    []upstreamArtistRef `json:"artists"`
+	ID          flexID              `json:"id"`
+	Name        string              `json:"name"`
+	PicURL      string              `json:"picUrl"`
+	BlurPicURL  string              `json:"blurPicUrl"`
+	Size        int64               `json:"size"`
+	PublishTime int64               `json:"publishTime"`
+	Description string              `json:"description"`
+	Artist      upstreamArtistRef   `json:"artist"`
+	Artists     []upstreamArtistRef `json:"artists"`
 }
 
 type upstreamArtistItem struct {
@@ -125,6 +127,7 @@ type upstreamArtistItem struct {
 	Name      string `json:"name"`
 	PicURL    string `json:"picUrl"`
 	Img1v1URL string `json:"img1v1Url"`
+	BriefDesc string `json:"briefDesc"`
 	MusicSize int64  `json:"musicSize"`
 	AlbumSize int64  `json:"albumSize"`
 }
@@ -156,10 +159,13 @@ func mapUpstreamSong(raw upstreamSong) (contract.TrackSummary, bool) {
 		return contract.TrackSummary{}, false
 	}
 	artists := collectArtistNames(raw.Ar)
+	artistIDs := collectArtistIDs(raw.Ar)
 	if len(artists) == 0 {
 		artists = collectArtistNames(raw.Artists)
+		artistIDs = collectArtistIDs(raw.Artists)
 	}
 	albumName := firstNonEmpty(raw.Al.Name, raw.Album.Name)
+	albumID := nonEmptyPtr(raw.Al.ID.clean(), raw.Album.ID.clean())
 	coverURL := nonEmptyPtr(
 		raw.Al.PicURL,
 		raw.Album.PicURL,
@@ -177,7 +183,9 @@ func mapUpstreamSong(raw upstreamSong) (contract.TrackSummary, bool) {
 		ProviderID: contract.NeteaseProviderID,
 		Title:      strings.TrimSpace(raw.Name),
 		Artists:    artists,
+		ArtistIDs:  artistIDs,
 		Album:      albumName,
+		AlbumID:    albumID,
 		CoverURL:   coverURL,
 		DurationMs: positiveUint64Ptr(dur),
 		IsCloud:    false,
@@ -286,6 +294,7 @@ func mapUpstreamCloudEntry(raw upstreamCloudEntry) (contract.TrackSummary, bool)
 		base = contract.TrackSummary{
 			ProviderID: contract.NeteaseProviderID,
 			Artists:    make([]string, 0),
+			ArtistIDs:  make([]string, 0),
 		}
 		if raw.SimpleSong != nil {
 			artists := collectArtistNames(raw.SimpleSong.Ar)
@@ -325,6 +334,9 @@ func mapUpstreamCloudEntry(raw upstreamCloudEntry) (contract.TrackSummary, bool)
 	}
 	if base.Album == "" {
 		base.Album = strings.TrimSpace(raw.Album)
+	}
+	if base.ArtistIDs == nil {
+		base.ArtistIDs = make([]string, 0)
 	}
 	base.ProviderID = contract.NeteaseProviderID
 	base.IsCloud = true
@@ -394,6 +406,7 @@ func mapUpstreamDjProgram(raw upstreamDjProgram) (contract.TrackSummary, bool) {
 		ProviderID: contract.NeteaseProviderID,
 		Title:      title,
 		Artists:    artists,
+		ArtistIDs:  make([]string, 0),
 		Album:      album,
 		CoverURL:   coverURL,
 		DurationMs: positiveUint64Ptr(dur),
@@ -410,6 +423,57 @@ func collectArtistNames(refs []upstreamArtistRef) []string {
 		}
 	}
 	return out
+}
+
+func collectArtistIDs(refs []upstreamArtistRef) []string {
+	out := make([]string, 0, len(refs))
+	for _, r := range refs {
+		if id := r.ID.clean(); id != "" {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func mapUpstreamAlbumSummary(raw upstreamAlbumItem) (contract.AlbumSummary, bool) {
+	id := raw.ID.clean()
+	if id == "" {
+		return contract.AlbumSummary{}, false
+	}
+	artists := collectArtistNames(raw.Artists)
+	if len(artists) == 0 {
+		if name := strings.TrimSpace(raw.Artist.Name); name != "" {
+			artists = []string{name}
+		}
+	}
+	var pubPtr *int64
+	if raw.PublishTime > 0 {
+		ts := raw.PublishTime
+		pubPtr = &ts
+	}
+	return contract.AlbumSummary{
+		ID:            id,
+		Title:         strings.TrimSpace(raw.Name),
+		Artists:       artists,
+		CoverURL:      nonEmptyPtr(raw.PicURL, raw.BlurPicURL),
+		PublishTimeMs: pubPtr,
+		TrackCount:    clampUint32(raw.Size),
+	}, true
+}
+
+func mapUpstreamArtistSummary(raw upstreamArtistItem) (contract.ArtistSummary, bool) {
+	id := raw.ID.clean()
+	if id == "" {
+		return contract.ArtistSummary{}, false
+	}
+	return contract.ArtistSummary{
+		ID:         id,
+		Name:       strings.TrimSpace(raw.Name),
+		AvatarURL:  nonEmptyPtr(raw.PicURL, raw.Img1v1URL),
+		BriefDesc:  nonEmptyPtr(raw.BriefDesc),
+		MusicCount: clampUint32(raw.MusicSize),
+		AlbumCount: clampUint32(raw.AlbumSize),
+	}, true
 }
 
 func firstNonEmpty(values ...string) string {

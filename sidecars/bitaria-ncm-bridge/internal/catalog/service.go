@@ -93,6 +93,19 @@ func (s *Service) Register(srv *rpc.Server) {
 	srv.Register("catalog.cloud_tracks", s.handleCloudTracks)
 	srv.Register("catalog.podcast_episodes", s.handlePodcastEpisodes)
 	srv.Register("lyric.get", s.handleLyricGet)
+	srv.Register("track.like", s.handleTrackLike)
+	srv.Register("catalog.liked_ids", s.handleLikedIDs)
+	srv.Register("playlist.subscribe", s.handlePlaylistSubscribe)
+	srv.Register("catalog.intelligence_list", s.handleIntelligenceList)
+	srv.Register("catalog.recommend_playlists", s.handleRecommendPlaylists)
+	srv.Register("catalog.toplists", s.handleToplists)
+	srv.Register("catalog.artist_detail", s.handleArtistDetail)
+	srv.Register("catalog.album_detail", s.handleAlbumDetail)
+	srv.Register("catalog.recent_tracks", s.handleRecentTracks)
+	srv.Register("catalog.subscribed_podcasts", s.handleSubscribedPodcasts)
+	srv.Register("catalog.personal_roaming", s.handlePersonalRoaming)
+	srv.Register("comment.list", s.handleCommentList)
+	srv.Register("comment.floor", s.handleCommentFloor)
 }
 
 type SearchParams struct {
