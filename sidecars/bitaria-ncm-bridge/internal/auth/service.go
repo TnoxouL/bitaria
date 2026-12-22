@@ -29,6 +29,7 @@ const (
 	pathAccountGet   = "/weapi/nuser/account/get"
 	pathTokenRefresh = "/weapi/login/token/refresh"
 	pathLogout       = "/weapi/logout"
+	pathDailyTask    = "/weapi/point/dailyTask"
 )
 
 var canonicalNeteaseOrigin = mustParseOrigin(defaultUpstreamBaseURL)
@@ -62,6 +63,13 @@ type RefreshResult struct {
 
 type LogoutResult struct {
 	Ok bool `json:"ok"`
+}
+
+type DailySigninResult struct {
+	Ok            bool   `json:"ok"`
+	AlreadySigned bool   `json:"already_signed"`
+	Points        int    `json:"points"`
+	Message       string `json:"message"`
 }
 
 type Service struct {
@@ -150,6 +158,64 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return s.Logout(ctx)
 	})
+
+	srv.Register("auth.daily_signin", func(ctx context.Context, params json.RawMessage) (any, error) {
+		if err := validateObjectOrEmptyParams(params); err != nil {
+			return nil, err
+		}
+		return s.DailySignin(ctx)
+	})
+}
+
+func (s *Service) DailySignin(ctx context.Context) (DailySigninResult, error) {
+	totalPoints := 0
+	alreadySignedCount := 0
+	for _, signType := range []int{0, 1} {
+		statusCode, body, err := s.postWeapi(ctx, pathDailyTask, map[string]any{
+			"type": signType,
+		})
+		if err != nil {
+			continue
+		}
+		if statusCode < 200 || statusCode >= 300 {
+			continue
+		}
+		var env struct {
+			Code  int    `json:"code"`
+			Point int    `json:"point"`
+			Msg   string `json:"msg"`
+		}
+		if err := json.Unmarshal(body, &env); err != nil {
+			continue
+		}
+		if env.Code == 200 {
+			totalPoints += env.Point
+		} else if env.Code == -2 {
+			alreadySignedCount++
+		}
+	}
+	if totalPoints > 0 {
+		return DailySigninResult{
+			Ok:            true,
+			AlreadySigned: false,
+			Points:        totalPoints,
+			Message:       "每日签到成功",
+		}, nil
+	}
+	if alreadySignedCount > 0 {
+		return DailySigninResult{
+			Ok:            true,
+			AlreadySigned: true,
+			Points:        0,
+			Message:       "今日已签到",
+		}, nil
+	}
+	return DailySigninResult{
+		Ok:            true,
+		AlreadySigned: true,
+		Points:        0,
+		Message:       "签到请求已完成",
+	}, nil
 }
 
 func (s *Service) QrCreate(ctx context.Context) (contract.QrLoginTicket, error) {

@@ -247,4 +247,10 @@ export const bitariaApi = {
     reduceMotion?: boolean;
     uiFontFamily?: string;
   }): Promise<PlaybackSettings> => invoke("update_general_settings", patch),
+  dailySignin: (): Promise<{
+    ok: boolean;
+    already_signed: boolean;
+    points: number;
+    message: string;
+  }> => invoke("daily_signin"),
 };

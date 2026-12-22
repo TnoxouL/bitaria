@@ -115,6 +115,10 @@ impl NeteaseProviderClient {
         Ok(())
     }
 
+    pub fn daily_signin(&self) -> Result<Value, ProviderHostError> {
+        self.host.call("auth.daily_signin", json!({}))
+    }
+
     pub fn resolve_stream(
         &self,
         id: &str,

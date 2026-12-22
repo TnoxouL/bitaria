@@ -255,7 +255,7 @@ export function App() {
     [],
   );
 
-  useAppPreferences(settings);
+  useAppPreferences(settings, auth, setStatusMessage);
   useAppShortcuts(progress.phase.state, setProgress, (visible) => {
     setDesktopLyricsVisible(visible);
   });

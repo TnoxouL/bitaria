@@ -568,6 +568,10 @@ impl BitAriaCore {
         Ok(())
     }
 
+    pub fn daily_signin(&self) -> Result<serde_json::Value, CoreError> {
+        Ok(self.inner.provider.daily_signin()?)
+    }
+
     pub fn search(
         &self,
         keywords: &str,

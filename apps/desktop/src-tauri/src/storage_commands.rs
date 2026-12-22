@@ -143,3 +143,11 @@ pub async fn update_general_settings(
     .await
     .map_err(|err| format!("background task join error: {err}"))?
 }
+
+#[tauri::command]
+pub async fn daily_signin(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || core.daily_signin().map_err(|e| e.to_string()))
+        .await
+        .map_err(|err| format!("background task join error: {err}"))?
+}
