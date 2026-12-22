@@ -134,8 +134,8 @@ export function SignalPathPopover({
       {open && (
         <div
           className={
-            `absolute z-50 w-80 rounded-2xl border border-white/12 bg-zinc-950/95 p-4 ` +
-            `text-zinc-100 shadow-2xl shadow-black/80 backdrop-blur-2xl ` +
+            `liquid-glass absolute z-50 w-80 rounded-2xl p-4 ` +
+            `text-zinc-100 ` +
             `${direction === "up" ? "bottom-full mb-2.5" : "top-full mt-2.5"} ` +
             `${align === "right" ? "right-0" : "left-0"}`
           }
@@ -268,8 +268,8 @@ export function QualityPopover({
       {open && (
         <div
           className={
-            `absolute z-50 w-80 rounded-2xl border border-white/12 bg-zinc-950/95 p-3.5 ` +
-            `text-zinc-100 shadow-2xl shadow-black/80 backdrop-blur-2xl ` +
+            `liquid-glass absolute z-50 w-80 rounded-2xl p-3.5 ` +
+            `text-zinc-100 ` +
             `${direction === "up" ? "bottom-full mb-2.5" : "top-full mt-2.5"} ` +
             `${align === "right" ? "right-0" : "left-0"}`
           }

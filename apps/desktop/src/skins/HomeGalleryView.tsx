@@ -128,7 +128,7 @@ export function HomeGalleryView({
             type="button"
             onClick={onStartHeartbeat}
             className={
-              "flex items-center gap-2 rounded-full bg-gradient-to-r from-rose-500 to-pink-500 " +
+              "preserve-light-text flex items-center gap-2 rounded-full bg-gradient-to-r from-rose-500 to-pink-500 " +
               "px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/20 " +
               "transition hover:brightness-110"
             }
@@ -142,7 +142,7 @@ export function HomeGalleryView({
           <div
             onClick={() => setActiveDeck("liked")}
             className={
-              "squircle-card group aspect-square cursor-pointer overflow-hidden " +
+              "squircle-card preserve-light-text group aspect-square cursor-pointer overflow-hidden " +
               "bg-gradient-to-br from-rose-500/80 via-fuchsia-700/75 to-indigo-950 p-5 " +
               "shadow-xl transition duration-300 hover:-translate-y-1 " +
               (activeDeck === "liked" ? "ring-2 ring-rose-300/75" : "")
@@ -195,7 +195,7 @@ export function HomeGalleryView({
           <div
             onClick={() => setActiveDeck("roaming")}
             className={
-              "squircle-card group aspect-square cursor-pointer overflow-hidden " +
+              "squircle-card preserve-light-text group aspect-square cursor-pointer overflow-hidden " +
               "bg-gradient-to-br from-sky-500/80 via-blue-700/80 to-slate-950 p-5 " +
               "shadow-xl transition duration-300 hover:-translate-y-1 " +
               (activeDeck === "roaming" ? "ring-2 ring-sky-300/75" : "")
@@ -226,7 +226,7 @@ export function HomeGalleryView({
           <div
             onClick={() => setActiveDeck("daily")}
             className={
-              "squircle-card group aspect-square cursor-pointer overflow-hidden " +
+              "squircle-card preserve-light-text group aspect-square cursor-pointer overflow-hidden " +
               "bg-gradient-to-br from-amber-500/85 via-orange-600/80 to-stone-950 p-5 " +
               "shadow-xl transition duration-300 hover:-translate-y-1 " +
               (activeDeck === "daily" ? "ring-2 ring-amber-300/75" : "")
@@ -268,7 +268,7 @@ export function HomeGalleryView({
           <div
             onClick={() => setActiveDeck("radar")}
             className={
-              "squircle-card group aspect-square cursor-pointer overflow-hidden " +
+              "squircle-card preserve-light-text group aspect-square cursor-pointer overflow-hidden " +
               "bg-gradient-to-br from-emerald-500/80 via-teal-700/80 to-zinc-950 p-5 " +
               "shadow-xl transition duration-300 hover:-translate-y-1 " +
               (activeDeck === "radar" ? "ring-2 ring-emerald-300/75" : "")

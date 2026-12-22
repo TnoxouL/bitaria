@@ -18,10 +18,12 @@ import {
   Users,
 } from "lucide-react";
 import type { BitAriaPluginContextValue } from "../plugins/sdk";
+import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
 import { formatDurationMs } from "../utils/format";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
+import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 
 const MODE_ORDER: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
 
@@ -55,6 +57,8 @@ export function RightStagePanel({
   onToggleDesktopLyrics,
 }: RightStagePanelProps) {
   const [showTranslation, setShowTranslation] = useState(true);
+  const { activeTheme } = usePluginManager();
+  const isLight = activeTheme.colorScheme === "light";
   const { progress, queue, settings, lyric, availableQualities, localTrackMap, likedIds, actions } = ctx;
   const item = progress.current_item;
   const providerTrack = item?.source_type === "provider_track" ? item.track : null;
@@ -81,12 +85,7 @@ export function RightStagePanel({
       }
     >
       <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
-        {coverUrl && (
-          <div
-            className="absolute -top-12 inset-x-0 h-56 bg-cover bg-center opacity-22 blur-[70px]"
-            style={{ backgroundImage: `url(${coverUrl})` }}
-          />
-        )}
+        <LiquidGlassCanvas imageUrl={coverUrl} cornerRadius={26} light={isLight} />
       </div>
 
       <div className="relative z-10 flex items-start justify-between gap-3">

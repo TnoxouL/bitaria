@@ -208,8 +208,8 @@ export function SignalPathBar({
               commitSearch(searchKeywords);
             }}
             className={
-              "flex w-full items-center gap-2 rounded-full bg-white/[0.06] px-3.5 py-1.5 " +
-              "ring-1 ring-white/8 transition focus-within:bg-white/[0.09] focus-within:ring-white/25"
+              "liquid-glass flex w-full items-center gap-2 rounded-full px-3.5 py-1.5 " +
+              "transition focus-within:ring-1 focus-within:ring-white/30"
             }
           >
             <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
