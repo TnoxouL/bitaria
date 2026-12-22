@@ -18,8 +18,8 @@ use crate::metadata::NcmTrackMetadata;
 
 const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
 const POLL_READ_TIMEOUT: Duration = Duration::from_millis(50);
+const POLL_WRITE_TIMEOUT: Duration = Duration::from_millis(50);
 const IDLE_CONN_TIMEOUT: Duration = Duration::from_secs(5);
-const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const STREAM_CHUNK_BYTES: usize = 16 * 1024;
 const MAX_CONCURRENT_CONNS: usize = 16;
 
@@ -402,7 +402,7 @@ fn parse_ncm_route(raw_target: &str) -> Option<(&str, &str)> {
 fn handle_connection(mut stream: TcpStream, state: &ServerState) {
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(POLL_READ_TIMEOUT));
-    let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
+    let _ = stream.set_write_timeout(Some(POLL_WRITE_TIMEOUT));
 
     let mut pending = Vec::new();
     while !state.shutdown.load(Ordering::Acquire) {
@@ -548,6 +548,41 @@ fn handle_connection(mut stream: TcpStream, state: &ServerState) {
     }
 }
 
+fn write_all_cancellable(
+    stream: &mut TcpStream,
+    buf: &[u8],
+    entry: &RegisteredEntry,
+    shutdown: &AtomicBool,
+) -> io::Result<()> {
+    let mut written = 0usize;
+    while written < buf.len() {
+        if shutdown.load(Ordering::Acquire) || entry.revoked.load(Ordering::Acquire) {
+            return Err(io::Error::new(
+                ErrorKind::Interrupted,
+                "stream aborted or revoked",
+            ));
+        }
+        match stream.write(&buf[written..]) {
+            Ok(0) => {
+                return Err(io::Error::new(
+                    ErrorKind::WriteZero,
+                    "loopback socket closed during write",
+                ));
+            }
+            Ok(n) => written += n,
+            Err(err)
+                if err.kind() == ErrorKind::WouldBlock
+                    || err.kind() == ErrorKind::TimedOut
+                    || err.kind() == ErrorKind::Interrupted =>
+            {
+                continue;
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
+}
+
 fn stream_decrypted_slice(
     stream: &mut TcpStream,
     entry: &RegisteredEntry,
@@ -572,7 +607,7 @@ fn stream_decrypted_slice(
                 let raw_start = (entry.header.audio_data_offset + current_offset) as usize;
                 chunk[..step].copy_from_slice(&bytes[raw_start..raw_start + step]);
                 xor_stream_at_offset(&entry.header.stream_lut, current_offset, &mut chunk[..step]);
-                stream.write_all(&chunk[..step])?;
+                write_all_cancellable(stream, &chunk[..step], entry, shutdown)?;
                 current_offset += step as u64;
                 remaining -= step as u64;
             }
@@ -598,7 +633,7 @@ fn stream_decrypted_slice(
                     ));
                 }
                 xor_stream_at_offset(&entry.header.stream_lut, current_offset, &mut chunk[..got]);
-                stream.write_all(&chunk[..got])?;
+                write_all_cancellable(stream, &chunk[..got], entry, shutdown)?;
                 current_offset += got as u64;
                 remaining -= got as u64;
             }
