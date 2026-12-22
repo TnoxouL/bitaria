@@ -19,7 +19,7 @@
 
 @layer base {
   html {
-    font-size: 17px;
+    font-size: 16px;
   }
 
   html,
@@ -31,6 +31,15 @@
     font-family: var(--ba-font-sans);
     transition: background-color 0.35s ease, color 0.35s ease;
     user-select: none;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  select:not(:disabled),
+  label:has(input[type="checkbox"]),
+  label:has(input[type="radio"]) {
+    cursor: pointer;
   }
 
   input,
@@ -269,6 +278,26 @@
 
 .ba-amll-dot {
   animation: amllDotPulse 1.35s var(--ba-ease-s) infinite;
+}
+
+.text-\[10px\] {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.text-\[11px\] {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.text-xs {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.text-sm {
+  font-size: 14.5px;
+  line-height: 1.55;
 }
 
 [data-ba-scheme="light"] .text-white {

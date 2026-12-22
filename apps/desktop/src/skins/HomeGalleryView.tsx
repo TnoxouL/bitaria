@@ -484,14 +484,14 @@ export function HomeGalleryView({
             >
               <div
                 className={
-                  "grid grid-cols-[36px_minmax(0,1fr)_minmax(0,0.65fr)_76px] " +
+                  "grid grid-cols-[36px_minmax(0,1fr)_minmax(0,0.58fr)_84px] " +
                   "items-center gap-3 px-3 py-2 text-[11px] text-zinc-500"
                 }
               >
                 <span className="text-center">#</span>
                 <span>标题</span>
                 <span className="hidden sm:block">专辑</span>
-                <span className="text-right">操作 / 时长</span>
+                <span className="text-right">喜欢 / 时长</span>
               </div>
               {visibleTracks.map((t, idx) => {
                 const liked = likedIds.has(t.id);
@@ -510,7 +510,7 @@ export function HomeGalleryView({
                       });
                     }}
                     className={
-                      "group grid cursor-pointer grid-cols-[36px_minmax(0,1fr)_minmax(0,0.65fr)_auto] " +
+                      "group grid cursor-pointer grid-cols-[36px_minmax(0,1fr)_minmax(0,0.58fr)_84px] " +
                       "items-center gap-3 rounded-xl px-3 py-2 text-xs transition " +
                       "hover:bg-white/[0.08]"
                     }
@@ -518,7 +518,7 @@ export function HomeGalleryView({
                     <button
                       type="button"
                       onClick={() => handlePlayDeck(idx)}
-                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full"
+                      className="flex h-7 w-7 items-center justify-center rounded-full"
                       title="播放"
                     >
                       <span className="font-mono text-[11px] text-zinc-500 group-hover:hidden">
@@ -527,56 +527,39 @@ export function HomeGalleryView({
                       <Play className="hidden h-3.5 w-3.5 text-white group-hover:block" fill="currentColor" />
                     </button>
 
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
-                        {t.cover_url ? (
-                          <img src={t.cover_url} alt="" className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center">
-                            <Disc3 className="h-4 w-4 text-zinc-600" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13px] font-medium text-white">{t.title}</div>
-                        <div className="mt-0.5 truncate text-[11px] text-zinc-400">
-                          {firstArtistId ? (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onOpenArtist?.(firstArtistId);
-                              }}
-                              className="cursor-pointer hover:text-white hover:underline"
-                            >
-                              {t.artists.join(" / ")}
-                            </button>
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
+                          {t.cover_url ? (
+                            <img src={t.cover_url} alt="" className="h-full w-full object-cover" />
                           ) : (
-                            <span>{t.artists.join(" / ")}</span>
+                            <div className="flex h-full w-full items-center justify-center">
+                              <Disc3 className="h-4 w-4 text-zinc-600" />
+                            </div>
                           )}
                         </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium text-white">{t.title}</div>
+                          <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                            {firstArtistId ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenArtist?.(firstArtistId);
+                                }}
+                                className="hover:text-white hover:underline"
+                              >
+                                {t.artists.join(" / ")}
+                              </button>
+                            ) : (
+                              <span>{t.artists.join(" / ")}</span>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="hidden min-w-0 truncate text-xs text-zinc-400 sm:block">
-                      {t.album_id ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenAlbum?.(t.album_id as string);
-                          }}
-                          className="max-w-full cursor-pointer truncate hover:text-white hover:underline"
-                        >
-                          {t.album}
-                        </button>
-                      ) : (
-                        <span className="truncate">{t.album}</span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-end gap-1.5">
-                      <div className="hidden items-center gap-1 group-hover:flex">
+                      <div className="hidden shrink-0 items-center gap-1 group-hover:flex">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -584,7 +567,7 @@ export function HomeGalleryView({
                             onAddToPlaylist(t);
                           }}
                           className={
-                            "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full " +
+                            "flex h-7 w-7 items-center justify-center rounded-full " +
                             "text-zinc-400 hover:bg-white/[0.12] hover:text-white"
                           }
                           title="收藏到歌单"
@@ -598,26 +581,12 @@ export function HomeGalleryView({
                             onOpenComments(t);
                           }}
                           className={
-                            "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full " +
+                            "flex h-7 w-7 items-center justify-center rounded-full " +
                             "text-zinc-400 hover:bg-white/[0.12] hover:text-white"
                           }
                           title="查看评论"
                         >
                           <MessageSquare className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onEnqueueItem({ source_type: "provider_track", track: t });
-                          }}
-                          className={
-                            "cursor-pointer rounded-full px-2 py-0.5 text-[11px] " +
-                            "text-zinc-300 hover:bg-white/[0.12] hover:text-white"
-                          }
-                          title="加入播放队列"
-                        >
-                          +队列
                         </button>
                         {activeDeck === "roaming" && (
                           <button
@@ -627,7 +596,7 @@ export function HomeGalleryView({
                               void handleTrashRoaming(t);
                             }}
                             className={
-                              "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full " +
+                              "flex h-7 w-7 items-center justify-center rounded-full " +
                               "text-rose-400 hover:bg-rose-500/20"
                             }
                             title="不喜欢"
@@ -636,20 +605,38 @@ export function HomeGalleryView({
                           </button>
                         )}
                       </div>
+                    </div>
+
+                    <div className="hidden min-w-0 truncate text-xs text-zinc-400 sm:block">
+                      {t.album_id ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenAlbum?.(t.album_id as string);
+                          }}
+                          className="max-w-full truncate hover:text-white hover:underline"
+                        >
+                          {t.album}
+                        </button>
+                      ) : (
+                        <span className="truncate">{t.album}</span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onToggleLike(t);
                         }}
-                        className={`cursor-pointer p-1 ${
-                          liked ? "text-rose-400" : "text-zinc-600 hover:text-zinc-200"
-                        }`}
+                        className={`p-1 ${liked ? "text-rose-400" : "text-zinc-600 hover:text-zinc-200"}`}
                         title={liked ? "取消喜欢" : "红心喜欢"}
                       >
                         <Heart className="h-3.5 w-3.5" fill={liked ? "currentColor" : "none"} />
                       </button>
-                      <span className="w-10 text-right font-mono text-[11px] tabular-nums text-zinc-500">
+                      <span className="w-11 text-right font-mono text-[11px] tabular-nums text-zinc-500">
                         {formatDurationMs(t.duration_ms)}
                       </span>
                     </div>

@@ -184,8 +184,10 @@ export function SignalPathBar({
             nowPlayingOpen ? "pointer-events-none opacity-0" : "opacity-100"
           }`}
         >
-          <Disc3 className="h-4 w-4 text-[var(--ba-accent)]" />
-          <span className="text-sm font-semibold tracking-wide text-[var(--ba-text-primary)]">BitAria</span>
+          <Disc3 className="h-4 w-4 shrink-0 text-[var(--ba-accent)]" />
+          <span className="hidden text-sm font-semibold tracking-wide text-[var(--ba-text-primary)] lg:inline">
+            BitAria
+          </span>
         </button>
 
         {!nowPlayingOpen && (
@@ -211,7 +213,7 @@ export function SignalPathBar({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectView(item.id)}
-                  className={`ba-btn whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium ${
+                  className={`ba-btn whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium lg:px-3.5 ${
                     item.active
                       ? "bg-white/14 text-white"
                       : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
@@ -365,16 +367,17 @@ export function SignalPathBar({
           ) : (
             <User className="h-3.5 w-3.5 text-zinc-400" />
           )}
-          <span className="max-w-24 truncate">
+          <span className="hidden max-w-24 truncate lg:inline">
             {auth?.logged_in ? (auth.nickname ?? `UID ${auth.user_id}`) : "登录"}
           </span>
           {hasVip &&
             (auth.vip_type !== null && auth.vip_type >= 11 ? (
               <span
+                title="黑胶 SVIP"
                 className={
                   "inline-flex items-center gap-1 rounded-full border border-[#d8b46c]/45 " +
                   "bg-gradient-to-r from-[#241f18] via-[#1a1713] to-[#282118] " +
-                  "px-2 py-0.5 text-[9px] font-semibold tracking-wider text-[#f3d79b] shadow-sm"
+                  "p-1 text-[9px] font-semibold tracking-wider text-[#f3d79b] shadow-sm lg:px-2 lg:py-0.5"
                 }
               >
                 <span
@@ -385,7 +388,7 @@ export function SignalPathBar({
                 >
                   <span className="h-1 w-1 rounded-full bg-[#1a1713]" />
                 </span>
-                <span>SVIP</span>
+                <span className="hidden lg:inline">SVIP</span>
               </span>
             ) : (
               <span

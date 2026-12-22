@@ -79,7 +79,7 @@ export function PlaylistsGalleryView({
 
                 <div
                   className={
-                    "absolute inset-0 flex items-end justify-between bg-gradient-to-t " +
+                    "preserve-light-text absolute inset-0 flex items-end justify-between bg-gradient-to-t " +
                     "from-black/75 via-transparent to-transparent p-3 opacity-0 transition group-hover:opacity-100"
                   }
                 >

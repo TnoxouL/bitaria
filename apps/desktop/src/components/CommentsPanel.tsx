@@ -170,15 +170,15 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-white/8 px-4 py-2.5 text-xs">
+      <div className="flex items-center justify-between gap-3 border-b border-white/8 px-5 py-3 text-xs">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-400">
               {resourceTypeLabel(target.resourceType)}
             </span>
-            <span className="truncate font-medium text-zinc-100">{target.title}</span>
+            <span className="truncate text-sm font-semibold text-zinc-100">{target.title}</span>
           </div>
-          <div className="mt-0.5 tabular-nums text-[10px] text-zinc-500">共 {total} 条评论</div>
+          <div className="mt-0.5 tabular-nums text-[11px] text-zinc-500">共 {total} 条评论</div>
         </div>
         <div className="flex shrink-0 gap-1 rounded-lg border border-white/8 bg-zinc-900 p-0.5">
           {(["hot", "latest", "recommend"] as const).map((mode) => (
@@ -186,7 +186,7 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
               key={mode}
               type="button"
               onClick={() => setSort(mode)}
-              className={`rounded-md px-2 py-1 text-[10px] transition ${
+              className={`rounded-md px-2.5 py-1 text-[11px] transition ${
                 sort === mode
                   ? "bg-sky-600 font-medium text-white"
                   : "text-zinc-400 hover:text-zinc-200"
@@ -198,45 +198,7 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
         </div>
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handlePostComment();
-        }}
-        className="border-b border-white/8 px-4 py-3"
-      >
-        <div className="flex items-end gap-2">
-          <textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                void handlePostComment();
-              }
-            }}
-            rows={2}
-            maxLength={140}
-            placeholder="写下你的听歌感受... (Ctrl+Enter 发送)"
-            className={
-              "min-w-0 flex-1 resize-none rounded-xl border border-white/10 bg-zinc-950 " +
-              "px-3 py-2 text-xs text-zinc-100 outline-none focus:border-sky-500/50"
-            }
-          />
-          <button
-            type="submit"
-            disabled={posting || draft.trim() === ""}
-            className={
-              "ba-btn shrink-0 cursor-pointer rounded-xl bg-sky-600 px-4 py-2 text-xs " +
-              "font-medium text-white hover:bg-sky-500 disabled:opacity-40"
-            }
-          >
-            {posting ? "发送中..." : "发表评论"}
-          </button>
-        </div>
-      </form>
-
-      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
         {loading && comments.length === 0 && (
           <div className="py-8 text-center text-xs text-zinc-500">加载评论中...</div>
         )}
@@ -307,6 +269,38 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
           </button>
         )}
       </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handlePostComment();
+        }}
+        className="shrink-0 border-t border-white/8 px-5 py-3"
+      >
+        <div className="flex items-center gap-2.5">
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            maxLength={140}
+            placeholder="写下你的听歌感受，回车发送..."
+            className={
+              "min-w-0 flex-1 rounded-xl border border-white/10 bg-zinc-950 " +
+              "px-3.5 py-2 text-xs text-zinc-100 outline-none focus:border-sky-500/50"
+            }
+          />
+          <button
+            type="submit"
+            disabled={posting || draft.trim() === ""}
+            className={
+              "ba-btn shrink-0 rounded-xl bg-sky-600 px-4 py-2 text-xs " +
+              "font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+            }
+          >
+            {posting ? "发送中..." : "发表评论"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

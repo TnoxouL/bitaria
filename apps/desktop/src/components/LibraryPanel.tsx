@@ -47,10 +47,6 @@ const CLS_SUBTLE_BTN =
 const CLS_DANGER_BTN =
   "flex items-center gap-1 rounded-full bg-rose-500/15 px-3.5 py-1.5 text-xs " +
   "text-rose-300 transition hover:bg-rose-500/25";
-const CLS_ROW_BTN =
-  "rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] text-zinc-300 transition hover:bg-white/[0.14]";
-const CLS_TRACK_ROW =
-  "group flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-xs transition hover:bg-white/[0.05]";
 const CLS_THUMB_EMPTY =
   "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-500";
 const CLS_INPUT =
@@ -59,16 +55,11 @@ const CLS_INPUT =
 const CLS_HEART_BTN =
   "flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-pink-500 px-4 py-1.5 " +
   "text-xs font-semibold text-white shadow-lg shadow-rose-500/20 hover:brightness-110 disabled:opacity-40";
-const CLS_ROW_PLAY =
-  "flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-zinc-950 hover:bg-zinc-200";
-const CLS_ROW_HEART =
-  "flex items-center gap-0.5 rounded-full bg-rose-500/15 px-2.5 py-1 " +
-  "text-[11px] text-rose-300 hover:bg-rose-500/25";
-const CLS_ROW_DEL =
-  "rounded-full bg-rose-500/12 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/22";
 const CLS_CARD =
   "group flex flex-col rounded-2xl bg-white/[0.03] p-3 text-left transition duration-300 " +
   "hover:-translate-y-0.5 hover:bg-white/[0.07]";
+const CLS_HOVER_ICON =
+  "flex h-7 w-7 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[0.12] hover:text-white";
 
 function formatPublishDate(ms: number | null): string {
   if (ms === null || ms <= 0) return "";
@@ -79,7 +70,7 @@ function formatPublishDate(ms: number | null): string {
 export function LibraryPanel(props: LibraryPanelProps) {
   const {
     navRequest, playlistRefreshSeq, auth, likedIds, onToggleLike, onOpenComments,
-    onPlayTracks, onEnqueueItem, onAddToPlaylist, onEditPlaylist, onDeletePlaylist,
+    onPlayTracks, onAddToPlaylist, onEditPlaylist, onDeletePlaylist,
     onPlaylistMutated, onNotice,
   } = props;
   const [tracks, setTracks] = useState<TrackSummary[]>([]);
@@ -144,16 +135,6 @@ export function LibraryPanel(props: LibraryPanelProps) {
     },
     [applyView, runTask],
   );
-
-  async function handleTrashTrack(track: TrackSummary) {
-    try {
-      await bitariaApi.fmTrash(track.id);
-      setTracks((prev) => prev.filter((item) => item.id !== track.id));
-      onNotice(`已将「${track.title}」移入漫游不喜欢列表`);
-    } catch (err: unknown) {
-      onNotice(`不喜欢操作失败: ${String(err)}`);
-    }
-  }
 
   const openPlaylistById = useCallback(
     (id: string, subscribedDefault: boolean) =>
@@ -642,138 +623,156 @@ export function LibraryPanel(props: LibraryPanelProps) {
         )}
 
         {tracks.length > 0 && (
-          <div className="surface-card divide-y divide-white/5 rounded-xl p-2">
+          <div className="surface-card divide-y divide-white/5 rounded-2xl p-2">
+            <div
+              className={
+                "grid grid-cols-[36px_minmax(0,1fr)_minmax(0,0.58fr)_84px] " +
+                "items-center gap-3 px-3 py-2 text-[11px] text-zinc-500"
+              }
+            >
+              <span className="text-center">#</span>
+              <span>标题</span>
+              <span className="hidden sm:block">专辑</span>
+              <span className="text-right">喜欢 / 时长</span>
+            </div>
             {tracks.map((track, idx) => {
               const isLiked = likedIds.has(track.id);
               const firstArtistId = track.artist_ids[0] ?? null;
               return (
-                <div key={`${track.id}-${idx}`} className={CLS_TRACK_ROW}>
-                  <span className="w-6 shrink-0 text-center tabular-nums font-mono text-[11px] text-zinc-500">
-                    {idx + 1}
-                  </span>
+                <div
+                  key={`${track.id}-${idx}`}
+                  onDoubleClick={() => onPlayTracks(tracks, idx)}
+                  className={
+                    "group grid cursor-pointer grid-cols-[36px_minmax(0,1fr)_minmax(0,0.58fr)_84px] " +
+                    "items-center gap-3 rounded-xl px-3 py-2 text-xs transition hover:bg-white/[0.08]"
+                  }
+                >
                   <button
                     type="button"
-                    title={isLiked ? "取消喜欢" : "红心喜欢"}
-                    onClick={() => onToggleLike(track)}
-                    className={`shrink-0 p-1 transition ${
-                      isLiked ? "text-rose-500" : "text-zinc-600 hover:text-rose-400"
-                    }`}
+                    onClick={() => onPlayTracks(tracks, idx)}
+                    className="flex h-7 w-7 items-center justify-center rounded-full"
+                    title="播放"
                   >
-                    <HeartIcon size={14} filled={isLiked} />
+                    <span className="font-mono text-[11px] tabular-nums text-zinc-500 group-hover:hidden">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <PlayIcon size={12} className="hidden text-white group-hover:block" />
                   </button>
-                  {track.cover_url ? (
-                    <img src={track.cover_url} alt="" className="h-9 w-9 shrink-0 rounded object-cover" />
-                  ) : (
-                    <div className={CLS_THUMB_EMPTY}>
-                      <MusicNoteIcon size={14} />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 truncate font-medium text-zinc-100">
-                      <span className="truncate">{track.title}</span>
-                      {track.is_cloud && (
-                        <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-[9px] text-sky-300">
-                          云盘
-                        </span>
+                  <div className="flex min-w-0 items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      {track.cover_url ? (
+                        <img src={track.cover_url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                      ) : (
+                        <div className={CLS_THUMB_EMPTY}>
+                          <MusicNoteIcon size={14} />
+                        </div>
                       )}
-                      {track.is_podcast && (
-                        <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] text-amber-300">
-                          播客
-                        </span>
-                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 truncate text-sm font-medium text-zinc-100">
+                          <span className="truncate">{track.title}</span>
+                          {track.is_cloud && (
+                            <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-400">
+                              云盘
+                            </span>
+                          )}
+                          {track.is_podcast && (
+                            <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-400">
+                              播客
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                          {firstArtistId !== null ? (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); void openArtistDetail(firstArtistId); }}
+                              className="hover:text-sky-400 hover:underline"
+                            >
+                              {track.artists.join(" / ") || "未知艺人"}
+                            </button>
+                          ) : (
+                            <span>{track.artists.join(" / ") || "未知艺人"}</span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <div className="mt-0.5 truncate text-[11px] text-zinc-400">
-                      {firstArtistId !== null ? (
+                    <div className="hidden shrink-0 items-center gap-1 group-hover:flex">
+                      {activePlaylist !== null && (
                         <button
                           type="button"
-                          onClick={() => void openArtistDetail(firstArtistId)}
-                          className="hover:text-sky-400 hover:underline"
+                          title="心动模式"
+                          onClick={(e) => { e.stopPropagation(); void startIntelligenceMode(track); }}
+                          className={
+                            "flex h-7 w-7 items-center justify-center rounded-full " +
+                            "text-zinc-400 hover:bg-white/[0.12] hover:text-rose-400"
+                          }
                         >
-                          {track.artists.join(" / ") || "未知艺人"}
+                          <HeartPulse className="h-3.5 w-3.5" />
                         </button>
-                      ) : (
-                        <span>{track.artists.join(" / ") || "未知艺人"}</span>
                       )}
-                      <span> — </span>
-                      {track.album_id !== null ? (
+                      <button
+                        type="button"
+                        title="收藏到自建歌单"
+                        onClick={(e) => { e.stopPropagation(); onAddToPlaylist(track); }}
+                        className={CLS_HOVER_ICON}
+                      >
+                        <PlusIcon size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        title="查看评论"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenComments({
+                            resourceType: track.is_podcast ? "podcast" : "track",
+                            resourceId: track.id,
+                            title: track.title,
+                          });
+                        }}
+                        className={CLS_HOVER_ICON}
+                      >
+                        <CommentIcon size={13} />
+                      </button>
+                      {isOwnedPlaylist && (
                         <button
                           type="button"
-                          onClick={() => void openAlbumDetail(track.album_id as string)}
-                          className="hover:text-sky-400 hover:underline"
+                          title="从歌单移除"
+                          onClick={(e) => { e.stopPropagation(); void removeTrackFromOwnedPlaylist(track); }}
+                          className={
+                            "flex h-7 w-7 items-center justify-center rounded-full " +
+                            "text-rose-400 hover:bg-rose-500/20"
+                          }
                         >
-                          {track.album || "未知专辑"}
+                          <TrashIcon size={12} />
                         </button>
-                      ) : (
-                        <span>{track.album || "未知专辑"}</span>
                       )}
                     </div>
                   </div>
-                  <span className="w-12 shrink-0 text-right tabular-nums font-mono text-[11px] text-zinc-500">
-                    {formatDurationMs(track.duration_ms)}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button type="button" onClick={() => onPlayTracks(tracks, idx)} className={CLS_ROW_PLAY}>
-                      <PlayIcon size={11} />
-                      <span>播放</span>
-                    </button>
-                    {activePlaylist !== null && (
+                  <div className="hidden min-w-0 truncate text-xs text-zinc-400 sm:block">
+                    {track.album_id !== null ? (
                       <button
                         type="button"
-                        title="心动模式"
-                        onClick={() => void startIntelligenceMode(track)}
-                        className={CLS_ROW_HEART}
+                        onClick={(e) => { e.stopPropagation(); void openAlbumDetail(track.album_id as string); }}
+                        className="max-w-full truncate hover:text-sky-400 hover:underline"
                       >
-                        <HeartPulse className="h-3 w-3" />
-                        <span>心动</span>
+                        {track.album || "未知专辑"}
                       </button>
+                    ) : (
+                      <span className="truncate">{track.album || "未知专辑"}</span>
                     )}
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
                     <button
                       type="button"
-                      title="收藏到自建歌单"
-                      onClick={() => onAddToPlaylist(track)}
-                      className={`flex items-center gap-0.5 ${CLS_ROW_BTN}`}
+                      title={isLiked ? "取消喜欢" : "红心喜欢"}
+                      onClick={(e) => { e.stopPropagation(); onToggleLike(track); }}
+                      className={`p-1 transition ${isLiked ? "text-rose-500" : "text-zinc-600 hover:text-rose-400"}`}
                     >
-                      <PlusIcon size={11} />
-                      <span>歌单</span>
+                      <HeartIcon size={14} filled={isLiked} />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenComments({
-                        resourceType: track.is_podcast ? "podcast" : "track",
-                        resourceId: track.id,
-                        title: track.title,
-                      })}
-                      className={CLS_ROW_BTN}
-                    >
-                      评论
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onEnqueueItem({ source_type: "provider_track", track })}
-                      className={CLS_ROW_BTN}
-                    >
-                      +队列
-                    </button>
-                    {(navRequest.view === "roaming" || navRequest.view === "fm") && contextMode === "main" && (
-                      <button
-                        type="button"
-                        title="不喜欢，移入垃圾桶"
-                        onClick={() => void handleTrashTrack(track)}
-                        className={CLS_ROW_BTN}
-                      >
-                        不喜欢
-                      </button>
-                    )}
-                    {isOwnedPlaylist && (
-                      <button
-                        type="button"
-                        title="从歌单移除"
-                        onClick={() => void removeTrackFromOwnedPlaylist(track)}
-                        className={CLS_ROW_DEL}
-                      >
-                        移除
-                      </button>
-                    )}
+                    <span className="w-11 text-right font-mono text-[11px] tabular-nums text-zinc-500">
+                      {formatDurationMs(track.duration_ms)}
+                    </span>
                   </div>
                 </div>
               );
