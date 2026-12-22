@@ -1,0 +1,31 @@
+Third-Party Software Notices and Licenses (BitAria)
+===================================================
+
+1. FFmpeg (GNU Lesser General Public License v2.1 or later)
+-----------------------------------------------------------
+BitAria invokes an external FFmpeg executable (`ffmpeg.exe`) as an independent
+child process over standard I/O pipes to decode audio streams into bit-exact
+PCM frames. BitAria does not statically link FFmpeg libraries.
+
+For public redistribution packages that bundle FFmpeg binaries, only an LGPL
+build configured without GPL or non-free components may be distributed:
+  - Recommended upstream builds: BtbN/FFmpeg-Builds `win64-lgpl-shared`
+    (https://github.com/BtbN/FFmpeg-Builds/releases)
+  - Required configure flags: `--disable-gpl --disable-nonfree --enable-shared`
+  - Users are permitted to replace the bundled `ffmpeg.exe` (and its shared
+    DLLs) with their own compatible LGPL FFmpeg build placed alongside
+    `bitaria.exe` or on the system `PATH`.
+  - Corresponding FFmpeg source code is available from:
+    https://ffmpeg.org/download.html
+  - Full LGPL-2.1 license text:
+    https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+
+2. github.com/go-musicfox/netease-music (MIT License)
+-----------------------------------------------------
+Used by `bitaria-ncm-bridge` for NetEase Cloud Music protocol cryptography and
+request utilities under the MIT License.
+
+3. Tauri v2, React, Tailwind CSS, Rust & Go Ecosystem Crates/Modules
+--------------------------------------------------------------------
+Distributed under their respective permissive open-source licenses (MIT /
+Apache-2.0 / BSD).
