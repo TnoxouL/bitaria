@@ -260,14 +260,24 @@ func (s *Service) defaultUnblockFetch(ctx context.Context, id string, level stri
 
 	unmSwitchMu.Lock()
 	defer unmSwitchMu.Unlock()
+	if len(util.Sources) == 0 {
+		util.Sources = []string{"kuwo", "kugou", "migu"}
+		util.ConfigReload()
+	}
 	util.UNMSwitch = true
 	defer func() {
 		util.UNMSwitch = false
 	}()
 
+	cookies := []*http.Cookie{{Name: "os", Value: "pc"}}
+	if s.jar != nil {
+		if parsedOrigin, err := url.Parse(defaultNeteaseOrigin); err == nil {
+			cookies = append(cookies, s.jar.Cookies(parsedOrigin)...)
+		}
+	}
 	opts := &util.Options{
 		Crypto:  "weapi",
-		Cookies: []*http.Cookie{{Name: "os", Value: "pc"}},
+		Cookies: cookies,
 		SkipUNM: false,
 	}
 	code, body, _ := util.CreateRequest(http.MethodPost, endpoint, payload, opts)
@@ -639,6 +649,11 @@ func computeExpiresAtUnixMs(now time.Time, rawExpi json.RawMessage) *uint64 {
 	if nowMs < 0 {
 		nowMs = 0
 	}
-	expMs := uint64(nowMs) + uint64(expiSec)*1000
+	baseMs := uint64(nowMs)
+	if uint64(expiSec) > (math.MaxUint64-baseMs)/1000 {
+		maxVal := uint64(math.MaxUint64)
+		return &maxVal
+	}
+	expMs := baseMs + uint64(expiSec)*1000
 	return &expMs
 }
