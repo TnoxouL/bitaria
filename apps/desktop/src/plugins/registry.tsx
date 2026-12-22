@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { bitariaApi } from "../api";
 import {
   PLUGIN_API_VERSION,
   validatePluginManifest,
@@ -21,6 +22,38 @@ import { applyThemeToDocument, BUILTIN_THEMES, mergeThemeTokens } from "./themes
 const STORAGE_THEME_ID = "bitaria.plugin.activeThemeId";
 const STORAGE_CUSTOM_THEMES = "bitaria.plugin.customThemes";
 const STORAGE_ACTIVE_SLOTS = "bitaria.plugin.activeSlots";
+
+function isThemeDefinition(item: unknown): item is ThemePluginDefinition {
+  return (
+    typeof item === "object" &&
+    item !== null &&
+    typeof (item as ThemePluginDefinition).id === "string" &&
+    typeof (item as ThemePluginDefinition).tokens === "object"
+  );
+}
+
+function persistPluginsToDisk(
+  activeThemeId: string,
+  activeSlotIds: Partial<Record<PluginSlotName, string>>,
+  customThemes: ThemePluginDefinition[],
+) {
+  window.localStorage.setItem(STORAGE_THEME_ID, activeThemeId);
+  window.localStorage.setItem(STORAGE_ACTIVE_SLOTS, JSON.stringify(activeSlotIds));
+  window.localStorage.setItem(STORAGE_CUSTOM_THEMES, JSON.stringify(customThemes));
+  const cleanSlots: Record<string, string> = {};
+  for (const [k, v] of Object.entries(activeSlotIds)) {
+    if (typeof v === "string" && v.length > 0) {
+      cleanSlots[k] = v;
+    }
+  }
+  void bitariaApi
+    .savePluginsState({
+      active_theme_id: activeThemeId,
+      active_slot_ids: cleanSlots,
+      custom_themes: customThemes,
+    })
+    .catch(() => {});
+}
 
 export interface PluginManagerValue {
   themes: ThemePluginDefinition[];
@@ -111,72 +144,108 @@ export function BitAriaPluginProvider({
   );
 
   useEffect(() => {
+    let disposed = false;
+    void bitariaApi
+      .getPluginsState()
+      .then((persisted) => {
+        if (disposed) return;
+        const diskThemes = Array.isArray(persisted.custom_themes)
+          ? persisted.custom_themes.filter(isThemeDefinition)
+          : [];
+        const hasDiskData =
+          persisted.active_theme_id !== null ||
+          Object.keys(persisted.active_slot_ids ?? {}).length > 0 ||
+          diskThemes.length > 0;
+        if (hasDiskData) {
+          setCustomThemes(diskThemes);
+          if (persisted.active_theme_id) {
+            setActiveThemeIdState(persisted.active_theme_id);
+          }
+          if (persisted.active_slot_ids && Object.keys(persisted.active_slot_ids).length > 0) {
+            setActiveSlotIds((prev) => ({
+              ...prev,
+              ...(persisted.active_slot_ids as Partial<Record<PluginSlotName, string>>),
+            }));
+          }
+        } else {
+          persistPluginsToDisk(activeThemeId, activeSlotIds, customThemes);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+    };
+  }, []);
+
+  useEffect(() => {
     applyThemeToDocument(activeTheme);
   }, [activeTheme]);
 
-  const setActiveThemeId = useCallback((id: string) => {
-    setActiveThemeIdState(id);
-    window.localStorage.setItem(STORAGE_THEME_ID, id);
-  }, []);
+  const setActiveThemeId = useCallback(
+    (id: string) => {
+      setActiveThemeIdState(id);
+      persistPluginsToDisk(id, activeSlotIds, customThemes);
+    },
+    [activeSlotIds, customThemes],
+  );
 
-  const importThemeManifestJson = useCallback((jsonText: string): { ok: boolean; message: string } => {
-    try {
-      const parsed = JSON.parse(jsonText) as unknown;
-      const check = validatePluginManifest(parsed);
-      if (!check.ok || !check.manifest) {
-        return { ok: false, message: check.error ?? "插件清单校验失败" };
+  const importThemeManifestJson = useCallback(
+    (jsonText: string): { ok: boolean; message: string } => {
+      try {
+        const parsed = JSON.parse(jsonText) as unknown;
+        const check = validatePluginManifest(parsed);
+        if (!check.ok || !check.manifest) {
+          return { ok: false, message: check.error ?? "插件清单校验失败" };
+        }
+        if (check.manifest.kind !== "theme") {
+          return { ok: false, message: '当前导入仅支持 kind: "theme" 的主题令牌包' };
+        }
+        const baseTheme =
+          check.manifest.colorScheme === "light" ? BUILTIN_THEMES[2] : BUILTIN_THEMES[0];
+        const nextTheme: ThemePluginDefinition = {
+          id: check.manifest.id,
+          name: check.manifest.name,
+          author: check.manifest.author,
+          version: check.manifest.version,
+          description: check.manifest.description || "外部导入主题包",
+          colorScheme: check.manifest.colorScheme ?? "dark",
+          builtin: false,
+          tokens: mergeThemeTokens(baseTheme.tokens, check.manifest.tokens),
+          customCss: check.manifest.customCss,
+        };
+        const updated = [...customThemes.filter((item) => item.id !== nextTheme.id), nextTheme];
+        setCustomThemes(updated);
+        setActiveThemeIdState(nextTheme.id);
+        persistPluginsToDisk(nextTheme.id, activeSlotIds, updated);
+        return { ok: true, message: `已安装并启用主题：${nextTheme.name}` };
+      } catch (err: unknown) {
+        return { ok: false, message: `JSON 解析失败：${String(err)}` };
       }
-      if (check.manifest.kind !== "theme") {
-        return { ok: false, message: '当前导入仅支持 kind: "theme" 的主题令牌包' };
-      }
-      const baseTheme =
-        check.manifest.colorScheme === "light" ? BUILTIN_THEMES[2] : BUILTIN_THEMES[0];
-      const nextTheme: ThemePluginDefinition = {
-        id: check.manifest.id,
-        name: check.manifest.name,
-        author: check.manifest.author,
-        version: check.manifest.version,
-        description: check.manifest.description || "外部导入主题包",
-        colorScheme: check.manifest.colorScheme ?? "dark",
-        builtin: false,
-        tokens: mergeThemeTokens(baseTheme.tokens, check.manifest.tokens),
-        customCss: check.manifest.customCss,
-      };
-      setCustomThemes((prev) => {
-        const filtered = prev.filter((item) => item.id !== nextTheme.id);
-        const updated = [...filtered, nextTheme];
-        window.localStorage.setItem(STORAGE_CUSTOM_THEMES, JSON.stringify(updated));
-        return updated;
-      });
-      setActiveThemeIdState(nextTheme.id);
-      window.localStorage.setItem(STORAGE_THEME_ID, nextTheme.id);
-      return { ok: true, message: `已安装并启用主题：${nextTheme.name}` };
-    } catch (err: unknown) {
-      return { ok: false, message: `JSON 解析失败：${String(err)}` };
-    }
-  }, []);
+    },
+    [activeSlotIds, customThemes],
+  );
 
   const removeCustomTheme = useCallback(
     (id: string) => {
-      setCustomThemes((prev) => {
-        const updated = prev.filter((item) => item.id !== id);
-        window.localStorage.setItem(STORAGE_CUSTOM_THEMES, JSON.stringify(updated));
-        return updated;
-      });
-      if (activeThemeId === id) {
-        setActiveThemeId(BUILTIN_THEMES[0].id);
+      const updated = customThemes.filter((item) => item.id !== id);
+      const nextActiveId = activeThemeId === id ? BUILTIN_THEMES[0].id : activeThemeId;
+      setCustomThemes(updated);
+      if (nextActiveId !== activeThemeId) {
+        setActiveThemeIdState(nextActiveId);
       }
+      persistPluginsToDisk(nextActiveId, activeSlotIds, updated);
     },
-    [activeThemeId, setActiveThemeId],
+    [activeSlotIds, activeThemeId, customThemes],
   );
 
-  const setActiveSlotPlugin = useCallback((slot: PluginSlotName, pluginId: string) => {
-    setActiveSlotIds((prev) => {
-      const next = { ...prev, [slot]: pluginId };
-      window.localStorage.setItem(STORAGE_ACTIVE_SLOTS, JSON.stringify(next));
-      return next;
-    });
-  }, []);
+  const setActiveSlotPlugin = useCallback(
+    (slot: PluginSlotName, pluginId: string) => {
+      const next = { ...activeSlotIds, [slot]: pluginId };
+      setActiveSlotIds(next);
+      persistPluginsToDisk(activeThemeId, next, customThemes);
+    },
+    [activeSlotIds, activeThemeId, customThemes],
+  );
 
   const registerSlotPlugin = useCallback((plugin: SlotPluginDefinition) => {
     setExternalSlots((prev) => {

@@ -17,6 +17,7 @@ import type {
   ListenTogetherSyncPlaylist,
   LocalLibrarySnapshot,
   LyricBundle,
+  PersistedPluginsState,
   PlayMode,
   PlayableItem,
   PlaybackProgressSnapshot,
@@ -28,6 +29,7 @@ import type {
   QueueSnapshot,
   SearchCategory,
   SearchPage,
+  StoragePathsInfo,
   TrackQualityOption,
   TrackSummary,
 } from "./types";
@@ -232,4 +234,17 @@ export const bitariaApi = {
     invoke("set_desktop_lyrics_locked", { locked }),
   getDesktopLyricsState: (): Promise<DesktopLyricsState> => invoke("get_desktop_lyrics_state"),
   getCachedLyric: (): Promise<LyricBundle | null> => invoke("get_cached_lyric"),
+  getPluginsState: (): Promise<PersistedPluginsState> => invoke("get_plugins_state"),
+  savePluginsState: (state: PersistedPluginsState): Promise<void> =>
+    invoke("save_plugins_state", { state }),
+  getStorageInfo: (): Promise<StoragePathsInfo> => invoke("get_storage_info"),
+  clearAudioCache: (): Promise<StoragePathsInfo> => invoke("clear_audio_cache"),
+  updateGeneralSettings: (patch: {
+    rememberLastSession?: boolean;
+    autoPlayOnStartup?: boolean;
+    doubleClickReplacesQueue?: boolean;
+    audioCacheMaxMb?: number;
+    reduceMotion?: boolean;
+    uiFontFamily?: string;
+  }): Promise<PlaybackSettings> => invoke("update_general_settings", patch),
 };

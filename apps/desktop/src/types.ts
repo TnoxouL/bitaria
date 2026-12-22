@@ -272,7 +272,26 @@ export interface PlaybackSettings {
   show_ai_qualities: boolean;
   close_to_tray: boolean;
   global_media_keys_enabled: boolean;
+  remember_last_session: boolean;
+  auto_play_on_startup: boolean;
+  double_click_replaces_queue: boolean;
+  audio_cache_max_mb: number;
+  reduce_motion: boolean;
+  ui_font_family: string;
   local_folders: string[];
+}
+
+export interface PersistedPluginsState {
+  active_theme_id: string | null;
+  active_slot_ids: Record<string, string>;
+  custom_themes: unknown[];
+}
+
+export interface StoragePathsInfo {
+  config_dir: string;
+  plugins_dir: string;
+  audio_cache_dir: string;
+  audio_cache_bytes: number;
 }
 
 export interface LocalTrackEntry {

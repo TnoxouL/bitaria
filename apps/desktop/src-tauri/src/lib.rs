@@ -1,6 +1,7 @@
 mod commands;
 mod media_keys;
 mod smtc;
+mod storage_commands;
 mod tray;
 mod window_commands;
 
@@ -159,6 +160,11 @@ pub fn run() {
             window_commands::set_desktop_lyrics_locked,
             window_commands::get_desktop_lyrics_state,
             window_commands::get_cached_lyric,
+            storage_commands::get_plugins_state,
+            storage_commands::save_plugins_state,
+            storage_commands::get_storage_info,
+            storage_commands::clear_audio_cache,
+            storage_commands::update_general_settings,
         ])
         .build(tauri::generate_context!())
         .expect("build BitAria desktop application");

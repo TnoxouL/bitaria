@@ -27,6 +27,12 @@ export const DEFAULT_SETTINGS: PlaybackSettings = {
   show_ai_qualities: false,
   close_to_tray: true,
   global_media_keys_enabled: true,
+  remember_last_session: true,
+  auto_play_on_startup: false,
+  double_click_replaces_queue: true,
+  audio_cache_max_mb: 2048,
+  reduce_motion: false,
+  ui_font_family: "",
   local_folders: [],
 };
 
