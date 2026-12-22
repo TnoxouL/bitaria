@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Crown,
   Disc3,
   History,
   Minus,
@@ -113,15 +112,15 @@ export function SignalPathBar({
     return () => window.removeEventListener("mousedown", onDown);
   }, [suggestOpen]);
 
-  const isHomeActive = !nowPlayingOpen && (activeView === "home" || activeView === "daily" || activeView === "recent");
+  const isHomeActive =
+    !nowPlayingOpen &&
+    (activeView === "home" || activeView === "daily" || activeView === "roaming" || activeView === "fm");
   const isDiscoverActive =
     !nowPlayingOpen &&
-    (activeView === "recommend" ||
-      activeView === "toplists" ||
-      activeView === "roaming" ||
-      activeView === "fm" ||
-      activeView === "podcast");
-  const isPlaylistsActive = !nowPlayingOpen && (activeView === "playlists" || activeView === "playlist_detail");
+    (activeView === "recommend" || activeView === "toplists" || activeView === "podcast");
+  const isPlaylistsActive =
+    !nowPlayingOpen &&
+    (activeView === "playlists" || activeView === "playlist_detail" || activeView === "recent");
   const isLocalActive = !nowPlayingOpen && activeView === "local";
   const isDownloadsActive = !nowPlayingOpen && (activeView === "downloads" || activeView === "cloud");
 
@@ -345,17 +344,43 @@ export function SignalPathBar({
           <span className="max-w-24 truncate">
             {auth?.logged_in ? (auth.nickname ?? `UID ${auth.user_id}`) : "登录"}
           </span>
-          {hasVip && (
-            <span
-              className={
-                "flex items-center gap-0.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 " +
-                "to-amber-400 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-zinc-950 shadow-sm"
-              }
-            >
-              <Crown className="h-2.5 w-2.5" />
-              <span>{auth.vip_type !== null && auth.vip_type >= 11 ? "SVIP" : "VIP"}</span>
-            </span>
-          )}
+          {hasVip &&
+            (auth.vip_type !== null && auth.vip_type >= 11 ? (
+              <span
+                className={
+                  "inline-flex items-center gap-1 rounded-full border border-[#d8b46c]/45 " +
+                  "bg-gradient-to-r from-[#241f18] via-[#1a1713] to-[#282118] " +
+                  "px-2 py-0.5 text-[9px] font-semibold tracking-wider text-[#f3d79b] shadow-sm"
+                }
+              >
+                <span
+                  className={
+                    "flex h-3 w-3 items-center justify-center rounded-full " +
+                    "bg-gradient-to-br from-[#f6dfa8] to-[#b88635]"
+                  }
+                >
+                  <span className="h-1 w-1 rounded-full bg-[#1a1713]" />
+                </span>
+                <span>SVIP</span>
+              </span>
+            ) : (
+              <span
+                className={
+                  "inline-flex items-center gap-1 rounded-full border border-white/15 " +
+                  "bg-[#201f24] px-2 py-0.5 text-[9px] font-semibold tracking-wider text-zinc-200"
+                }
+              >
+                <span
+                  className={
+                    "flex h-3 w-3 items-center justify-center rounded-full " +
+                    "bg-zinc-900 ring-1 ring-white/25"
+                  }
+                >
+                  <span className="h-1 w-1 rounded-full bg-rose-500" />
+                </span>
+                <span>VIP</span>
+              </span>
+            ))}
         </button>
 
         <button

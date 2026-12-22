@@ -39,6 +39,7 @@
 
   ::-webkit-scrollbar-track {
     background: transparent;
+    margin: 18px 0;
   }
 
   ::-webkit-scrollbar-thumb {
@@ -149,4 +150,32 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+.squircle-card {
+  position: relative;
+  border-radius: 26px;
+  corner-shape: squircle;
+  background-clip: padding-box;
+}
+
+.squircle-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.05) 45%,
+    rgba(255, 255, 255, 0.015) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
 }
