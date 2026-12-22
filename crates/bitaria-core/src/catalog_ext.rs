@@ -1,6 +1,7 @@
 use bitaria_protocol::{
     AlbumDetail, ArtistDetail, CommentFloorPage, CommentPage, CommentResourceType,
-    CommentSortOrder, PlaylistSummary, TrackQualityOption, TrackSummary,
+    CommentSortOrder, ListenTogetherRoomInfo, ListenTogetherStatus, ListenTogetherSyncPlaylist,
+    PlaylistSummary, TrackQualityOption, TrackSummary,
 };
 
 use crate::core::BitAriaCore;
@@ -131,5 +132,113 @@ impl BitAriaCore {
             .inner
             .provider
             .playlist_tracks_modify(playlist_id, track_ids, add)?)
+    }
+
+    pub fn personal_fm_mode(
+        &self,
+        mode: &str,
+        sub_mode: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<TrackSummary>, CoreError> {
+        Ok(self
+            .inner
+            .provider
+            .personal_fm_mode(mode, sub_mode, limit)?)
+    }
+
+    pub fn fm_trash(&self, id: &str) -> Result<(), CoreError> {
+        Ok(self.inner.provider.fm_trash(id)?)
+    }
+
+    pub fn listen_together_status(&self) -> Result<ListenTogetherStatus, CoreError> {
+        Ok(self.inner.provider.listen_together_status()?)
+    }
+
+    pub fn listen_together_room_create(&self) -> Result<ListenTogetherRoomInfo, CoreError> {
+        Ok(self.inner.provider.listen_together_room_create()?)
+    }
+
+    pub fn listen_together_room_check(
+        &self,
+        room_id: &str,
+    ) -> Result<ListenTogetherRoomInfo, CoreError> {
+        Ok(self.inner.provider.listen_together_room_check(room_id)?)
+    }
+
+    pub fn listen_together_accept(&self, room_id: &str, inviter_id: &str) -> Result<(), CoreError> {
+        Ok(self
+            .inner
+            .provider
+            .listen_together_accept(room_id, inviter_id)?)
+    }
+
+    pub fn listen_together_heartbeat(
+        &self,
+        room_id: &str,
+        song_id: &str,
+        play_status: &str,
+        progress_ms: u64,
+    ) -> Result<(), CoreError> {
+        Ok(self.inner.provider.listen_together_heartbeat(
+            room_id,
+            song_id,
+            play_status,
+            progress_ms,
+        )?)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn listen_together_play_command(
+        &self,
+        room_id: &str,
+        command_type: &str,
+        progress_ms: u64,
+        play_status: &str,
+        former_song_id: &str,
+        target_song_id: &str,
+        client_seq: &str,
+    ) -> Result<(), CoreError> {
+        Ok(self.inner.provider.listen_together_play_command(
+            room_id,
+            command_type,
+            progress_ms,
+            play_status,
+            former_song_id,
+            target_song_id,
+            client_seq,
+        )?)
+    }
+
+    pub fn listen_together_sync_list_command(
+        &self,
+        room_id: &str,
+        command_type: &str,
+        user_id: &str,
+        version: &str,
+        display_list: &[String],
+        random_list: &[String],
+    ) -> Result<(), CoreError> {
+        Ok(self.inner.provider.listen_together_sync_list_command(
+            room_id,
+            command_type,
+            user_id,
+            version,
+            display_list,
+            random_list,
+        )?)
+    }
+
+    pub fn listen_together_sync_playlist_get(
+        &self,
+        room_id: &str,
+    ) -> Result<ListenTogetherSyncPlaylist, CoreError> {
+        Ok(self
+            .inner
+            .provider
+            .listen_together_sync_playlist_get(room_id)?)
+    }
+
+    pub fn listen_together_end(&self, room_id: &str) -> Result<(), CoreError> {
+        Ok(self.inner.provider.listen_together_end(room_id)?)
     }
 }

@@ -3,8 +3,9 @@ use std::time::Duration;
 
 use bitaria_protocol::{
     AlbumDetail, ArtistDetail, AudioQualityTier, AuthSessionStatus, CommentFloorPage, CommentPage,
-    CommentResourceType, CommentSortOrder, LyricBundle, PlaylistDetail, PlaylistSummary,
-    ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SearchCategory, SearchPage,
+    CommentResourceType, CommentSortOrder, ListenTogetherRoomInfo, ListenTogetherStatus,
+    ListenTogetherSyncPlaylist, LyricBundle, PlaylistDetail, PlaylistSummary, ProviderHandshake,
+    QrLoginTicket, QrPollState, ResolvedAudioStream, SearchCategory, SearchPage,
     TrackQualityOption, TrackSummary,
 };
 use serde::Deserialize;
@@ -415,6 +416,141 @@ impl NeteaseProviderClient {
                 "add": add,
             }),
         )?;
+        Ok(())
+    }
+
+    pub fn personal_fm_mode(
+        &self,
+        mode: &str,
+        sub_mode: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        let raw: Value = self.host.call(
+            "catalog.personal_fm_mode",
+            json!({
+                "mode": mode,
+                "sub_mode": sub_mode,
+                "limit": limit,
+            }),
+        )?;
+        decode_nullable_vec("catalog.personal_fm_mode", raw)
+    }
+
+    pub fn fm_trash(&self, id: &str) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call("catalog.fm_trash", json!({ "id": id }))?;
+        Ok(())
+    }
+
+    pub fn listen_together_status(&self) -> Result<ListenTogetherStatus, ProviderHostError> {
+        self.host.call("listen_together.status", json!({}))
+    }
+
+    pub fn listen_together_room_create(&self) -> Result<ListenTogetherRoomInfo, ProviderHostError> {
+        self.host.call("listen_together.room_create", json!({}))
+    }
+
+    pub fn listen_together_room_check(
+        &self,
+        room_id: &str,
+    ) -> Result<ListenTogetherRoomInfo, ProviderHostError> {
+        self.host
+            .call("listen_together.room_check", json!({ "room_id": room_id }))
+    }
+
+    pub fn listen_together_accept(
+        &self,
+        room_id: &str,
+        inviter_id: &str,
+    ) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call(
+            "listen_together.accept",
+            json!({ "room_id": room_id, "inviter_id": inviter_id }),
+        )?;
+        Ok(())
+    }
+
+    pub fn listen_together_heartbeat(
+        &self,
+        room_id: &str,
+        song_id: &str,
+        play_status: &str,
+        progress_ms: u64,
+    ) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call(
+            "listen_together.heartbeat",
+            json!({
+                "room_id": room_id,
+                "song_id": song_id,
+                "play_status": play_status,
+                "progress_ms": progress_ms,
+            }),
+        )?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn listen_together_play_command(
+        &self,
+        room_id: &str,
+        command_type: &str,
+        progress_ms: u64,
+        play_status: &str,
+        former_song_id: &str,
+        target_song_id: &str,
+        client_seq: &str,
+    ) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call(
+            "listen_together.play_command",
+            json!({
+                "room_id": room_id,
+                "command_type": command_type,
+                "progress_ms": progress_ms,
+                "play_status": play_status,
+                "former_song_id": former_song_id,
+                "target_song_id": target_song_id,
+                "client_seq": client_seq,
+            }),
+        )?;
+        Ok(())
+    }
+
+    pub fn listen_together_sync_list_command(
+        &self,
+        room_id: &str,
+        command_type: &str,
+        user_id: &str,
+        version: &str,
+        display_list: &[String],
+        random_list: &[String],
+    ) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call(
+            "listen_together.sync_list_command",
+            json!({
+                "room_id": room_id,
+                "command_type": command_type,
+                "user_id": user_id,
+                "version": version,
+                "display_list": display_list,
+                "random_list": random_list,
+            }),
+        )?;
+        Ok(())
+    }
+
+    pub fn listen_together_sync_playlist_get(
+        &self,
+        room_id: &str,
+    ) -> Result<ListenTogetherSyncPlaylist, ProviderHostError> {
+        self.host.call(
+            "listen_together.sync_playlist_get",
+            json!({ "room_id": room_id }),
+        )
+    }
+
+    pub fn listen_together_end(&self, room_id: &str) -> Result<(), ProviderHostError> {
+        let _: Value = self
+            .host
+            .call("listen_together.end", json!({ "room_id": room_id }))?;
         Ok(())
     }
 }

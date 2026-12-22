@@ -2,10 +2,11 @@ use std::sync::atomic::Ordering;
 
 use bitaria_core::{
     AlbumDetail, ArtistDetail, AudioQualityTier, AuthSessionStatus, BitAriaCore, CommentFloorPage,
-    CommentPage, CommentResourceType, CommentSortOrder, LocalLibrarySnapshot, LyricBundle,
-    PlayMode, PlayableItem, PlaybackProgressSnapshot, PlaybackSettings, PlaylistDetail,
-    PlaylistSummary, QrLoginTicket, QrPollState, QueueSnapshot, SearchCategory, SearchPage,
-    TrackQualityOption, TrackSummary,
+    CommentPage, CommentResourceType, CommentSortOrder, ListenTogetherRoomInfo,
+    ListenTogetherStatus, ListenTogetherSyncPlaylist, LocalLibrarySnapshot, LyricBundle, PlayMode,
+    PlayableItem, PlaybackProgressSnapshot, PlaybackSettings, PlaylistDetail, PlaylistSummary,
+    QrLoginTicket, QrPollState, QueueSnapshot, SearchCategory, SearchPage, TrackQualityOption,
+    TrackSummary,
 };
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -657,4 +658,168 @@ pub async fn quit_app(app: AppHandle, state: State<'_, AppState>) -> Result<(), 
     state.quitting.store(true, Ordering::Release);
     app.exit(0);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn personal_fm_mode(
+    state: State<'_, AppState>,
+    mode: String,
+    sub_mode: Option<String>,
+    limit: u32,
+) -> Result<Vec<TrackSummary>, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.personal_fm_mode(&mode, sub_mode.as_deref(), limit)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn fm_trash(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| c.fm_trash(&id).map_err(|e| e.to_string())).await
+}
+
+#[tauri::command]
+pub async fn listen_together_status(
+    state: State<'_, AppState>,
+) -> Result<ListenTogetherStatus, String> {
+    let core = state.core.clone();
+    run_core(core, |c| {
+        c.listen_together_status().map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn listen_together_room_create(
+    state: State<'_, AppState>,
+) -> Result<ListenTogetherRoomInfo, String> {
+    let core = state.core.clone();
+    run_core(core, |c| {
+        c.listen_together_room_create().map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn listen_together_room_check(
+    state: State<'_, AppState>,
+    room_id: String,
+) -> Result<ListenTogetherRoomInfo, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.listen_together_room_check(&room_id)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn listen_together_accept(
+    state: State<'_, AppState>,
+    room_id: String,
+    inviter_id: String,
+) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.listen_together_accept(&room_id, &inviter_id)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn listen_together_heartbeat(
+    state: State<'_, AppState>,
+    room_id: String,
+    song_id: String,
+    play_status: String,
+    progress_ms: u64,
+) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.listen_together_heartbeat(&room_id, &song_id, &play_status, progress_ms)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn listen_together_play_command(
+    state: State<'_, AppState>,
+    room_id: String,
+    command_type: String,
+    progress_ms: u64,
+    play_status: String,
+    former_song_id: String,
+    target_song_id: String,
+    client_seq: String,
+) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.listen_together_play_command(
+            &room_id,
+            &command_type,
+            progress_ms,
+            &play_status,
+            &former_song_id,
+            &target_song_id,
+            &client_seq,
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn listen_together_sync_list_command(
+    state: State<'_, AppState>,
+    room_id: String,
+    command_type: String,
+    user_id: String,
+    version: String,
+    display_list: Vec<String>,
+    random_list: Vec<String>,
+) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.listen_together_sync_list_command(
+            &room_id,
+            &command_type,
+            &user_id,
+            &version,
+            &display_list,
+            &random_list,
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn listen_together_sync_playlist_get(
+    state: State<'_, AppState>,
+    room_id: String,
+) -> Result<ListenTogetherSyncPlaylist, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.listen_together_sync_playlist_get(&room_id)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn listen_together_end(
+    state: State<'_, AppState>,
+    room_id: String,
+) -> Result<(), String> {
+    let core = state.core.clone();
+    run_core(core, move |c| {
+        c.listen_together_end(&room_id).map_err(|e| e.to_string())
+    })
+    .await
 }

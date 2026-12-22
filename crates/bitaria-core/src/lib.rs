@@ -10,11 +10,12 @@ pub mod queue;
 pub use bitaria_protocol::{
     AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, AudioQualityTier, AuthSessionStatus,
     AuthoritativeStreamFormat, CommentFloorPage, CommentItem, CommentPage, CommentResourceType,
-    CommentSortOrder, HostOperatingState, LyricBundle, OutputRouteKind, PlayMode, PlayableItem,
-    PlaybackPhase, PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary, ProviderCapability,
-    ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SampleBitDepth,
-    SearchCategory, SearchPage, SignalPathSnapshot, SourceOriginTag, TrackQualityOption,
-    TrackSummary,
+    CommentSortOrder, HostOperatingState, ListenTogetherRoomInfo, ListenTogetherStatus,
+    ListenTogetherSyncPlaylist, ListenTogetherUser, LyricBundle, OutputRouteKind, PlayMode,
+    PlayableItem, PlaybackPhase, PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary,
+    ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
+    SampleBitDepth, SearchCategory, SearchPage, SignalPathSnapshot, SourceOriginTag,
+    TrackQualityOption, TrackSummary,
 };
 pub use bitaria_provider::{
     CredentialVault, MemoryCredentialVault, NETEASE_PROVIDER_ID, PlatformCredentialVault,

@@ -100,6 +100,17 @@ pub fn run() {
             commands::scan_local_library,
             commands::pick_local_folder,
             commands::quit_app,
+            commands::personal_fm_mode,
+            commands::fm_trash,
+            commands::listen_together_status,
+            commands::listen_together_room_create,
+            commands::listen_together_room_check,
+            commands::listen_together_accept,
+            commands::listen_together_heartbeat,
+            commands::listen_together_play_command,
+            commands::listen_together_sync_list_command,
+            commands::listen_together_sync_playlist_get,
+            commands::listen_together_end,
         ])
         .build(tauri::generate_context!())
         .expect("build BitAria desktop application");
