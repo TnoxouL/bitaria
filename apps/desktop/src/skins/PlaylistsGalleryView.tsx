@@ -146,7 +146,7 @@ export function PlaylistsGalleryView({
             <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
               PLAYLISTS · VINYL SHELF
             </p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">我的唱片架</h1>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">我的唱片架</h1>
           </div>
           <div className="flex items-center gap-2">
             <button

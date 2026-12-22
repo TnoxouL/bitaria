@@ -219,7 +219,7 @@ export function HomeGalleryView({
             <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
               HOME · FOR YOU
             </p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">
               {isLoggedIn ? `欢迎回来，${auth?.nickname ?? "聆听者"}` : "开始你的无损聆听"}
             </h1>
           </div>
@@ -399,7 +399,7 @@ export function HomeGalleryView({
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <h2 className="text-lg font-semibold text-white">{deckHeading}</h2>
+              <h2 className="text-base font-semibold text-zinc-100">{deckHeading}</h2>
               <p className="mt-0.5 text-xs text-zinc-500">
                 {loading
                   ? "正在加载曲目..."

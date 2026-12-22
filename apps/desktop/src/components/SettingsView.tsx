@@ -196,7 +196,7 @@ export function SettingsView({
           <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
             SETTINGS &amp; PLUGINS
           </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">设置</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">设置</h1>
         </div>
 
         <nav className="flex flex-wrap items-center gap-1 border-b border-white/8 pb-2">
@@ -737,7 +737,7 @@ export function SettingsView({
         {section === "about" && (
           <section className="surface-card space-y-4 rounded-2xl p-5 text-xs">
             <div>
-              <h3 className="text-base font-semibold text-white">BitAria Desktop</h3>
+              <h3 className="text-sm font-semibold text-zinc-100">BitAria Desktop</h3>
               <p className="mt-1 text-zinc-400">
                 原生 Rust + Tauri 2 + FFmpeg 高解析度音乐播放器，支持 DacLock 零重采样直通、异步流缓存秒跳与插件化界面皮肤系统。
               </p>

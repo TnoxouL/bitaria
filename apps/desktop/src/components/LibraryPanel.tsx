@@ -12,11 +12,9 @@ import {
   CommentIcon, DiscIcon, EditIcon, HeartIcon, MusicNoteIcon, PlayIcon, PlusIcon, RefreshIcon, TrashIcon,
 } from "./Icons";
 
+type LibView = Exclude<NavView, "home" | "playlists" | "local" | "downloads" | "settings" | "comments" | "together">;
 export interface LibraryNavigationRequest {
-  view: Exclude<
-    NavView,
-    "home" | "playlists" | "local" | "downloads" | "settings" | "comments" | "together"
-  >;
+  view: LibView;
   playlistId?: string;
   searchKeywords?: string;
   searchCategory?: SearchCategory;
@@ -481,7 +479,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
               <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">
                 {isOwnedPlaylist ? "自建歌单" : "歌单"}
               </div>
-              <h1 className="mt-1 truncate text-xl font-bold text-zinc-100">{activePlaylist.title}</h1>
+              <h1 className="mt-1 truncate text-2xl font-bold tracking-tight text-white">{activePlaylist.title}</h1>
               <div className="mt-1 text-xs text-zinc-400">
                 创建者: {activePlaylist.creator_name ?? "未知"} · {tracks.length} 首曲目
               </div>
@@ -537,7 +535,9 @@ export function LibraryPanel(props: LibraryPanelProps) {
             {renderCoverBox(activeAlbum.summary.cover_url, activeAlbum.summary.title)}
             <div className="min-w-0 flex-1">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">专辑详情</div>
-              <h1 className="mt-1 truncate text-xl font-bold text-zinc-100">{activeAlbum.summary.title}</h1>
+              <h1 className="mt-1 truncate text-2xl font-bold tracking-tight text-white">
+                {activeAlbum.summary.title}
+              </h1>
               <div className="mt-1 text-xs text-zinc-400">
                 {activeAlbum.summary.artists.join(" / ") || "未知艺人"}
                 {activeAlbum.summary.publish_time_ms !== null &&
@@ -567,7 +567,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
             {renderCoverBox(activeArtist.avatar_url, activeArtist.name, true, "h-24 w-24")}
             <div className="min-w-0 flex-1">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">歌手主页</div>
-              <h1 className="mt-1 text-xl font-bold text-zinc-100">{activeArtist.name}</h1>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">{activeArtist.name}</h1>
               <div className="mt-1 tabular-nums text-xs text-zinc-400">
                 单曲 {activeArtist.music_count} · 专辑 {activeArtist.album_count}
               </div>
@@ -583,7 +583,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
               <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
                 {navRequest.view === "search" ? "SEARCH" : navRequest.view === "recent" ? "RECENT" : "DISCOVER"}
               </p>
-              <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">{loading ? "加载中..." : activeTitle}</h1>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">{loading ? "加载中..." : activeTitle}</h1>
               {activeSubtitle !== "" && <div className="mt-1 text-xs text-zinc-400">{activeSubtitle}</div>}
             </div>
             <div className="flex items-center gap-2">
@@ -612,7 +612,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
 
         {albums.length > 0 && (
           <div className="mb-6">
-            <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            <h2 className="mb-3 text-base font-semibold text-zinc-100">
               歌手专辑 ({albums.length})
             </h2>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">

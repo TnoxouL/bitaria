@@ -200,7 +200,7 @@ export function LocalLibraryView({
             <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
               LOCAL · LOSSLESS ARCHIVE
             </p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">本地无损曲库</h1>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">本地无损曲库</h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-3 tabular-nums text-xs text-zinc-400">
               <span>{snapshot.tracks.length} 首曲目</span>
               <span>·</span>

@@ -13,7 +13,7 @@ export function DownloadsView({ onOpenCloud, onOpenLocal }: DownloadsViewProps) 
           <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
             DOWNLOADS &amp; CLOUD
           </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">下载与音乐云盘</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">下载与音乐云盘</h1>
           <p className="mt-1 text-xs text-zinc-400">
             离线无损下载队列与网易云音乐云盘入口，后续将支持批量无损缓存与标签写入
           </p>
