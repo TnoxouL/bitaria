@@ -25,42 +25,48 @@ const (
 	catalogUserAgent       = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
 		"AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
-	pathSearch           = "/weapi/cloudsearch/get/web"
-	pathAccountInfo      = "/weapi/nuser/account/get"
-	pathUserPlaylists    = "/weapi/user/playlist"
-	pathPlaylistDetail   = "/api/v6/playlist/detail"
-	pathPlaylistDetailWe = "/weapi/v6/playlist/detail"
-	pathSongDetail       = "/weapi/v3/song/detail"
-	pathDailyRecommend   = "/weapi/v3/discovery/recommend/songs"
-	pathPersonalFM       = "/weapi/v1/radio/get"
-	pathScrobble         = "/weapi/feedback/weblog"
-	pathUserCloud        = "/weapi/v1/cloud/get"
-	pathDjProgram        = "/weapi/dj/program/byradio"
-	pathLyricV1          = "/eapi/song/lyric/v1"
-	pathLyricV1EapiKey   = "/api/song/lyric/v1"
-	pathLyricLegacy      = "/api/song/lyric"
-	pathLyricLegacyWe    = "/weapi/song/lyric"
-	pathCloudLyric       = "/eapi/cloud/lyric/get"
-	pathCloudLyricKey    = "/api/cloud/lyric/get"
-	pathTrackLike        = "/weapi/radio/like"
-	pathLikedIDs         = "/weapi/song/like/get"
-	pathPlaylistSub      = "/weapi/playlist/subscribe"
-	pathPlaylistUnsub    = "/weapi/playlist/unsubscribe"
-	pathIntelligenceList = "/weapi/playmode/intelligence/list"
-	pathRecommendRes     = "/weapi/v1/discovery/recommend/resource"
-	pathToplist          = "/weapi/toplist"
-	pathArtistDetailBase = "/weapi/v1/artist/"
-	pathArtistAlbumsBase = "/weapi/artist/albums/"
-	pathAlbumDetailBase  = "/weapi/v1/album/"
-	pathRecentSongs      = "/weapi/play-record/song/list"
-	pathSubbedPodcasts   = "/weapi/djradio/get/subed"
-	pathPersonalRoaming  = "/eapi/aidj/content/rcmd/info"
-	pathPersonalRoamKey  = "/api/aidj/content/rcmd/info"
-	pathCommentList      = "/eapi/v2/resource/comments"
-	pathCommentListKey   = "/api/v2/resource/comments"
-	pathCommentFloor     = "/weapi/resource/comment/floor/get"
-	pathMusicDetail      = "/eapi/song/music/detail/get"
-	pathMusicDetailKey   = "/api/song/music/detail/get"
+	pathSearch                  = "/weapi/cloudsearch/get/web"
+	pathAccountInfo             = "/weapi/nuser/account/get"
+	pathUserPlaylists           = "/weapi/user/playlist"
+	pathPlaylistDetail          = "/api/v6/playlist/detail"
+	pathPlaylistDetailWe        = "/weapi/v6/playlist/detail"
+	pathSongDetail              = "/weapi/v3/song/detail"
+	pathDailyRecommend          = "/weapi/v3/discovery/recommend/songs"
+	pathPersonalFM              = "/weapi/v1/radio/get"
+	pathScrobble                = "/weapi/feedback/weblog"
+	pathUserCloud               = "/weapi/v1/cloud/get"
+	pathDjProgram               = "/weapi/dj/program/byradio"
+	pathLyricV1                 = "/eapi/song/lyric/v1"
+	pathLyricV1EapiKey          = "/api/song/lyric/v1"
+	pathLyricLegacy             = "/api/song/lyric"
+	pathLyricLegacyWe           = "/weapi/song/lyric"
+	pathCloudLyric              = "/eapi/cloud/lyric/get"
+	pathCloudLyricKey           = "/api/cloud/lyric/get"
+	pathTrackLike               = "/weapi/radio/like"
+	pathLikedIDs                = "/weapi/song/like/get"
+	pathPlaylistSub             = "/weapi/playlist/subscribe"
+	pathPlaylistUnsub           = "/weapi/playlist/unsubscribe"
+	pathIntelligenceList        = "/weapi/playmode/intelligence/list"
+	pathRecommendRes            = "/weapi/v1/discovery/recommend/resource"
+	pathToplist                 = "/weapi/toplist"
+	pathArtistDetailBase        = "/weapi/v1/artist/"
+	pathArtistAlbumsBase        = "/weapi/artist/albums/"
+	pathAlbumDetailBase         = "/weapi/v1/album/"
+	pathRecentSongs             = "/weapi/play-record/song/list"
+	pathSubbedPodcasts          = "/weapi/djradio/get/subed"
+	pathPersonalRoaming         = "/eapi/aidj/content/rcmd/info"
+	pathPersonalRoamKey         = "/api/aidj/content/rcmd/info"
+	pathCommentList             = "/eapi/v2/resource/comments"
+	pathCommentListKey          = "/api/v2/resource/comments"
+	pathCommentFloor            = "/weapi/resource/comment/floor/get"
+	pathMusicDetail             = "/eapi/song/music/detail/get"
+	pathMusicDetailKey          = "/api/song/music/detail/get"
+	pathPlaylistCreate          = "/weapi/playlist/create"
+	pathWeapiBatch              = "/weapi/batch"
+	pathBatchPlaylistUpdateName = "/api/playlist/update/name"
+	pathBatchPlaylistUpdateDesc = "/api/playlist/desc/update"
+	pathPlaylistRemove          = "/weapi/playlist/remove"
+	pathPlaylistManipulate      = "/weapi/playlist/manipulate/tracks"
 )
 
 var canonicalMainOriginURL = mustParseCatalogURL(defaultMainOrigin)
@@ -121,6 +127,15 @@ type upstreamCaller interface {
 		timeMs int64,
 	) ([]byte, error)
 	songMusicDetail(ctx context.Context, songID string) ([]byte, error)
+	createPlaylist(ctx context.Context, name, privacy string) ([]byte, error)
+	updatePlaylist(ctx context.Context, id, name string, description *string) ([]byte, error)
+	deletePlaylist(ctx context.Context, id string) ([]byte, error)
+	manipulatePlaylistTracks(
+		ctx context.Context,
+		playlistID string,
+		trackIDs []string,
+		op string,
+	) ([]byte, error)
 }
 
 func lyricV1FormParams(id string) map[string]string {
@@ -190,6 +205,16 @@ func (u *defaultNeteaseUpstream) postEncrypted(
 	encrypted map[string]string,
 	extraCookies []*http.Cookie,
 ) ([]byte, error) {
+	return u.postEncryptedAllowing(ctx, targetURL, encrypted, extraCookies)
+}
+
+func (u *defaultNeteaseUpstream) postEncryptedAllowing(
+	ctx context.Context,
+	targetURL string,
+	encrypted map[string]string,
+	extraCookies []*http.Cookie,
+	allowedCodes ...int,
+) ([]byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -236,7 +261,8 @@ func (u *defaultNeteaseUpstream) postEncrypted(
 	if readErr != nil {
 		return nil, readErr
 	}
-	if err := gateway.InspectUpstreamResponse(float64(resp.StatusCode), body); err != nil {
+	err = gateway.InspectUpstreamResponseAllowing(float64(resp.StatusCode), body, allowedCodes...)
+	if err != nil {
 		return nil, err
 	}
 	return body, nil
@@ -248,6 +274,17 @@ func (u *defaultNeteaseUpstream) postWeapi(
 	endpointPath string,
 	rawParams map[string]string,
 	extraCookies []*http.Cookie,
+) ([]byte, error) {
+	return u.postWeapiAllowing(ctx, origin, endpointPath, rawParams, extraCookies)
+}
+
+func (u *defaultNeteaseUpstream) postWeapiAllowing(
+	ctx context.Context,
+	origin string,
+	endpointPath string,
+	rawParams map[string]string,
+	extraCookies []*http.Cookie,
+	allowedCodes ...int,
 ) ([]byte, error) {
 	payload := make(map[string]string, len(rawParams)+1)
 	for k, v := range rawParams {
@@ -262,7 +299,7 @@ func (u *defaultNeteaseUpstream) postWeapi(
 	if csrfToken != "" {
 		target += "?csrf_token=" + url.QueryEscape(csrfToken)
 	}
-	return u.postEncrypted(ctx, target, encrypted, extraCookies)
+	return u.postEncryptedAllowing(ctx, target, encrypted, extraCookies, allowedCodes...)
 }
 
 func (u *defaultNeteaseUpstream) postEapi(
@@ -533,6 +570,17 @@ func (u *httpUpstream) postForm(
 	endpointPath string,
 	form map[string]string,
 ) ([]byte, error) {
+	return u.postFormWithCookiesAllowing(ctx, defaultOrigin, endpointPath, form, nil)
+}
+
+func (u *httpUpstream) postFormWithCookiesAllowing(
+	ctx context.Context,
+	defaultOrigin string,
+	endpointPath string,
+	form map[string]string,
+	extraCookies []*http.Cookie,
+	allowedCodes ...int,
+) ([]byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -556,6 +604,11 @@ func (u *httpUpstream) postForm(
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Referer", defaultMainOrigin)
+	for _, c := range extraCookies {
+		if c != nil && c.Name != "" {
+			req.AddCookie(c)
+		}
+	}
 
 	resp, err := u.client.Do(req)
 	if err != nil {
@@ -574,7 +627,8 @@ func (u *httpUpstream) postForm(
 	if readErr != nil {
 		return nil, readErr
 	}
-	if err := gateway.InspectUpstreamResponse(float64(resp.StatusCode), body); err != nil {
+	err = gateway.InspectUpstreamResponseAllowing(float64(resp.StatusCode), body, allowedCodes...)
+	if err != nil {
 		return nil, err
 	}
 	return body, nil

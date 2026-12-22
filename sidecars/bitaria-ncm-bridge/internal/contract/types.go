@@ -244,6 +244,8 @@ type PlaylistSummary struct {
 	CoverURL    *string `json:"cover_url"`
 	TrackCount  uint32  `json:"track_count"`
 	CreatorName *string `json:"creator_name"`
+	Description *string `json:"description"`
+	CreatorID   *int64  `json:"creator_id"`
 }
 
 type PlaylistDetail struct {

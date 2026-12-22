@@ -107,6 +107,10 @@ func (s *Service) Register(srv *rpc.Server) {
 	srv.Register("comment.list", s.handleCommentList)
 	srv.Register("comment.floor", s.handleCommentFloor)
 	srv.Register("track.available_qualities", s.handleTrackQualities)
+	srv.Register("playlist.create", s.handlePlaylistCreate)
+	srv.Register("playlist.update", s.handlePlaylistUpdate)
+	srv.Register("playlist.delete", s.handlePlaylistDelete)
+	srv.Register("playlist.tracks_modify", s.handlePlaylistTracksModify)
 }
 
 type SearchParams struct {

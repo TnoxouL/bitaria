@@ -253,6 +253,121 @@ func (u *defaultNeteaseUpstream) songMusicDetail(
 	)
 }
 
+func pcOSCookie() []*http.Cookie {
+	return []*http.Cookie{{Name: "os", Value: "pc"}}
+}
+
+func buildPlaylistUpdateBatchForm(
+	id string,
+	name string,
+	description *string,
+) (map[string]string, error) {
+	namePayload, err := json.Marshal(struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}{
+		ID:   id,
+		Name: name,
+	})
+	if err != nil {
+		return nil, rpc.NewErrorf(
+			contract.ErrCodeInternalError,
+			"failed to encode playlist name update: %v",
+			err,
+		)
+	}
+	form := map[string]string{
+		pathBatchPlaylistUpdateName: string(namePayload),
+	}
+	if description != nil {
+		descPayload, err := json.Marshal(struct {
+			ID   string `json:"id"`
+			Desc string `json:"desc"`
+		}{
+			ID:   id,
+			Desc: *description,
+		})
+		if err != nil {
+			return nil, rpc.NewErrorf(
+				contract.ErrCodeInternalError,
+				"failed to encode playlist description update: %v",
+				err,
+			)
+		}
+		form[pathBatchPlaylistUpdateDesc] = string(descPayload)
+	}
+	return form, nil
+}
+
+func (u *defaultNeteaseUpstream) createPlaylist(
+	ctx context.Context,
+	name string,
+	privacy string,
+) ([]byte, error) {
+	return u.postWeapi(
+		ctx,
+		defaultMainOrigin,
+		pathPlaylistCreate,
+		map[string]string{
+			"name":    name,
+			"privacy": privacy,
+		},
+		pcOSCookie(),
+	)
+}
+
+func (u *defaultNeteaseUpstream) updatePlaylist(
+	ctx context.Context,
+	id string,
+	name string,
+	description *string,
+) ([]byte, error) {
+	form, err := buildPlaylistUpdateBatchForm(id, name, description)
+	if err != nil {
+		return nil, err
+	}
+	return u.postWeapi(ctx, defaultMainOrigin, pathWeapiBatch, form, pcOSCookie())
+}
+
+func (u *defaultNeteaseUpstream) deletePlaylist(ctx context.Context, id string) ([]byte, error) {
+	return u.postWeapi(
+		ctx,
+		defaultMainOrigin,
+		pathPlaylistRemove,
+		map[string]string{"ids": "[" + id + "]"},
+		pcOSCookie(),
+	)
+}
+
+func (u *defaultNeteaseUpstream) manipulatePlaylistTracks(
+	ctx context.Context,
+	playlistID string,
+	trackIDs []string,
+	op string,
+) ([]byte, error) {
+	encodedIDs, err := json.Marshal(trackIDs)
+	if err != nil {
+		return nil, rpc.NewErrorf(
+			contract.ErrCodeInternalError,
+			"failed to encode track ids: %v",
+			err,
+		)
+	}
+	return u.postWeapiAllowing(
+		ctx,
+		defaultMainOrigin,
+		pathPlaylistManipulate,
+		map[string]string{
+			"op":       op,
+			"pid":      playlistID,
+			"trackIds": string(encodedIDs),
+			"imme":     "true",
+		},
+		pcOSCookie(),
+		502,
+	)
+}
+
 func (u *httpUpstream) likeTrack(ctx context.Context, id string, like bool) ([]byte, error) {
 	return u.postForm(ctx, defaultMainOrigin, pathTrackLike, map[string]string{
 		"trackId": id,
@@ -378,6 +493,81 @@ func (u *httpUpstream) songMusicDetail(ctx context.Context, songID string) ([]by
 	return u.postForm(ctx, defaultMainOrigin, pathMusicDetail, map[string]string{
 		"songId": songID,
 	})
+}
+
+func (u *httpUpstream) createPlaylist(
+	ctx context.Context,
+	name string,
+	privacy string,
+) ([]byte, error) {
+	return u.postFormWithCookiesAllowing(
+		ctx,
+		defaultMainOrigin,
+		pathPlaylistCreate,
+		map[string]string{
+			"name":    name,
+			"privacy": privacy,
+		},
+		pcOSCookie(),
+	)
+}
+
+func (u *httpUpstream) updatePlaylist(
+	ctx context.Context,
+	id string,
+	name string,
+	description *string,
+) ([]byte, error) {
+	form, err := buildPlaylistUpdateBatchForm(id, name, description)
+	if err != nil {
+		return nil, err
+	}
+	return u.postFormWithCookiesAllowing(
+		ctx,
+		defaultMainOrigin,
+		pathWeapiBatch,
+		form,
+		pcOSCookie(),
+	)
+}
+
+func (u *httpUpstream) deletePlaylist(ctx context.Context, id string) ([]byte, error) {
+	return u.postFormWithCookiesAllowing(
+		ctx,
+		defaultMainOrigin,
+		pathPlaylistRemove,
+		map[string]string{"ids": "[" + id + "]"},
+		pcOSCookie(),
+	)
+}
+
+func (u *httpUpstream) manipulatePlaylistTracks(
+	ctx context.Context,
+	playlistID string,
+	trackIDs []string,
+	op string,
+) ([]byte, error) {
+	encodedIDs, err := json.Marshal(trackIDs)
+	if err != nil {
+		return nil, rpc.NewErrorf(
+			contract.ErrCodeInternalError,
+			"failed to encode track ids: %v",
+			err,
+		)
+	}
+	return u.postFormWithCookiesAllowing(
+		ctx,
+		defaultMainOrigin,
+		pathPlaylistManipulate,
+		map[string]string{
+			"op":       op,
+			"pid":      playlistID,
+			"trackIds": string(encodedIDs),
+			"imme":     "true",
+		},
+		pcOSCookie(),
+		502,
+	)
 }
 
 func (s *Service) handleTrackLike(ctx context.Context, params json.RawMessage) (any, error) {

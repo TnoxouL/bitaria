@@ -96,6 +96,7 @@ type upstreamPlaylist struct {
 	CoverImgURL string          `json:"coverImgUrl"`
 	PicURL      string          `json:"picUrl"`
 	TrackCount  int64           `json:"trackCount"`
+	Description string          `json:"description"`
 	Creator     upstreamCreator `json:"creator"`
 }
 
@@ -214,6 +215,8 @@ func mapUpstreamPlaylist(raw upstreamPlaylist) (contract.PlaylistSummary, bool) 
 		CoverURL:    nonEmptyPtr(raw.CoverImgURL, raw.PicURL),
 		TrackCount:  clampUint32(raw.TrackCount),
 		CreatorName: nonEmptyPtr(raw.Creator.Nickname),
+		Description: nonEmptyPtr(raw.Description),
+		CreatorID:   parsePositiveInt64Ptr(raw.Creator.UserID),
 	}, true
 }
 
@@ -509,4 +512,16 @@ func clampUint32(v int64) uint32 {
 		return ^uint32(0)
 	}
 	return uint32(v)
+}
+
+func parsePositiveInt64Ptr(raw flexID) *int64 {
+	cleaned := raw.clean()
+	if cleaned == "" {
+		return nil
+	}
+	val, err := strconv.ParseInt(cleaned, 10, 64)
+	if err != nil || val <= 0 {
+		return nil
+	}
+	return &val
 }

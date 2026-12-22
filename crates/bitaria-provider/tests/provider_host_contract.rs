@@ -348,6 +348,40 @@ def handle_line(raw_line):
         send_obj({"jsonrpc": "2.0", "id": req_id, "result": {"ok": True}})
         return
 
+    if method == "playlist.create":
+        assert params["name"] != ""
+        send_obj({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "id": "pl_created_1",
+                "title": params["name"],
+                "cover_url": None,
+                "track_count": 0,
+                "creator_name": "Audiophile",
+                "description": None,
+                "creator_id": 778899
+            }
+        })
+        return
+
+    if method == "playlist.update":
+        assert params["id"] != ""
+        assert params["name"] != ""
+        send_obj({"jsonrpc": "2.0", "id": req_id, "result": {"ok": True}})
+        return
+
+    if method == "playlist.delete":
+        assert params["id"] != ""
+        send_obj({"jsonrpc": "2.0", "id": req_id, "result": {"ok": True}})
+        return
+
+    if method == "playlist.tracks_modify":
+        assert params["playlist_id"] != ""
+        assert len(params["track_ids"]) > 0
+        send_obj({"jsonrpc": "2.0", "id": req_id, "result": {"ok": True}})
+        return
+
     send_obj({
         "jsonrpc": "2.0",
         "id": req_id,
@@ -669,4 +703,68 @@ fn refresh_logout_purge_corrupted_ciphertext_and_catalog_contracts_work() {
             actual: 99
         }
     ));
+}
+
+#[test]
+fn playlist_crud_contracts_route_params_and_results() {
+    let tmp = TempDirGuard::new("playlist_crud");
+    let event_log = tmp.path().join("events.jsonl");
+    let pid_log = tmp.path().join("pids.log");
+    let vault = Arc::new(MemoryCredentialVault::new());
+    let client = NeteaseProviderClient::new(build_mock_launch_config(&event_log, &pid_log), vault)
+        .with_default_timeout(Duration::from_secs(5));
+
+    let created = client
+        .playlist_create("Late Night Jazz", true)
+        .expect("playlist_create");
+    assert_eq!(created.id, "pl_created_1");
+    assert_eq!(created.title, "Late Night Jazz");
+    assert_eq!(created.track_count, 0);
+    assert_eq!(created.creator_name.as_deref(), Some("Audiophile"));
+
+    client
+        .playlist_update("pl_created_1", "Midnight Jazz", Some("Vinyl collection"))
+        .expect("playlist_update with description");
+    client
+        .playlist_update("pl_created_1", "Midnight Jazz", None)
+        .expect("playlist_update without description");
+
+    let track_ids = vec!["101".to_string(), "202".to_string()];
+    client
+        .playlist_tracks_modify("pl_created_1", &track_ids, true)
+        .expect("playlist_tracks_modify add");
+    client
+        .playlist_tracks_modify("pl_created_1", &track_ids, false)
+        .expect("playlist_tracks_modify del");
+
+    client
+        .playlist_delete("pl_created_1")
+        .expect("playlist_delete");
+
+    let log_content = fs::read_to_string(&event_log).expect("read event log");
+    let events: Vec<serde_json::Value> = log_content
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("parse event"))
+        .collect();
+    let crud_events: Vec<&serde_json::Value> = events
+        .iter()
+        .filter(|e| {
+            matches!(
+                e["method"].as_str(),
+                Some(
+                    "playlist.create"
+                        | "playlist.update"
+                        | "playlist.tracks_modify"
+                        | "playlist.delete"
+                )
+            )
+        })
+        .collect();
+    assert_eq!(crud_events.len(), 6);
+    assert_eq!(crud_events[0]["params"]["privacy"], true);
+    assert_eq!(crud_events[1]["params"]["description"], "Vinyl collection");
+    assert!(crud_events[2]["params"]["description"].is_null());
+    assert_eq!(crud_events[3]["params"]["add"], true);
+    assert_eq!(crud_events[4]["params"]["add"], false);
+    assert_eq!(crud_events[5]["params"]["id"], "pl_created_1");
 }

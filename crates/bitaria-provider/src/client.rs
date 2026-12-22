@@ -364,6 +364,59 @@ impl NeteaseProviderClient {
             .call("track.available_qualities", json!({ "id": id }))?;
         decode_nullable_vec("track.available_qualities", raw)
     }
+
+    pub fn playlist_create(
+        &self,
+        name: &str,
+        privacy: bool,
+    ) -> Result<PlaylistSummary, ProviderHostError> {
+        self.host.call(
+            "playlist.create",
+            json!({
+                "name": name,
+                "privacy": privacy,
+            }),
+        )
+    }
+
+    pub fn playlist_update(
+        &self,
+        id: &str,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call(
+            "playlist.update",
+            json!({
+                "id": id,
+                "name": name,
+                "description": description,
+            }),
+        )?;
+        Ok(())
+    }
+
+    pub fn playlist_delete(&self, id: &str) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call("playlist.delete", json!({ "id": id }))?;
+        Ok(())
+    }
+
+    pub fn playlist_tracks_modify(
+        &self,
+        playlist_id: &str,
+        track_ids: &[String],
+        add: bool,
+    ) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call(
+            "playlist.tracks_modify",
+            json!({
+                "playlist_id": playlist_id,
+                "track_ids": track_ids,
+                "add": add,
+            }),
+        )?;
+        Ok(())
+    }
 }
 
 fn extract_cookie_snapshot(method: &str, value: Value) -> Result<String, ProviderHostError> {
