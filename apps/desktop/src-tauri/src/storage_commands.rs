@@ -17,6 +17,8 @@ pub struct PersistedPluginsState {
     pub active_slot_ids: HashMap<String, String>,
     #[serde(default)]
     pub custom_themes: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub plugin_settings: HashMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { bitariaApi } from "../api";
+import { extractMonetPalette, type MonetPalette } from "./monet";
 import {
   PLUGIN_API_VERSION,
   validatePluginManifest,
@@ -22,6 +23,7 @@ import { applyThemeToDocument, BUILTIN_THEMES, mergeThemeTokens } from "./themes
 const STORAGE_THEME_ID = "bitaria.plugin.activeThemeId";
 const STORAGE_CUSTOM_THEMES = "bitaria.plugin.customThemes";
 const STORAGE_ACTIVE_SLOTS = "bitaria.plugin.activeSlots";
+const STORAGE_PLUGIN_SETTINGS = "bitaria.plugin.settings";
 
 function isThemeDefinition(item: unknown): item is ThemePluginDefinition {
   return (
@@ -32,14 +34,29 @@ function isThemeDefinition(item: unknown): item is ThemePluginDefinition {
   );
 }
 
+function loadStoredPluginSettings(): Record<string, Record<string, unknown>> {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_PLUGIN_SETTINGS);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, Record<string, unknown>>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 function persistPluginsToDisk(
   activeThemeId: string,
   activeSlotIds: Partial<Record<PluginSlotName, string>>,
   customThemes: ThemePluginDefinition[],
+  pluginSettings: Record<string, Record<string, unknown>>,
 ) {
   window.localStorage.setItem(STORAGE_THEME_ID, activeThemeId);
   window.localStorage.setItem(STORAGE_ACTIVE_SLOTS, JSON.stringify(activeSlotIds));
   window.localStorage.setItem(STORAGE_CUSTOM_THEMES, JSON.stringify(customThemes));
+  window.localStorage.setItem(STORAGE_PLUGIN_SETTINGS, JSON.stringify(pluginSettings));
   const cleanSlots: Record<string, string> = {};
   for (const [k, v] of Object.entries(activeSlotIds)) {
     if (typeof v === "string" && v.length > 0) {
@@ -51,6 +68,7 @@ function persistPluginsToDisk(
       active_theme_id: activeThemeId,
       active_slot_ids: cleanSlots,
       custom_themes: customThemes,
+      plugin_settings: pluginSettings,
     })
     .catch(() => {});
 }
@@ -65,6 +83,9 @@ export interface PluginManagerValue {
   activeSlotIds: Partial<Record<PluginSlotName, string>>;
   setActiveSlotPlugin: (slot: PluginSlotName, pluginId: string) => void;
   registerSlotPlugin: (plugin: SlotPluginDefinition) => void;
+  pluginSettings: Record<string, Record<string, unknown>>;
+  updatePluginSetting: (pluginId: string, key: string, value: unknown) => void;
+  monetPalette: MonetPalette | null;
 }
 
 const PluginDataContext = createContext<BitAriaPluginContextValue | null>(null);
@@ -131,6 +152,10 @@ export function BitAriaPluginProvider({
   const [activeSlotIds, setActiveSlotIds] = useState<Partial<Record<PluginSlotName, string>>>(() =>
     loadStoredActiveSlots(defaultSlotIds),
   );
+  const [pluginSettings, setPluginSettings] = useState<Record<string, Record<string, unknown>>>(
+    loadStoredPluginSettings,
+  );
+  const [monetPalette, setMonetPalette] = useState<MonetPalette | null>(null);
 
   const themes = useMemo(() => [...BUILTIN_THEMES, ...customThemes], [customThemes]);
   const activeTheme = useMemo(
@@ -143,6 +168,25 @@ export function BitAriaPluginProvider({
     [builtinSlotPlugins, externalSlots],
   );
 
+  const currentCoverUrl =
+    value.progress.current_item?.source_type === "provider_track"
+      ? value.progress.current_item.track.cover_url
+      : null;
+  const materialSettings = pluginSettings["official.material-you-nowplaying"] ?? {};
+  const monetEnabled =
+    activeSlotIds.nowPlaying === "official.material-you-nowplaying" &&
+    materialSettings.dynamicMonetColor !== false;
+
+  useEffect(() => {
+    let cancelled = false;
+    void extractMonetPalette(currentCoverUrl).then((pal) => {
+      if (!cancelled) setMonetPalette(pal);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentCoverUrl]);
+
   useEffect(() => {
     let disposed = false;
     void bitariaApi
@@ -152,23 +196,29 @@ export function BitAriaPluginProvider({
         const diskThemes = Array.isArray(persisted.custom_themes)
           ? persisted.custom_themes.filter(isThemeDefinition)
           : [];
+        const diskSettings =
+          persisted.plugin_settings && typeof persisted.plugin_settings === "object"
+            ? persisted.plugin_settings
+            : {};
         const hasDiskData =
           persisted.active_theme_id !== null ||
           Object.keys(persisted.active_slot_ids ?? {}).length > 0 ||
-          diskThemes.length > 0;
+          diskThemes.length > 0 ||
+          Object.keys(diskSettings).length > 0;
         if (hasDiskData) {
           setCustomThemes(diskThemes);
-          if (persisted.active_theme_id) {
-            setActiveThemeIdState(persisted.active_theme_id);
-          }
+          if (persisted.active_theme_id) setActiveThemeIdState(persisted.active_theme_id);
           if (persisted.active_slot_ids && Object.keys(persisted.active_slot_ids).length > 0) {
             setActiveSlotIds((prev) => ({
               ...prev,
               ...(persisted.active_slot_ids as Partial<Record<PluginSlotName, string>>),
             }));
           }
+          if (Object.keys(diskSettings).length > 0) {
+            setPluginSettings(diskSettings);
+          }
         } else {
-          persistPluginsToDisk(activeThemeId, activeSlotIds, customThemes);
+          persistPluginsToDisk(activeThemeId, activeSlotIds, customThemes, pluginSettings);
         }
       })
       .catch(() => {});
@@ -179,14 +229,20 @@ export function BitAriaPluginProvider({
 
   useEffect(() => {
     applyThemeToDocument(activeTheme);
-  }, [activeTheme]);
+    if (monetEnabled && monetPalette) {
+      const root = document.documentElement;
+      const isLight = activeTheme.colorScheme === "light";
+      root.style.setProperty("--ba-accent", isLight ? monetPalette.accentLight : monetPalette.accentDark);
+      root.style.setProperty("--ba-bg-base", isLight ? monetPalette.surfaceLight : monetPalette.surfaceDark);
+    }
+  }, [activeTheme, monetEnabled, monetPalette]);
 
   const setActiveThemeId = useCallback(
     (id: string) => {
       setActiveThemeIdState(id);
-      persistPluginsToDisk(id, activeSlotIds, customThemes);
+      persistPluginsToDisk(id, activeSlotIds, customThemes, pluginSettings);
     },
-    [activeSlotIds, customThemes],
+    [activeSlotIds, customThemes, pluginSettings],
   );
 
   const importThemeManifestJson = useCallback(
@@ -216,13 +272,13 @@ export function BitAriaPluginProvider({
         const updated = [...customThemes.filter((item) => item.id !== nextTheme.id), nextTheme];
         setCustomThemes(updated);
         setActiveThemeIdState(nextTheme.id);
-        persistPluginsToDisk(nextTheme.id, activeSlotIds, updated);
+        persistPluginsToDisk(nextTheme.id, activeSlotIds, updated, pluginSettings);
         return { ok: true, message: `已安装并启用主题：${nextTheme.name}` };
       } catch (err: unknown) {
         return { ok: false, message: `JSON 解析失败：${String(err)}` };
       }
     },
-    [activeSlotIds, customThemes],
+    [activeSlotIds, customThemes, pluginSettings],
   );
 
   const removeCustomTheme = useCallback(
@@ -233,18 +289,30 @@ export function BitAriaPluginProvider({
       if (nextActiveId !== activeThemeId) {
         setActiveThemeIdState(nextActiveId);
       }
-      persistPluginsToDisk(nextActiveId, activeSlotIds, updated);
+      persistPluginsToDisk(nextActiveId, activeSlotIds, updated, pluginSettings);
     },
-    [activeSlotIds, activeThemeId, customThemes],
+    [activeSlotIds, activeThemeId, customThemes, pluginSettings],
   );
 
   const setActiveSlotPlugin = useCallback(
     (slot: PluginSlotName, pluginId: string) => {
       const next = { ...activeSlotIds, [slot]: pluginId };
       setActiveSlotIds(next);
-      persistPluginsToDisk(activeThemeId, next, customThemes);
+      persistPluginsToDisk(activeThemeId, next, customThemes, pluginSettings);
     },
-    [activeSlotIds, activeThemeId, customThemes],
+    [activeSlotIds, activeThemeId, customThemes, pluginSettings],
+  );
+
+  const updatePluginSetting = useCallback(
+    (pluginId: string, key: string, val: unknown) => {
+      const next = {
+        ...pluginSettings,
+        [pluginId]: { ...(pluginSettings[pluginId] ?? {}), [key]: val },
+      };
+      setPluginSettings(next);
+      persistPluginsToDisk(activeThemeId, activeSlotIds, customThemes, next);
+    },
+    [activeSlotIds, activeThemeId, customThemes, pluginSettings],
   );
 
   const registerSlotPlugin = useCallback((plugin: SlotPluginDefinition) => {
@@ -275,6 +343,9 @@ export function BitAriaPluginProvider({
       activeSlotIds,
       setActiveSlotPlugin,
       registerSlotPlugin,
+      pluginSettings,
+      updatePluginSetting,
+      monetPalette,
     }),
     [
       themes,
@@ -286,6 +357,9 @@ export function BitAriaPluginProvider({
       activeSlotIds,
       setActiveSlotPlugin,
       registerSlotPlugin,
+      pluginSettings,
+      updatePluginSetting,
+      monetPalette,
     ],
   );
 

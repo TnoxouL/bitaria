@@ -106,6 +106,14 @@ export interface SlotComponentProps {
   ctx: BitAriaPluginContextValue;
 }
 
+export interface PluginSettingField {
+  key: string;
+  label: string;
+  kind: "toggle" | "select";
+  options?: Array<{ value: string; label: string }>;
+  defaultValue: boolean | string;
+}
+
 export interface SlotPluginDefinition {
   id: string;
   name: string;
@@ -114,6 +122,7 @@ export interface SlotPluginDefinition {
   description: string;
   slot: PluginSlotName;
   builtin?: boolean;
+  settingsSchema?: PluginSettingField[];
   component: ComponentType<SlotComponentProps>;
 }
 

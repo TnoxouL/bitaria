@@ -288,6 +288,7 @@ export interface PersistedPluginsState {
   active_theme_id: string | null;
   active_slot_ids: Record<string, string>;
   custom_themes: unknown[];
+  plugin_settings?: Record<string, Record<string, unknown>>;
 }
 
 export interface StoragePathsInfo {
