@@ -35,12 +35,32 @@ const FALLBACK_TIERS: AudioQualityTier[] = [
   "jymaster",
 ];
 
+const AI_ENHANCED_TIERS = new Set<AudioQualityTier>(["jyeffect", "sky", "vivid", "dolby"]);
+
+const TIER_BIT_DEPTH_HINT: Partial<Record<AudioQualityTier, string>> = {
+  lossless: "16-bit",
+  hires: "24-bit",
+  jyeffect: "24-bit",
+  jymaster: "24-bit",
+};
+
 function formatQualityOptionLabel(opt: TrackQualityOption): string {
   const parts: string[] = [TIER_LABELS[opt.tier]];
+  const bitHint = TIER_BIT_DEPTH_HINT[opt.tier];
   if (opt.sample_rate_hz !== null && opt.sample_rate_hz > 0) {
     const khz = opt.sample_rate_hz / 1000;
-    const formatted = Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
-    parts.push(formatted);
+    const rateText = Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
+    parts.push(bitHint !== undefined ? `${rateText} / ${bitHint}` : rateText);
+  } else if (bitHint !== undefined) {
+    parts.push(bitHint);
+  }
+  if (
+    bitHint === undefined &&
+    opt.bitrate_bps !== null &&
+    opt.bitrate_bps > 0 &&
+    !AI_ENHANCED_TIERS.has(opt.tier)
+  ) {
+    parts.push(`${Math.round(opt.bitrate_bps / 1000)} kbps`);
   }
   if (opt.size_bytes !== null && opt.size_bytes > 0) {
     parts.push(`${(opt.size_bytes / (1024 * 1024)).toFixed(1)} MB`);
@@ -54,6 +74,8 @@ interface TransportBarProps {
   settings: PlaybackSettings;
   lyric: LyricBundle | null;
   availableQualities: TrackQualityOption[] | null;
+  showAiQualities: boolean;
+  onShowAiQualitiesChange: (enabled: boolean) => void;
   onPause: () => void;
   onResume: () => void;
   onStop: () => void;
@@ -126,6 +148,8 @@ export function TransportBar({
   settings,
   lyric,
   availableQualities,
+  showAiQualities,
+  onShowAiQualitiesChange,
   onPause,
   onResume,
   onStop,
@@ -147,6 +171,22 @@ export function TransportBar({
   const activeLine = activeIdx >= 0 ? parsedLines[activeIdx].text : null;
   const nextLine =
     activeIdx >= 0 && activeIdx + 1 < parsedLines.length ? parsedLines[activeIdx + 1].text : null;
+
+  const visibleQualities =
+    availableQualities !== null
+      ? availableQualities.filter((opt) => showAiQualities || !AI_ENHANCED_TIERS.has(opt.tier))
+      : null;
+  const visibleFallbackTiers = FALLBACK_TIERS.filter(
+    (tier) => showAiQualities || !AI_ENHANCED_TIERS.has(tier),
+  );
+  const selectedTier =
+    visibleQualities !== null && visibleQualities.length > 0
+      ? visibleQualities.some((q) => q.tier === settings.quality_tier)
+        ? settings.quality_tier
+        : visibleQualities[visibleQualities.length - 1].tier
+      : visibleFallbackTiers.includes(settings.quality_tier)
+        ? settings.quality_tier
+        : visibleFallbackTiers[visibleFallbackTiers.length - 1];
 
   return (
     <footer className="border-t border-zinc-800 bg-zinc-900/95 px-4 py-2.5 text-xs">
@@ -215,27 +255,31 @@ export function TransportBar({
 
         <div className="flex items-center gap-2">
           <select
-            value={
-              availableQualities !== null &&
-              !availableQualities.some((q) => q.tier === settings.quality_tier)
-                ? availableQualities[availableQualities.length - 1].tier
-                : settings.quality_tier
-            }
+            value={selectedTier}
             onChange={(e) => onQualityChange(e.target.value as AudioQualityTier)}
             className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1"
           >
-            {availableQualities !== null
-              ? availableQualities.map((opt) => (
+            {visibleQualities !== null && visibleQualities.length > 0
+              ? visibleQualities.map((opt) => (
                   <option key={opt.tier} value={opt.tier}>
                     {formatQualityOptionLabel(opt)}
                   </option>
                 ))
-              : FALLBACK_TIERS.map((tier) => (
+              : visibleFallbackTiers.map((tier) => (
                   <option key={tier} value={tier}>
                     {TIER_LABELS[tier]} (默认偏好)
                   </option>
                 ))}
           </select>
+
+          <label className="flex items-center gap-1 text-zinc-300">
+            <input
+              type="checkbox"
+              checked={showAiQualities}
+              onChange={(e) => onShowAiQualitiesChange(e.target.checked)}
+            />
+            <span>显示 AI 音质</span>
+          </label>
 
           <label className="flex items-center gap-1 text-zinc-300">
             <input

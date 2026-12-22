@@ -49,6 +49,13 @@ export function App() {
   const [auth, setAuth] = useState<AuthSessionStatus | null>(null);
   const [lyric, setLyric] = useState<LyricBundle | null>(null);
   const [availableQualities, setAvailableQualities] = useState<TrackQualityOption[] | null>(null);
+  const [showAiQualities, setShowAiQualities] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("bitaria.show_ai_qualities") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
   const [asideTab, setAsideTab] = useState<"lyric" | "comments">("lyric");
   const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
@@ -217,6 +224,20 @@ export function App() {
       .catch((err: unknown) => setStatusMessage(`切换灰歌替换失败: ${String(err)}`));
   }
 
+  function handleShowAiQualitiesChange(enabled: boolean) {
+    setShowAiQualities(enabled);
+    try {
+      window.localStorage.setItem("bitaria.show_ai_qualities", String(enabled));
+    } catch {
+      void 0;
+    }
+    setStatusMessage(
+      enabled
+        ? "已显示 AI 增强音质（高清臻音 / 沉浸环绕声 / 全景声 / 杜比）"
+        : "已隐藏 AI 增强音质，仅显示纯净音质档位",
+    );
+  }
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
       <SignalPathBar
@@ -299,6 +320,8 @@ export function App() {
         settings={settings}
         lyric={lyric}
         availableQualities={availableQualities}
+        showAiQualities={showAiQualities}
+        onShowAiQualitiesChange={handleShowAiQualitiesChange}
         onPause={() => void bitariaApi.pausePlayback().then(setProgress)}
         onResume={() => void bitariaApi.resumePlayback().then(setProgress)}
         onStop={() => void bitariaApi.stopPlayback().then(setProgress)}
