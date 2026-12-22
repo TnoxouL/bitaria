@@ -260,4 +260,5 @@ export const bitariaApi = {
   ): Promise<unknown> => invoke("comment_add", { resourceType, resourceId, content }),
   downloadTrack: (trackId: string, title: string, artist: string): Promise<string> =>
     invoke("download_track", { trackId, title, artist }),
+  fetchImageDataUrl: (url: string): Promise<string> => invoke("fetch_image_data_url", { url }),
 };

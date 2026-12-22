@@ -259,3 +259,60 @@ pub async fn download_track(
     .await
     .map_err(|err| format!("background task join error: {err}"))?
 }
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0];
+        let b1 = if chunk.len() > 1 { chunk[1] } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] } else { 0 };
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(b2 & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+#[tauri::command]
+pub async fn fetch_image_data_url(url: String) -> Result<String, String> {
+    let trimmed = url.trim().to_string();
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+        return Err("invalid image url".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let thumb_url = if trimmed.contains("music.126.net") && !trimmed.contains("param=") {
+            let sep = if trimmed.contains('?') { '&' } else { '?' };
+            format!("{trimmed}{sep}param=64y64")
+        } else {
+            trimmed
+        };
+        let curl_bin = if cfg!(windows) { "curl.exe" } else { "curl" };
+        let mut cmd = std::process::Command::new(curl_bin);
+        cmd.args(["-sS", "-L", "--fail", "--max-time", "6", &thumb_url]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let output = cmd.output().map_err(|e| e.to_string())?;
+        if !output.status.success() || output.stdout.is_empty() || output.stdout.len() > 512_000 {
+            return Err("failed fetching thumbnail".to_string());
+        }
+        Ok(format!(
+            "data:image/jpeg;base64,{}",
+            encode_base64(&output.stdout)
+        ))
+    })
+    .await
+    .map_err(|err| format!("background task join error: {err}"))?
+}

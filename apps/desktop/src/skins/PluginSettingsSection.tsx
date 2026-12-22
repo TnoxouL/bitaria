@@ -70,6 +70,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
   const [storeCatalog, setStoreCatalog] = useState<PluginManifestV1[]>(FALLBACK_CATALOG);
   const [storeLoading, setStoreLoading] = useState(false);
   const [storeSource, setStoreSource] = useState<"remote" | "fallback">("fallback");
+  const [reloadPrompt, setReloadPrompt] = useState<string | null>(null);
 
   const fetchRemoteCatalog = useCallback(async (manual = false) => {
     setStoreLoading(true);
@@ -253,12 +254,11 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                   type="button"
                   onClick={() => {
                     mgr.setActiveSlotPlugin("nowPlaying", plugin.id);
-                    onNotice(`已切换沉浸播放页插槽：${plugin.name}`);
+                    setReloadPrompt(plugin.name);
+                    onNotice(`已启用「${plugin.name}」，可点击刷新界面完整重载外壳（不断音）`);
                   }}
-                  className={`rounded-2xl border p-3.5 text-left transition ${
-                    active
-                      ? "border-amber-400/60 bg-amber-400/10"
-                      : "border-white/8 bg-white/[0.03] hover:border-white/20"
+                  className={`squircle-card p-3.5 text-left transition ${
+                    active ? "bg-amber-400/12" : "bg-white/[0.03] hover:bg-white/[0.07]"
                   }`}
                 >
                   <div className="flex items-center justify-between">
@@ -273,6 +273,26 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
               );
             })}
           </div>
+
+          {reloadPrompt !== null && (
+            <div
+              className={
+                "mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl " +
+                "border border-sky-400/30 bg-sky-500/12 px-4 py-2.5 text-xs"
+              }
+            >
+              <span className="text-zinc-100">
+                已切换至「{reloadPrompt}」，建议重载前端界面以完整应用外壳风格（后台播放与队列不会中断）
+              </span>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="ba-btn shrink-0 rounded-xl bg-sky-600 px-3.5 py-1.5 font-medium text-white hover:bg-sky-500"
+              >
+                立即刷新界面
+              </button>
+            </div>
+          )}
 
           {(() => {
             const activePlugin = nowPlayingPlugins.find((p) => p.id === activeNowPlayingId);

@@ -436,6 +436,21 @@
   border-color: rgba(24, 24, 27, 0.08);
 }
 
+[data-ba-skin="material-you"] .surface-card {
+  background-color: color-mix(in srgb, var(--ba-bg-elevated) 88%, var(--ba-accent) 12%);
+  border-color: color-mix(in srgb, var(--ba-accent) 24%, transparent);
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.28);
+}
+
+[data-ba-skin="material-you"] .squircle-card::before {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--ba-accent) 45%, transparent) 0%,
+    color-mix(in srgb, var(--ba-accent) 12%, transparent) 48%,
+    color-mix(in srgb, var(--ba-accent) 28%, transparent) 100%
+  );
+}
+
 [data-ba-scheme="light"] .squircle-card::before {
   background: linear-gradient(
     145deg,

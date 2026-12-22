@@ -229,13 +229,28 @@ export function BitAriaPluginProvider({
 
   useEffect(() => {
     applyThemeToDocument(activeTheme);
+    const root = document.documentElement;
+    const isMaterial = activeSlotIds.nowPlaying === "official.material-you-nowplaying";
+    if (isMaterial) {
+      root.dataset.baSkin = "material-you";
+    } else {
+      delete root.dataset.baSkin;
+    }
     if (monetEnabled && monetPalette) {
-      const root = document.documentElement;
       const isLight = activeTheme.colorScheme === "light";
       root.style.setProperty("--ba-accent", isLight ? monetPalette.accentLight : monetPalette.accentDark);
       root.style.setProperty("--ba-bg-base", isLight ? monetPalette.surfaceLight : monetPalette.surfaceDark);
+      root.style.setProperty("--ba-bg-elevated", isLight ? monetPalette.elevatedLight : monetPalette.elevatedDark);
+      root.style.setProperty(
+        "--ba-md3-container",
+        isLight ? monetPalette.containerLight : monetPalette.containerDark,
+      );
+      root.style.setProperty("--ba-md3-hue", String(monetPalette.hue));
+    } else {
+      root.style.removeProperty("--ba-md3-container");
+      root.style.removeProperty("--ba-md3-hue");
     }
-  }, [activeTheme, monetEnabled, monetPalette]);
+  }, [activeTheme, activeSlotIds.nowPlaying, monetEnabled, monetPalette]);
 
   const setActiveThemeId = useCallback(
     (id: string) => {
