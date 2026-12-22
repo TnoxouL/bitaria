@@ -53,8 +53,8 @@ impl CoreEventHub {
     }
 }
 
-struct CoreInner {
-    provider: Arc<NeteaseProviderClient>,
+pub(crate) struct CoreInner {
+    pub(crate) provider: Arc<NeteaseProviderClient>,
     session: PlaybackSessionController,
     state: Arc<Mutex<CoreState>>,
     hub: Arc<CoreEventHub>,
@@ -81,7 +81,7 @@ impl Drop for CoreInner {
 
 #[derive(Clone)]
 pub struct BitAriaCore {
-    inner: Arc<CoreInner>,
+    pub(crate) inner: Arc<CoreInner>,
 }
 
 impl BitAriaCore {

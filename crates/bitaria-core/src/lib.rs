@@ -1,14 +1,16 @@
+pub mod catalog_ext;
 pub mod config;
 pub mod core;
 pub mod error;
 pub mod queue;
 
 pub use bitaria_protocol::{
-    AudioQualityTier, AuthSessionStatus, AuthoritativeStreamFormat, HostOperatingState,
-    LyricBundle, OutputRouteKind, PlayableItem, PlaybackPhase, PlaybackProgressSnapshot,
-    PlaylistDetail, PlaylistSummary, ProviderCapability, ProviderHandshake, QrLoginTicket,
-    QrPollState, ResolvedAudioStream, SampleBitDepth, SearchCategory, SearchPage,
-    SignalPathSnapshot, SourceOriginTag, TrackSummary,
+    AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, AudioQualityTier, AuthSessionStatus,
+    AuthoritativeStreamFormat, CommentFloorPage, CommentItem, CommentPage, CommentResourceType,
+    CommentSortOrder, HostOperatingState, LyricBundle, OutputRouteKind, PlayableItem,
+    PlaybackPhase, PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary, ProviderCapability,
+    ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SampleBitDepth,
+    SearchCategory, SearchPage, SignalPathSnapshot, SourceOriginTag, TrackSummary,
 };
 pub use bitaria_provider::{
     CredentialVault, MemoryCredentialVault, NETEASE_PROVIDER_ID, PlatformCredentialVault,

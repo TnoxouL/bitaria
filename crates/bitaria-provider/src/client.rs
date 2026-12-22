@@ -2,7 +2,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bitaria_protocol::{
-    AudioQualityTier, AuthSessionStatus, LyricBundle, PlaylistDetail, PlaylistSummary,
+    AlbumDetail, ArtistDetail, AudioQualityTier, AuthSessionStatus, CommentFloorPage, CommentPage,
+    CommentResourceType, CommentSortOrder, LyricBundle, PlaylistDetail, PlaylistSummary,
     ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SearchCategory, SearchPage,
     TrackSummary,
 };
@@ -231,6 +232,130 @@ impl NeteaseProviderClient {
             }),
         )?;
         Ok(())
+    }
+
+    pub fn track_like(&self, id: &str, like: bool) -> Result<(), ProviderHostError> {
+        let _: Value = self
+            .host
+            .call("track.like", json!({ "id": id, "like": like }))?;
+        Ok(())
+    }
+
+    pub fn liked_ids(&self, uid: Option<&str>) -> Result<Vec<String>, ProviderHostError> {
+        let raw: Value = self.host.call("catalog.liked_ids", json!({ "uid": uid }))?;
+        decode_nullable_vec("catalog.liked_ids", raw)
+    }
+
+    pub fn playlist_subscribe(&self, id: &str, subscribe: bool) -> Result<(), ProviderHostError> {
+        let _: Value = self.host.call(
+            "playlist.subscribe",
+            json!({ "id": id, "subscribe": subscribe }),
+        )?;
+        Ok(())
+    }
+
+    pub fn intelligence_list(
+        &self,
+        song_id: &str,
+        playlist_id: &str,
+        start_song_id: Option<&str>,
+        count: u32,
+    ) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        let raw: Value = self.host.call(
+            "catalog.intelligence_list",
+            json!({
+                "song_id": song_id,
+                "playlist_id": playlist_id,
+                "start_song_id": start_song_id,
+                "count": count,
+            }),
+        )?;
+        decode_nullable_vec("catalog.intelligence_list", raw)
+    }
+
+    pub fn recommend_playlists(&self) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        let raw: Value = self.host.call("catalog.recommend_playlists", json!({}))?;
+        decode_nullable_vec("catalog.recommend_playlists", raw)
+    }
+
+    pub fn toplists(&self) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        let raw: Value = self.host.call("catalog.toplists", json!({}))?;
+        decode_nullable_vec("catalog.toplists", raw)
+    }
+
+    pub fn artist_detail(&self, id: &str, limit: u32) -> Result<ArtistDetail, ProviderHostError> {
+        self.host
+            .call("catalog.artist_detail", json!({ "id": id, "limit": limit }))
+    }
+
+    pub fn album_detail(&self, id: &str) -> Result<AlbumDetail, ProviderHostError> {
+        self.host.call("catalog.album_detail", json!({ "id": id }))
+    }
+
+    pub fn recent_tracks(&self, limit: u32) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        let raw: Value = self
+            .host
+            .call("catalog.recent_tracks", json!({ "limit": limit }))?;
+        decode_nullable_vec("catalog.recent_tracks", raw)
+    }
+
+    pub fn subscribed_podcasts(
+        &self,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        let raw: Value = self.host.call(
+            "catalog.subscribed_podcasts",
+            json!({ "limit": limit, "offset": offset }),
+        )?;
+        decode_nullable_vec("catalog.subscribed_podcasts", raw)
+    }
+
+    pub fn personal_roaming(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        let raw: Value = self.host.call("catalog.personal_roaming", json!({}))?;
+        decode_nullable_vec("catalog.personal_roaming", raw)
+    }
+
+    pub fn comment_list(
+        &self,
+        resource_type: CommentResourceType,
+        resource_id: &str,
+        sort: CommentSortOrder,
+        page_no: u32,
+        page_size: u32,
+        cursor: Option<&str>,
+    ) -> Result<CommentPage, ProviderHostError> {
+        self.host.call(
+            "comment.list",
+            json!({
+                "resource_type": resource_type,
+                "resource_id": resource_id,
+                "sort": sort,
+                "page_no": page_no,
+                "page_size": page_size,
+                "cursor": cursor,
+            }),
+        )
+    }
+
+    pub fn comment_floor(
+        &self,
+        resource_type: CommentResourceType,
+        resource_id: &str,
+        parent_comment_id: &str,
+        limit: u32,
+        time_ms: i64,
+    ) -> Result<CommentFloorPage, ProviderHostError> {
+        self.host.call(
+            "comment.floor",
+            json!({
+                "resource_type": resource_type,
+                "resource_id": resource_id,
+                "parent_comment_id": parent_comment_id,
+                "limit": limit,
+                "time_ms": time_ms,
+            }),
+        )
     }
 }
 
