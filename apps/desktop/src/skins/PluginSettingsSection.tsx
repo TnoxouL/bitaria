@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Download, Layers, Palette, Plus, RefreshCw, Store, Trash2 } from "lucide-react";
+import { CustomSelect, CustomToggle } from "../components/UiControls";
 import { usePluginManager } from "../plugins/registry";
 import type { PluginManifestV1 } from "../plugins/sdk";
 
@@ -286,31 +287,23 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                   const val = currentCfg[field.key] ?? field.defaultValue;
                   if (field.kind === "toggle") {
                     return (
-                      <label key={field.key} className="flex items-center justify-between text-xs text-zinc-300">
+                      <div key={field.key} className="flex items-center justify-between text-xs text-zinc-300">
                         <span>{field.label}</span>
-                        <input
-                          type="checkbox"
+                        <CustomToggle
                           checked={Boolean(val)}
-                          onChange={(e) => mgr.updatePluginSetting(activePlugin.id, field.key, e.target.checked)}
-                          className="h-4 w-4 accent-sky-500"
+                          onChange={(next) => mgr.updatePluginSetting(activePlugin.id, field.key, next)}
                         />
-                      </label>
+                      </div>
                     );
                   }
                   return (
                     <div key={field.key} className="flex items-center justify-between gap-3 text-xs text-zinc-300">
                       <span>{field.label}</span>
-                      <select
+                      <CustomSelect
                         value={String(val)}
-                        onChange={(e) => mgr.updatePluginSetting(activePlugin.id, field.key, e.target.value)}
-                        className="rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-100"
-                      >
-                        {(field.options ?? []).map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={field.options ?? []}
+                        onChange={(next) => mgr.updatePluginSetting(activePlugin.id, field.key, next)}
+                      />
                     </div>
                   );
                 })}

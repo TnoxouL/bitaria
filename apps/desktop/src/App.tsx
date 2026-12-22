@@ -564,10 +564,15 @@ export function App() {
   };
 
   const isDiscoverSection = activeView === "recommend" || activeView === "toplists" || activeView === "podcast";
+  const isDownloadsSection = activeView === "downloads" || activeView === "local" || activeView === "cloud";
   const discoverTabs: Array<{ id: Exclude<NavView, "playlist_detail">; label: string }> = [
     { id: "recommend", label: "推荐歌单" },
     { id: "toplists", label: "官方排行榜" },
     { id: "podcast", label: "播客电台" },
+  ];
+  const downloadTabs: Array<{ id: Exclude<NavView, "playlist_detail">; label: string }> = [
+    { id: "downloads", label: "本地与已下载" },
+    { id: "cloud", label: "我的音乐云盘" },
   ];
 
   return (
@@ -599,7 +604,7 @@ export function App() {
           <div
             className="squircle-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--ba-bg-elevated)]"
           >
-            {isDiscoverSection && (
+            {(isDiscoverSection || isDownloadsSection) && (
               <div
                 className={
                   "flex shrink-0 items-center justify-between gap-2 " +
@@ -607,20 +612,26 @@ export function App() {
                 }
               >
                 <div className="flex items-center gap-1.5">
-                  {discoverTabs.map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => handleSelectView(tab.id)}
-                      className={`rounded-full px-3.5 py-1 text-xs transition ${
-                        activeView === tab.id
-                          ? "bg-white/14 font-medium text-white"
-                          : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
+                  {(isDiscoverSection ? discoverTabs : downloadTabs).map((tab) => {
+                    const active =
+                      tab.id === "downloads"
+                        ? activeView === "downloads" || activeView === "local"
+                        : activeView === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => handleSelectView(tab.id)}
+                        className={`ba-btn relative rounded-xl px-3.5 py-1.5 text-xs font-medium ${
+                          active
+                            ? "bg-white/14 text-white"
+                            : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
                 </div>
                 {statusMessage !== null && (
                   <div className="flex max-w-sm items-center gap-1.5 text-[11px] text-amber-300 2xl:hidden">
@@ -667,31 +678,17 @@ export function App() {
                 onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}
               />
             ) : activeView === "downloads" || activeView === "local" ? (
-              <div className="flex min-h-0 flex-1 flex-col">
-                <div className="flex shrink-0 items-center gap-1.5 border-b border-white/8 px-8 py-2.5">
-                  <span className="rounded-full bg-white/14 px-3.5 py-1 text-xs font-medium text-white">
-                    本地与已下载音乐
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectView("cloud")}
-                    className="rounded-full px-3.5 py-1 text-xs text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
-                  >
-                    我的音乐云盘
-                  </button>
-                </div>
-                <LocalLibraryView
-                  snapshot={localLibrary}
-                  busy={localBusy}
-                  onAddFolder={handleAddLocalFolder}
-                  onRemoveFolder={handleRemoveLocalFolder}
-                  onScanLibrary={handleScanLocalLibrary}
-                  onPlayLocalTracks={handlePlayLocalTracks}
-                  onPlayLocalFilePath={handlePlayLocalFilePath}
-                  onEnqueueItem={handleEnqueueItem}
-                  onNotice={setStatusMessage}
-                />
-              </div>
+              <LocalLibraryView
+                snapshot={localLibrary}
+                busy={localBusy}
+                onAddFolder={handleAddLocalFolder}
+                onRemoveFolder={handleRemoveLocalFolder}
+                onScanLibrary={handleScanLocalLibrary}
+                onPlayLocalTracks={handlePlayLocalTracks}
+                onPlayLocalFilePath={handlePlayLocalFilePath}
+                onEnqueueItem={handleEnqueueItem}
+                onNotice={setStatusMessage}
+              />
             ) : activeView === "comments" ? (
               <div className="flex min-h-0 flex-1 flex-col px-6 py-4">
                 <CommentsPanel target={commentTarget} onNotice={setStatusMessage} />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RotateCcw, X } from "lucide-react";
 import { bitariaApi } from "../api";
 import { PluginSettingsSection } from "../skins/PluginSettingsSection";
 import type {
@@ -8,9 +9,17 @@ import type {
   PlaybackSettings,
   StoragePathsInfo,
 } from "../types";
+import {
+  SHORTCUT_DEFINITIONS,
+  eventToShortcutCombo,
+  formatShortcutLabel,
+  useShortcutMap,
+  type ShortcutActionId,
+} from "../utils/shortcutsStore";
 import { cancelSleepTimer, startSleepTimer, useSleepTimer } from "../utils/useAppPreferences";
 import { AuthPanel } from "./AuthPanel";
 import { FolderIcon, PlusIcon, RefreshIcon, TrashIcon } from "./Icons";
+import { CustomRadioGroup, CustomSelect, CustomToggle } from "./UiControls";
 
 interface SettingsViewProps {
   settings: PlaybackSettings;
@@ -75,15 +84,6 @@ const FONT_OPTIONS: Array<{ label: string; value: string }> = [
   { label: "现代几何无衬线 (Inter)", value: '"Inter", "PingFang SC", "Microsoft YaHei", sans-serif' },
 ];
 
-const SHORTCUT_ROWS: Array<{ action: string; appKey: string; globalKey: string }> = [
-  { action: "播放 / 暂停", appKey: "Space", globalKey: "硬件 MediaPlayPause" },
-  { action: "上一首", appKey: "Alt + ←", globalKey: "硬件 MediaPreviousTrack" },
-  { action: "下一首", appKey: "Alt + →", globalKey: "硬件 MediaNextTrack" },
-  { action: "全局搜索", appKey: "Ctrl + K", globalKey: "—" },
-  { action: "打开 / 关闭桌面歌词", appKey: "Ctrl + Shift + L", globalKey: "—" },
-  { action: "退出沉浸播放页", appKey: "Esc", globalKey: "—" },
-];
-
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -123,7 +123,39 @@ export function SettingsView({
   const [timerHours, setTimerHours] = useState<number>(0);
   const [timerMinutes, setTimerMinutes] = useState<number>(30);
   const [timerAction, setTimerAction] = useState<"pause" | "quit">("pause");
+  const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
+  const [shortcutMap, updateShortcut, resetShortcuts] = useShortcutMap();
   const sleepTimer = useSleepTimer();
+
+  useEffect(() => {
+    if (recordingId === null) {
+      delete document.body.dataset.baRecordingShortcut;
+      return undefined;
+    }
+    document.body.dataset.baRecordingShortcut = "1";
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        setRecordingId(null);
+        return;
+      }
+      const combo = eventToShortcutCombo(e);
+      if (combo) {
+        updateShortcut(recordingId, combo);
+        setRecordingId(null);
+        onNotice(`已更新快捷键为 ${formatShortcutLabel(combo)}`);
+      }
+    };
+    const onMouseDown = () => setRecordingId(null);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("mousedown", onMouseDown);
+    return () => {
+      delete document.body.dataset.baRecordingShortcut;
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("mousedown", onMouseDown);
+    };
+  }, [recordingId, updateShortcut, onNotice]);
 
   useEffect(() => {
     void bitariaApi.getStorageInfo().then(setStorageInfo).catch(() => {});
@@ -169,9 +201,9 @@ export function SettingsView({
     onChange: (next: boolean) => void,
   ) {
     return (
-      <label
+      <div
         className={
-          "flex cursor-pointer items-center justify-between gap-4 rounded-xl " +
+          "flex items-center justify-between gap-4 rounded-xl " +
           "border border-white/6 bg-zinc-900/45 px-4 py-3"
         }
       >
@@ -179,13 +211,8 @@ export function SettingsView({
           <div className="text-xs font-medium text-zinc-100">{title}</div>
           <div className="mt-0.5 text-[11px] text-zinc-400">{description}</div>
         </div>
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={(e) => onChange(e.target.checked)}
-          className="h-4 w-4 shrink-0 accent-sky-500"
-        />
-      </label>
+        <CustomToggle checked={checked} onChange={onChange} />
+      </div>
     );
   }
 
@@ -237,20 +264,11 @@ export function SettingsView({
                     修改全局文字渲染字体族，切换后立即生效并保存到本地配置
                   </div>
                 </div>
-                <select
+                <CustomSelect
                   value={settings.ui_font_family}
-                  onChange={(e) => updateGeneral({ uiFontFamily: e.target.value })}
-                  className={
-                    "rounded-lg border border-white/10 bg-zinc-950 px-3 py-1.5 " +
-                    "text-xs text-zinc-100 outline-none focus:border-sky-500/50"
-                  }
-                >
-                  {FONT_OPTIONS.map((opt) => (
-                    <option key={opt.label} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  options={FONT_OPTIONS}
+                  onChange={(val) => updateGeneral({ uiFontFamily: val })}
+                />
               </div>
               {renderToggleRow(
                 "禁用界面过渡与动效",
@@ -280,36 +298,26 @@ export function SettingsView({
                   "bg-zinc-900/45 px-4 py-3 text-xs"
                 }
               >
-                <select
-                  value={timerHours}
-                  onChange={(e) => setTimerHours(Number(e.target.value))}
-                  className="rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-zinc-100"
-                >
-                  {[0, 1, 2, 3, 4, 6, 8].map((h) => (
-                    <option key={h} value={h}>
-                      {h} 小时
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={timerMinutes}
-                  onChange={(e) => setTimerMinutes(Number(e.target.value))}
-                  className="rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-zinc-100"
-                >
-                  {[0, 5, 10, 15, 20, 30, 45, 50].map((m) => (
-                    <option key={m} value={m}>
-                      {m} 分钟
-                    </option>
-                  ))}
-                </select>
-                <select
+                <CustomSelect
+                  value={String(timerHours)}
+                  options={[0, 1, 2, 3, 4, 6, 8].map((h) => ({ value: String(h), label: `${h} 小时` }))}
+                  onChange={(v) => setTimerHours(Number(v))}
+                  className="min-w-[100px]"
+                />
+                <CustomSelect
+                  value={String(timerMinutes)}
+                  options={[0, 5, 10, 15, 20, 30, 45, 50].map((m) => ({ value: String(m), label: `${m} 分钟` }))}
+                  onChange={(v) => setTimerMinutes(Number(v))}
+                  className="min-w-[100px]"
+                />
+                <CustomSelect
                   value={timerAction}
-                  onChange={(e) => setTimerAction(e.target.value as "pause" | "quit")}
-                  className="rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-zinc-100"
-                >
-                  <option value="pause">到点暂停播放</option>
-                  <option value="quit">到点暂停并退出软件</option>
-                </select>
+                  options={[
+                    { value: "pause", label: "到点暂停播放" },
+                    { value: "quit", label: "到点暂停并退出软件" },
+                  ]}
+                  onChange={(v) => setTimerAction(v as "pause" | "quit")}
+                />
                 <button
                   type="button"
                   onClick={() => {
@@ -345,30 +353,16 @@ export function SettingsView({
 
             <section className="surface-card space-y-3 rounded-2xl p-5">
               <h3 className="text-sm font-semibold text-zinc-100">窗口与系统集成</h3>
-              <div className="space-y-2 rounded-xl border border-white/6 bg-zinc-900/45 px-4 py-3 text-xs">
+              <div className="space-y-2.5 rounded-xl border border-white/6 bg-zinc-900/45 px-4 py-3 text-xs">
                 <div className="font-medium text-zinc-100">关闭主面板时</div>
-                <div className="flex flex-wrap gap-6 pt-1 text-zinc-300">
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="radio"
-                      name="close_panel"
-                      checked={settings.close_to_tray}
-                      onChange={() => onCloseToTrayChange(true)}
-                      className="accent-sky-500"
-                    />
-                    <span>最小化到系统托盘（保持后台播放）</span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="radio"
-                      name="close_panel"
-                      checked={!settings.close_to_tray}
-                      onChange={() => onCloseToTrayChange(false)}
-                      className="accent-sky-500"
-                    />
-                    <span>直接退出 BitAria</span>
-                  </label>
-                </div>
+                <CustomRadioGroup
+                  value={settings.close_to_tray ? "tray" : "quit"}
+                  onChange={(v) => onCloseToTrayChange(v === "tray")}
+                  options={[
+                    { value: "tray", label: "最小化到系统托盘（保持后台播放）" },
+                    { value: "quit", label: "直接退出 BitAria" },
+                  ]}
+                />
               </div>
               {renderToggleRow(
                 "开启 SMTC 与 Windows 全局媒体快捷键",
@@ -406,30 +400,17 @@ export function SettingsView({
 
             <section className="surface-card space-y-3 rounded-2xl p-5">
               <h3 className="text-sm font-semibold text-zinc-100">播放列表行为与输出引擎</h3>
-              <div className="space-y-2 rounded-xl border border-white/6 bg-zinc-900/45 px-4 py-3 text-xs">
+              <div className="space-y-2.5 rounded-xl border border-white/6 bg-zinc-900/45 px-4 py-3 text-xs">
                 <div className="font-medium text-zinc-100">双击单曲播放行为</div>
-                <div className="space-y-2 pt-1 text-zinc-300">
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="radio"
-                      name="dbl_click_mode"
-                      checked={settings.double_click_replaces_queue}
-                      onChange={() => updateGeneral({ doubleClickReplacesQueue: true })}
-                      className="accent-sky-500"
-                    />
-                    <span>双击单曲时，用当前单曲所在的歌曲列表替换播放队列</span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="radio"
-                      name="dbl_click_mode"
-                      checked={!settings.double_click_replaces_queue}
-                      onChange={() => updateGeneral({ doubleClickReplacesQueue: false })}
-                      className="accent-sky-500"
-                    />
-                    <span>双击单曲时，仅将当前单曲添加到播放队列</span>
-                  </label>
-                </div>
+                <CustomRadioGroup
+                  vertical
+                  value={settings.double_click_replaces_queue ? "replace" : "append"}
+                  onChange={(v) => updateGeneral({ doubleClickReplacesQueue: v === "replace" })}
+                  options={[
+                    { value: "replace", label: "双击单曲时，用当前单曲所在的歌曲列表替换播放队列" },
+                    { value: "append", label: "双击单曲时，仅将当前单曲添加到播放队列" },
+                  ]}
+                />
               </div>
               <div className="rounded-xl border border-white/6 bg-zinc-900/45 px-4 py-3 text-xs">
                 <div className="font-medium text-zinc-100">音频输出路由策略</div>
@@ -443,35 +424,75 @@ export function SettingsView({
 
         {section === "shortcuts" && (
           <section className="surface-card space-y-4 rounded-2xl p-5">
-            <h3 className="text-sm font-semibold text-zinc-100">快捷键一览</h3>
-            <div className="overflow-hidden rounded-xl border border-white/8">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-white/[0.04] text-zinc-400">
-                  <tr>
-                    <th className="px-4 py-2.5 font-medium">功能说明</th>
-                    <th className="px-4 py-2.5 font-medium">应用内快捷键</th>
-                    <th className="px-4 py-2.5 font-medium">系统全局媒体键</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/6">
-                  {SHORTCUT_ROWS.map((row) => (
-                    <tr key={row.action} className="bg-zinc-900/35">
-                      <td className="px-4 py-2.5 text-zinc-200">{row.action}</td>
-                      <td className="px-4 py-2.5">
-                        <kbd
-                          className={
-                            "rounded-md border border-white/12 bg-black/35 px-2 py-0.5 " +
-                            "font-mono text-[11px] text-zinc-200"
-                          }
-                        >
-                          {row.appKey}
-                        </kbd>
-                      </td>
-                      <td className="px-4 py-2.5 text-zinc-400">{row.globalKey}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-100">自定义快捷键</h3>
+                <p className="mt-0.5 text-[11px] text-zinc-400">
+                  点击按键框后直接按下组合键完成修改，按 Esc 或点击空白处取消；点击右侧 × 可清空禁用
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  resetShortcuts();
+                  onNotice("已恢复全部默认快捷键");
+                }}
+                className={
+                  "ba-btn flex items-center gap-1.5 rounded-xl border border-white/10 " +
+                  "bg-white/[0.06] px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.12]"
+                }
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>恢复默认</span>
+              </button>
+            </div>
+            <div className="divide-y divide-white/6 overflow-hidden rounded-xl border border-white/8">
+              {SHORTCUT_DEFINITIONS.map((def) => {
+                const combo = shortcutMap[def.id];
+                const isRecording = recordingId === def.id;
+                return (
+                  <div
+                    key={def.id}
+                    className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900/35 px-4 py-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-medium text-zinc-100">{def.label}</div>
+                      <div className="mt-0.5 text-[11px] text-zinc-500">系统全局：{def.globalDesc}</div>
+                    </div>
+                    <div className="flex items-center gap-2" onMouseDown={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => setRecordingId(isRecording ? null : def.id)}
+                        className={`ba-btn min-w-[160px] rounded-xl border px-3 py-1.5 font-mono text-xs ${
+                          isRecording
+                            ? "border-sky-400 bg-sky-500/20 text-sky-300 ring-2 ring-sky-400/30"
+                            : combo
+                              ? "border-white/12 bg-white/[0.06] text-zinc-100 hover:bg-white/[0.12]"
+                              : "border-dashed border-white/12 bg-transparent text-zinc-500 hover:text-zinc-300"
+                        }`}
+                      >
+                        {isRecording ? "请按下组合键 (Esc取消)" : formatShortcutLabel(combo)}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!combo}
+                        onClick={() => {
+                          updateShortcut(def.id, "");
+                          onNotice(`已删除「${def.label}」快捷键`);
+                        }}
+                        title="删除并禁用该快捷键"
+                        className={
+                          "ba-btn flex h-8 w-8 items-center justify-center rounded-xl " +
+                          "border border-white/10 bg-white/[0.05] text-zinc-400 " +
+                          "hover:bg-rose-500/20 hover:text-rose-400 disabled:opacity-25"
+                        }
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
             {renderToggleRow(
               "启用系统全局媒体快捷键",
