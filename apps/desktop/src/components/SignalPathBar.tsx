@@ -18,6 +18,7 @@ import type {
   PlaybackPhase,
   SignalPathSnapshot,
 } from "../types";
+import { usePluginManager } from "../plugins/registry";
 import { ThemeToggleSwitch } from "../skins/ThemeToggleSwitch";
 
 const HISTORY_KEY = "bitaria.search.history";
@@ -78,6 +79,8 @@ export function SignalPathBar({
   onSearchSubmit,
   onOpenSettings,
 }: SignalPathBarProps) {
+  const { activeTheme } = usePluginManager();
+  const isLight = activeTheme.colorScheme === "light";
   const [isMaximized, setIsMaximized] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [history, setHistory] = useState<string[]>(loadSearchHistory);
@@ -202,7 +205,7 @@ export function SignalPathBar({
         "z-50 flex h-14 shrink-0 select-none items-center justify-between gap-3 pl-5 pr-2 " +
         "transition-colors duration-300 [transition-timing-function:var(--ba-ease-s)] " +
         (nowPlayingOpen
-          ? "preserve-light-text fixed inset-x-0 top-0 border-b border-transparent bg-transparent"
+          ? `${isLight ? "" : "preserve-light-text "}fixed inset-x-0 top-0 border-b border-transparent bg-transparent`
           : "relative border-b border-[var(--ba-border-subtle)] bg-[var(--ba-bg-base)]/95 backdrop-blur-xl")
       }
     >

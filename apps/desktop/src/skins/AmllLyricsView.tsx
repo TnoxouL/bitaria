@@ -12,6 +12,8 @@ interface AmllLyricsViewProps {
   centered?: boolean;
   accentGlow?: string;
   isLoading?: boolean;
+  disableBlur?: boolean;
+  lyricScale?: "compact" | "standard" | "large";
   onSeek: (ms: number) => void;
 }
 
@@ -61,6 +63,8 @@ export function AmllLyricsView({
   centered = false,
   accentGlow = "#fcd34d",
   isLoading = false,
+  disableBlur = false,
+  lyricScale = "standard",
   onSeek,
 }: AmllLyricsViewProps) {
   const timeline = useMemo(() => parseLyricBundle(lyric), [lyric]);
@@ -189,8 +193,24 @@ export function AmllLyricsView({
             );
           }
 
-          const blurPx = isActive ? 0 : Math.min(compact ? 1.2 : 2.4, dist * (compact ? 0.4 : 0.8));
+          const blurPx =
+            isActive || disableBlur ? 0 : Math.min(compact ? 1.2 : 2.4, dist * (compact ? 0.4 : 0.8));
           const opacity = isActive ? 1 : Math.max(0.26, 0.58 - dist * 0.11);
+          const lineSizeCls = compact
+            ? isActive
+              ? "text-base"
+              : "text-sm"
+            : lyricScale === "compact"
+              ? isActive
+                ? "text-xl md:text-2xl"
+                : "text-base md:text-lg"
+              : lyricScale === "large"
+                ? isActive
+                  ? "text-3xl md:text-4xl"
+                  : "text-xl md:text-2xl"
+                : isActive
+                  ? "text-2xl md:text-3xl"
+                  : "text-lg md:text-xl";
 
           return (
             <div key={lineKey} className="space-y-3">
@@ -208,17 +228,7 @@ export function AmllLyricsView({
                   `${isActive ? "translate-x-1 scale-[1.02]" : "translate-x-0 scale-100"}`
                 }
               >
-                <div
-                  className={`font-semibold leading-snug tracking-tight text-white ${
-                    compact
-                      ? isActive
-                        ? "text-base"
-                        : "text-sm"
-                      : isActive
-                        ? "text-2xl md:text-3xl"
-                        : "text-lg md:text-xl"
-                  }`}
-                >
+                <div className={`font-semibold leading-snug tracking-tight text-white ${lineSizeCls}`}>
                   {isActive && cursor.lineIndex >= 0 && line.words.length > 0 ? (
                     <span>
                       {line.words.map((word, wIdx) => {
