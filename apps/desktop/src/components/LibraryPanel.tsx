@@ -7,9 +7,9 @@ import type {
 import { formatDurationMs } from "../utils/format";
 import type { CommentTarget } from "./CommentsPanel";
 import { RoamingModeBar } from "./RoamingModeBar";
+import { HeartPulse } from "lucide-react";
 import {
-  CommentIcon, DiscIcon, EditIcon, HeartIcon, MusicNoteIcon,
-  PlayIcon, PlusIcon, RefreshIcon, SparkleIcon, TrashIcon,
+  CommentIcon, DiscIcon, EditIcon, HeartIcon, MusicNoteIcon, PlayIcon, PlusIcon, RefreshIcon, TrashIcon,
 } from "./Icons";
 import type { NavView } from "./Sidebar";
 
@@ -69,13 +69,9 @@ const CLS_CARD =
   "hover:-translate-y-0.5 hover:bg-white/[0.07]";
 
 function formatPublishDate(ms: number | null): string {
-  if (ms === null || ms <= 0) {
-    return "";
-  }
+  if (ms === null || ms <= 0) return "";
   const d = new Date(ms);
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${mm}-${dd}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 export function LibraryPanel(props: LibraryPanelProps) {
@@ -474,9 +470,10 @@ export function LibraryPanel(props: LibraryPanelProps) {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
+        <div className="mx-auto max-w-5xl">
         {activePlaylist !== null ? (
-          <div className="surface-card mb-5 flex flex-wrap items-center gap-5 rounded-2xl p-5">
+          <div className="squircle-card mb-6 flex flex-wrap items-center gap-5 bg-white/[0.03] p-6">
             {renderCoverBox(activePlaylist.cover_url, activePlaylist.title)}
             <div className="min-w-0 flex-1">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">
@@ -498,9 +495,9 @@ export function LibraryPanel(props: LibraryPanelProps) {
                     type="button"
                     disabled={loading}
                     onClick={() => void startIntelligenceMode(tracks[0])}
-                    className={CLS_HEART_BTN}
+                    className={`preserve-light-text ${CLS_HEART_BTN}`}
                   >
-                    <SparkleIcon size={13} />
+                    <HeartPulse className="h-3.5 w-3.5" />
                     <span>心动模式</span>
                   </button>
                 )}
@@ -579,10 +576,13 @@ export function LibraryPanel(props: LibraryPanelProps) {
             </div>
           </div>
         ) : (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h1 className="text-lg font-semibold text-zinc-100">{loading ? "加载中..." : activeTitle}</h1>
-              {activeSubtitle !== "" && <div className="mt-0.5 text-xs text-zinc-400">{activeSubtitle}</div>}
+              <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
+                {navRequest.view === "search" ? "SEARCH" : navRequest.view === "recent" ? "RECENT" : "DISCOVER"}
+              </p>
+              <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">{loading ? "加载中..." : activeTitle}</h1>
+              {activeSubtitle !== "" && <div className="mt-1 text-xs text-zinc-400">{activeSubtitle}</div>}
             </div>
             <div className="flex items-center gap-2">
               {(navRequest.view === "fm" || navRequest.view === "roaming") && (
@@ -722,7 +722,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
                         onClick={() => void startIntelligenceMode(track)}
                         className={CLS_ROW_HEART}
                       >
-                        <SparkleIcon size={11} />
+                        <HeartPulse className="h-3 w-3" />
                         <span>心动</span>
                       </button>
                     )}
@@ -791,6 +791,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
             <span>暂无内容，请在顶部搜索或切换上方发现与漫游频道</span>
           </div>
         )}
+        </div>
       </div>
     </main>
   );

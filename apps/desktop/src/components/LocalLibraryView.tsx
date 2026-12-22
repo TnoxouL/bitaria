@@ -170,8 +170,8 @@ export function LocalLibraryView({
             type="button"
             onClick={() => onPlayLocalTracks(list, idx)}
             className={
-              "flex items-center gap-1 rounded-md bg-sky-600/90 px-2.5 py-1 " +
-              "text-[11px] font-medium text-white transition hover:bg-sky-500"
+              "ba-btn flex items-center gap-1 rounded-full bg-white px-3 py-1 " +
+              "text-[11px] font-semibold text-zinc-950 hover:bg-zinc-200"
             }
           >
             <PlayIcon size={11} />
@@ -181,11 +181,11 @@ export function LocalLibraryView({
             type="button"
             onClick={() => onEnqueueItem(localTrackToPlayableItem(track))}
             className={
-              "rounded-md border border-white/10 px-2 py-1 text-[11px] " +
-              "text-zinc-300 transition hover:bg-white/10"
+              "ba-btn rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] " +
+              "text-zinc-300 hover:bg-white/[0.14]"
             }
           >
-            +队列
+            + 队列
           </button>
         </div>
       </div>
@@ -194,11 +194,14 @@ export function LocalLibraryView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="border-b border-white/8 bg-[#0c0c10] px-6 py-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="border-b border-[var(--ba-border-subtle)] px-8 pb-5 pt-7">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold text-zinc-100">本地与 NCM 无损曲库</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-3 tabular-nums text-xs text-zinc-400">
+            <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
+              LOCAL · LOSSLESS ARCHIVE
+            </p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">本地无损曲库</h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-3 tabular-nums text-xs text-zinc-400">
               <span>{snapshot.tracks.length} 首曲目</span>
               <span>·</span>
               <span>{snapshot.albums.length} 张专辑</span>
