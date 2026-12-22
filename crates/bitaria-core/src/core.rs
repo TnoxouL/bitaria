@@ -15,9 +15,7 @@ use bitaria_session::PlaybackSessionController;
 
 use crate::config::{CoreConfig, PlaybackSettings};
 use crate::error::CoreError;
-use crate::local_library::{
-    LocalLibrarySnapshot, load_local_library_cache, save_local_library_cache, scan_local_folders,
-};
+use crate::local_library::{LocalLibrarySnapshot, load_local_library_cache};
 use crate::playback_flow::{
     CoreEventHub, CoreInner, CoreState, current_unix_ms, load_index_into_session,
     normalized_folder_key, persist_playback_session_now, run_coordinator,
@@ -222,7 +220,7 @@ impl BitAriaCore {
             .clone()
     }
 
-    fn persist_and_emit_settings(&self, out: &PlaybackSettings, pref_path: Option<PathBuf>) {
+    pub(crate) fn persist_and_emit_settings(&self, out: &PlaybackSettings, pref_path: Option<PathBuf>) {
         if let Some(path) = pref_path
             && let Err(err) = save_preferences(&path, out)
         {
@@ -491,33 +489,6 @@ impl BitAriaCore {
             self.persist_and_emit_settings(&out_settings, pref_path);
         }
         self.scan_local_library()
-    }
-
-    pub fn scan_local_library(&self) -> Result<LocalLibrarySnapshot, CoreError> {
-        let (folders, cache_path) = {
-            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
-            (
-                guard.settings.local_folders.clone(),
-                guard.local_library_cache_path.clone(),
-            )
-        };
-
-        let snapshot = scan_local_folders(&folders);
-
-        {
-            let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
-            guard.local_library = snapshot.clone();
-        }
-
-        if let Some(path) = cache_path
-            && let Err(err) = save_local_library_cache(&path, &snapshot)
-        {
-            self.inner.hub.publish(CoreEvent::CoreError {
-                message: format!("failed saving local library cache: {err}"),
-            });
-        }
-
-        Ok(snapshot)
     }
 
     pub fn handshake(&self) -> Result<ProviderHandshake, CoreError> {

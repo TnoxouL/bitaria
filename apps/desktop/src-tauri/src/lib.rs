@@ -164,6 +164,7 @@ pub fn run() {
             storage_commands::save_plugins_state,
             storage_commands::get_storage_info,
             storage_commands::clear_audio_cache,
+            storage_commands::set_download_dir,
             storage_commands::update_general_settings,
             storage_commands::daily_signin,
             storage_commands::comment_add,

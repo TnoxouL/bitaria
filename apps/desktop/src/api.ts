@@ -11,6 +11,7 @@ import type {
   CommentSortOrder,
   CoreEvent,
   DesktopLyricsState,
+  DownloadDirChangeResult,
   InitialWorkbenchState,
   ListenTogetherRoomInfo,
   ListenTogetherStatus,
@@ -239,6 +240,8 @@ export const bitariaApi = {
     invoke("save_plugins_state", { state }),
   getStorageInfo: (): Promise<StoragePathsInfo> => invoke("get_storage_info"),
   clearAudioCache: (): Promise<StoragePathsInfo> => invoke("clear_audio_cache"),
+  setDownloadDir: (newDir: string, migrateFiles: boolean): Promise<DownloadDirChangeResult> =>
+    invoke("set_download_dir", { newDir, migrateFiles }),
   updateGeneralSettings: (patch: {
     rememberLastSession?: boolean;
     autoPlayOnStartup?: boolean;

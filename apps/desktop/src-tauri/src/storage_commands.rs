@@ -3,7 +3,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use bitaria_core::preferences::{load_json_or_default, save_json_atomic};
-use bitaria_core::{PlaybackSettings, default_desktop_config_dir};
+use bitaria_core::{
+    PlaybackSettings, default_desktop_config_dir, migrate_directory_files,
+    resolve_effective_download_dir,
+};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -26,7 +29,16 @@ pub struct StoragePathsInfo {
     pub config_dir: String,
     pub plugins_dir: String,
     pub audio_cache_dir: String,
+    pub download_dir: String,
     pub audio_cache_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DownloadDirChangeResult {
+    pub download_dir: String,
+    pub migrated_files: usize,
+    pub settings: PlaybackSettings,
+    pub local_library: bitaria_core::LocalLibrarySnapshot,
 }
 
 fn plugins_state_path() -> PathBuf {
@@ -58,16 +70,19 @@ fn dir_size_bytes(dir: &Path) -> u64 {
     total
 }
 
-fn build_storage_info() -> StoragePathsInfo {
+fn build_storage_info(download_dir_cfg: &str) -> StoragePathsInfo {
     let config_dir = default_desktop_config_dir();
     let plugins_dir = plugins_dir_path();
     let audio_cache_dir = audio_cache_dir_path();
+    let download_dir = resolve_effective_download_dir(download_dir_cfg);
     let _ = fs::create_dir_all(&plugins_dir);
     let _ = fs::create_dir_all(&audio_cache_dir);
+    let _ = fs::create_dir_all(&download_dir);
     StoragePathsInfo {
         config_dir: config_dir.to_string_lossy().into_owned(),
         plugins_dir: plugins_dir.to_string_lossy().into_owned(),
         audio_cache_dir: audio_cache_dir.to_string_lossy().into_owned(),
+        download_dir: download_dir.to_string_lossy().into_owned(),
         audio_cache_bytes: dir_size_bytes(&audio_cache_dir),
     }
 }
@@ -96,15 +111,17 @@ pub async fn save_plugins_state(state: PersistedPluginsState) -> Result<(), Stri
 }
 
 #[tauri::command]
-pub async fn get_storage_info() -> Result<StoragePathsInfo, String> {
-    tauri::async_runtime::spawn_blocking(|| Ok(build_storage_info()))
+pub async fn get_storage_info(state: State<'_, AppState>) -> Result<StoragePathsInfo, String> {
+    let dl_cfg = state.core.playback_settings().download_dir;
+    tauri::async_runtime::spawn_blocking(move || Ok(build_storage_info(&dl_cfg)))
         .await
         .map_err(|err| format!("background task join error: {err}"))?
 }
 
 #[tauri::command]
-pub async fn clear_audio_cache() -> Result<StoragePathsInfo, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+pub async fn clear_audio_cache(state: State<'_, AppState>) -> Result<StoragePathsInfo, String> {
+    let dl_cfg = state.core.playback_settings().download_dir;
+    tauri::async_runtime::spawn_blocking(move || {
         let cache_dir = audio_cache_dir_path();
         if let Ok(entries) = fs::read_dir(&cache_dir) {
             for entry in entries.flatten() {
@@ -114,7 +131,41 @@ pub async fn clear_audio_cache() -> Result<StoragePathsInfo, String> {
                 }
             }
         }
-        Ok(build_storage_info())
+        Ok(build_storage_info(&dl_cfg))
+    })
+    .await
+    .map_err(|err| format!("background task join error: {err}"))?
+}
+
+#[tauri::command]
+pub async fn set_download_dir(
+    state: State<'_, AppState>,
+    new_dir: String,
+    migrate_files: bool,
+) -> Result<DownloadDirChangeResult, String> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let trimmed = new_dir.trim();
+        if trimmed.is_empty() {
+            return Err("download directory path must not be empty".to_string());
+        }
+        let target = PathBuf::from(trimmed);
+        fs::create_dir_all(&target).map_err(|e| format!("create target dir failed: {e}"))?;
+        let old_cfg = core.playback_settings().download_dir;
+        let old_dir = resolve_effective_download_dir(&old_cfg);
+        let migrated_files = if migrate_files {
+            migrate_directory_files(&old_dir, &target)
+        } else {
+            0
+        };
+        let settings = core.set_download_dir(trimmed);
+        let local_library = core.scan_local_library().map_err(|e| e.to_string())?;
+        Ok(DownloadDirChangeResult {
+            download_dir: target.to_string_lossy().into_owned(),
+            migrated_files,
+            settings,
+            local_library,
+        })
     })
     .await
     .map_err(|err| format!("background task join error: {err}"))?
@@ -186,22 +237,6 @@ fn sanitize_filename(raw: &str) -> String {
     }
 }
 
-fn default_downloads_dir() -> PathBuf {
-    if let Some(profile) = std::env::var_os("USERPROFILE")
-        && !profile.is_empty()
-    {
-        return PathBuf::from(profile)
-            .join("Downloads")
-            .join("BitAria-Music");
-    }
-    if let Some(home) = std::env::var_os("HOME")
-        && !home.is_empty()
-    {
-        return PathBuf::from(home).join("Downloads").join("BitAria-Music");
-    }
-    default_desktop_config_dir().join("downloads")
-}
-
 #[tauri::command]
 pub async fn download_track(
     state: State<'_, AppState>,
@@ -214,7 +249,7 @@ pub async fn download_track(
         let stream = core
             .resolve_track_stream(&track_id)
             .map_err(|e| e.to_string())?;
-        let dir = default_downloads_dir();
+        let dir = resolve_effective_download_dir(&core.playback_settings().download_dir);
         fs::create_dir_all(&dir).map_err(|e| format!("create download dir failed: {e}"))?;
         let ext = stream
             .container_hint
@@ -254,6 +289,7 @@ pub async fn download_track(
             let _ = fs::remove_file(&out_path);
             return Err("download failed: upstream returned non-zero status".to_string());
         }
+        let _ = core.scan_local_library();
         Ok(out_path.to_string_lossy().into_owned())
     })
     .await

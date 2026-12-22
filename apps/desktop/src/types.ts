@@ -281,6 +281,7 @@ export interface PlaybackSettings {
   audio_cache_max_mb: number;
   reduce_motion: boolean;
   ui_font_family: string;
+  download_dir?: string;
   local_folders: string[];
 }
 
@@ -295,7 +296,15 @@ export interface StoragePathsInfo {
   config_dir: string;
   plugins_dir: string;
   audio_cache_dir: string;
+  download_dir: string;
   audio_cache_bytes: number;
+}
+
+export interface DownloadDirChangeResult {
+  download_dir: string;
+  migrated_files: number;
+  settings: PlaybackSettings;
+  local_library: LocalLibrarySnapshot;
 }
 
 export interface LocalTrackEntry {

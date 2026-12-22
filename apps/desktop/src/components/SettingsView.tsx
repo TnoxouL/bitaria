@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { RotateCcw, X } from "lucide-react";
 import { bitariaApi } from "../api";
 import { PluginSettingsSection } from "../skins/PluginSettingsSection";
+import { AboutCreditsSection } from "../ui/AboutCreditsSection";
+import { DownloadDirSection } from "../ui/DownloadDirSection";
 import type {
   AudioQualityTier,
   AuthSessionStatus,
@@ -552,6 +554,13 @@ export function SettingsView({
               )}
             </section>
 
+            <DownloadDirSection
+              storageInfo={storageInfo}
+              onStorageUpdated={setStorageInfo}
+              onLibraryChanged={onScanLocalLibrary}
+              onNotice={onNotice}
+            />
+
             <section className="surface-card space-y-4 rounded-2xl p-5 text-xs">
               <h3 className="text-sm font-semibold text-zinc-100">在线音频流缓存（用于秒跳与复用）</h3>
               <div
@@ -755,26 +764,7 @@ export function SettingsView({
           </div>
         )}
 
-        {section === "about" && (
-          <section className="surface-card space-y-4 rounded-2xl p-5 text-xs">
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-100">BitAria Desktop</h3>
-              <p className="mt-1 text-zinc-400">
-                原生 Rust + Tauri 2 + FFmpeg 高解析度音乐播放器，支持 DacLock 零重采样直通、异步流缓存秒跳与插件化界面皮肤系统。
-              </p>
-            </div>
-            <div
-              className={
-                "space-y-2 rounded-xl border border-white/6 bg-zinc-900/45 p-4 " +
-                "font-mono text-[11px] text-zinc-300"
-              }
-            >
-              <div>配置根目录：{storageInfo?.config_dir ?? "—"}</div>
-              <div>插件目录：{storageInfo?.plugins_dir ?? "—"}</div>
-              <div>音频缓存目录：{storageInfo?.audio_cache_dir ?? "—"}</div>
-            </div>
-          </section>
-        )}
+        {section === "about" && <AboutCreditsSection storageInfo={storageInfo} />}
       </div>
     </div>
   );

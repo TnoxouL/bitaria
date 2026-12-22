@@ -23,7 +23,8 @@ pub use bitaria_provider::{
 };
 pub use config::{
     CoreConfig, DEFAULT_PROVIDER_TIMEOUT_SECS, DEFAULT_URL_EXPIRY_MARGIN_MS, PlaybackSettings,
-    default_desktop_config_dir, resolve_default_sidecar_launch,
+    default_desktop_config_dir, default_downloads_dir, migrate_directory_files,
+    resolve_default_sidecar_launch, resolve_effective_download_dir,
 };
 pub use core::BitAriaCore;
 pub use error::CoreError;

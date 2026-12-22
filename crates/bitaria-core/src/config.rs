@@ -51,6 +51,8 @@ pub struct PlaybackSettings {
     #[serde(default)]
     pub ui_font_family: String,
     #[serde(default)]
+    pub download_dir: String,
+    #[serde(default)]
     pub local_folders: Vec<String>,
 }
 
@@ -70,6 +72,7 @@ impl Default for PlaybackSettings {
             audio_cache_max_mb: default_audio_cache_max_mb(),
             reduce_motion: false,
             ui_font_family: String::new(),
+            download_dir: String::new(),
             local_folders: Vec::new(),
         }
     }
@@ -207,6 +210,55 @@ pub fn resolve_desktop_config_dir_from_env(
         return home_dir.join(".config").join("bitaria");
     }
     PathBuf::from(".config").join("bitaria")
+}
+
+pub fn default_downloads_dir() -> PathBuf {
+    if let Some(profile) = non_empty_os_path(std::env::var_os("USERPROFILE")) {
+        return profile.join("Downloads").join("BitAria-Music");
+    }
+    if let Some(home) = non_empty_os_path(std::env::var_os("HOME")) {
+        return home.join("Downloads").join("BitAria-Music");
+    }
+    default_desktop_config_dir().join("downloads")
+}
+
+pub fn resolve_effective_download_dir(configured: &str) -> PathBuf {
+    let trimmed = configured.trim();
+    if trimmed.is_empty() {
+        default_downloads_dir()
+    } else {
+        PathBuf::from(trimmed)
+    }
+}
+
+pub fn migrate_directory_files(old_dir: &std::path::Path, new_dir: &std::path::Path) -> usize {
+    if old_dir == new_dir || !old_dir.exists() {
+        return 0;
+    }
+    let Ok(entries) = std::fs::read_dir(old_dir) else {
+        return 0;
+    };
+    let mut moved = 0usize;
+    for entry in entries.flatten() {
+        let src = entry.path();
+        if !src.is_file() {
+            continue;
+        }
+        let Some(name) = src.file_name() else {
+            continue;
+        };
+        let dst = new_dir.join(name);
+        if dst.exists() {
+            continue;
+        }
+        if std::fs::rename(&src, &dst).is_ok() {
+            moved += 1;
+        } else if std::fs::copy(&src, &dst).is_ok() {
+            let _ = std::fs::remove_file(&src);
+            moved += 1;
+        }
+    }
+    moved
 }
 
 fn non_empty_os_path(val: Option<OsString>) -> Option<PathBuf> {

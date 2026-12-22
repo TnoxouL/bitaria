@@ -4,8 +4,13 @@ use bitaria_protocol::{
     PlaylistSummary, TrackQualityOption, TrackSummary,
 };
 
+use crate::config::{PlaybackSettings, resolve_effective_download_dir};
 use crate::core::BitAriaCore;
 use crate::error::CoreError;
+use crate::local_library::{
+    LocalLibrarySnapshot, save_local_library_cache, scan_local_folders,
+};
+use crate::queue::CoreEvent;
 
 impl BitAriaCore {
     pub fn track_like(&self, id: &str, like: bool) -> Result<(), CoreError> {
@@ -240,5 +245,50 @@ impl BitAriaCore {
 
     pub fn listen_together_end(&self, room_id: &str) -> Result<(), CoreError> {
         Ok(self.inner.provider.listen_together_end(room_id)?)
+    }
+
+    pub fn set_download_dir(&self, new_dir: &str) -> PlaybackSettings {
+        let (out_settings, pref_path) = {
+            let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            guard.settings.download_dir = new_dir.trim().to_string();
+            (guard.settings.clone(), guard.preferences_path.clone())
+        };
+        self.persist_and_emit_settings(&out_settings, pref_path);
+        out_settings
+    }
+
+    pub fn scan_local_library(&self) -> Result<LocalLibrarySnapshot, CoreError> {
+        let (mut folders, dl_dir, cache_path) = {
+            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            let dl = resolve_effective_download_dir(&guard.settings.download_dir);
+            (
+                guard.settings.local_folders.clone(),
+                dl,
+                guard.local_library_cache_path.clone(),
+            )
+        };
+        let _ = std::fs::create_dir_all(&dl_dir);
+        let dl_str = dl_dir.to_string_lossy().into_owned();
+        let dl_key = dl_str.trim().trim_end_matches(['/', '\\']).to_ascii_lowercase();
+        let already = folders
+            .iter()
+            .any(|f| f.trim().trim_end_matches(['/', '\\']).to_ascii_lowercase() == dl_key);
+        if !already {
+            folders.insert(0, dl_str);
+        }
+
+        let snapshot = scan_local_folders(&folders);
+        {
+            let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            guard.local_library = snapshot.clone();
+        }
+        if let Some(path) = cache_path
+            && let Err(err) = save_local_library_cache(&path, &snapshot)
+        {
+            self.inner.hub.publish(CoreEvent::CoreError {
+                message: format!("failed saving local library cache: {err}"),
+            });
+        }
+        Ok(snapshot)
     }
 }
