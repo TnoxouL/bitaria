@@ -145,7 +145,7 @@ export function App() {
       .setQualityTier(tier)
       .then((next) => {
         setSettings(next);
-        setStatusMessage(`目标音质已切换为 ${tier}（下一首/重载生效）`);
+        setStatusMessage(`音质档位已实时切换为 ${tier}`);
       })
       .catch((err: unknown) => setStatusMessage(`切换音质失败: ${String(err)}`));
   }

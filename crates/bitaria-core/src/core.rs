@@ -179,13 +179,60 @@ impl BitAriaCore {
     }
 
     pub fn set_quality_tier(&self, tier: AudioQualityTier) -> PlaybackSettings {
-        let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
-        guard.settings.quality_tier = tier;
-        guard.preloaded_index = None;
-        guard.preloaded_expires_at_ms = None;
-        let out = guard.settings.clone();
-        drop(guard);
+        let (out, active_online) = {
+            let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            let changed = guard.settings.quality_tier != tier;
+            guard.settings.quality_tier = tier;
+            guard.preloaded_index = None;
+            guard.preloaded_expires_at_ms = None;
+            let active = if changed {
+                guard.current_index.and_then(|idx| {
+                    let item = guard.queue.get(idx)?.clone();
+                    matches!(item, PlayableItem::ProviderTrack { .. }).then_some((
+                        idx,
+                        item,
+                        guard.queue.len(),
+                    ))
+                })
+            } else {
+                None
+            };
+            (guard.settings.clone(), active)
+        };
         let _ = self.inner.session.clear_preloaded_next();
+
+        if let Some((index, item, queue_len)) = active_online {
+            let snap = self.inner.session.snapshot();
+            let is_active_phase = matches!(
+                snap.phase,
+                bitaria_protocol::PlaybackPhase::Playing | bitaria_protocol::PlaybackPhase::Paused
+            );
+            if is_active_phase {
+                let was_paused = matches!(snap.phase, bitaria_protocol::PlaybackPhase::Paused);
+                let resume_ms = snap.position_ms;
+                match load_index_into_session(
+                    &self.inner.provider,
+                    &self.inner.session,
+                    &self.inner.state,
+                    &self.inner.hub,
+                    index,
+                    item,
+                    queue_len,
+                    Some(resume_ms),
+                ) {
+                    Ok(()) => {
+                        if was_paused {
+                            let _ = self.inner.session.pause();
+                        }
+                    }
+                    Err(err) => {
+                        self.inner.hub.publish(CoreEvent::CoreError {
+                            message: format!("dynamic quality switch failed: {err}"),
+                        });
+                    }
+                }
+            }
+        }
         out
     }
 
