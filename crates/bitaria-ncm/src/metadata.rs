@@ -124,19 +124,24 @@ impl NcmTrackMetadata {
             .map_err(|err| NcmError::InvalidMetadata(err.to_string()))
     }
 
-    pub fn to_track_summary(&self, fallback_id: &str) -> TrackSummary {
+    pub fn to_track_summary(
+        &self,
+        fallback_id: &str,
+        provider_id: &str,
+        is_cloud: bool,
+    ) -> TrackSummary {
         TrackSummary {
             id: self
                 .music_id
                 .clone()
                 .unwrap_or_else(|| fallback_id.to_string()),
-            provider_id: "local_ncm".to_string(),
+            provider_id: provider_id.to_string(),
             title: self.music_name.clone(),
             artists: self.artists.clone(),
             album: self.album.clone(),
             cover_url: self.album_pic_url.clone(),
             duration_ms: self.duration_ms,
-            is_cloud: false,
+            is_cloud,
             is_podcast: false,
         }
     }

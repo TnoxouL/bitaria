@@ -32,6 +32,7 @@ pub struct NcmPackageSpec<'a> {
     pub rc4_key: &'a [u8],
     pub metadata: Option<&'a NcmTrackMetadata>,
     pub cover_art: Option<&'a [u8]>,
+    pub cover_frame_padding: usize,
     pub audio_bytes: &'a [u8],
 }
 
@@ -122,17 +123,21 @@ pub(crate) fn parse_ncm_header<R: Read + Seek>(
         None
     };
 
-    if cursor + 9 + 4 > total_len {
+    if cursor + 5 + 4 + 4 > total_len {
         return Err(NcmError::MalformedContainer(
             "truncated CRC or image header",
         ));
     }
-    let mut crc_and_gap = [0u8; 9];
-    reader.read_exact(&mut crc_and_gap)?;
+    let mut crc_and_reserved = [0u8; 5];
+    reader.read_exact(&mut crc_and_reserved)?;
+    let cover_frame_len = read_u32_le(reader)? as usize;
     let image_len = read_u32_le(reader)? as usize;
-    cursor += 9 + 4;
+    cursor += 13;
 
-    if image_len > MAX_COVER_PAYLOAD_LEN || cursor + (image_len as u64) > total_len {
+    let effective_frame_len = cover_frame_len.max(image_len);
+    if effective_frame_len > MAX_COVER_PAYLOAD_LEN
+        || cursor + (effective_frame_len as u64) > total_len
+    {
         return Err(NcmError::MalformedContainer("invalid cover image length"));
     }
 
@@ -143,7 +148,10 @@ pub(crate) fn parse_ncm_header<R: Read + Seek>(
     } else {
         None
     };
-    let audio_data_offset = cursor + (image_len as u64);
+    let audio_data_offset = cursor + (effective_frame_len as u64);
+    if effective_frame_len > image_len {
+        reader.seek(SeekFrom::Start(audio_data_offset))?;
+    }
     let audio_data_len = total_len - audio_data_offset;
 
     let probe_len = (audio_data_len.min(12)) as usize;
@@ -197,15 +205,21 @@ pub fn pack_ncm_container(spec: &NcmPackageSpec<'_>) -> Result<Vec<u8>, NcmError
     };
 
     let cover = spec.cover_art.unwrap_or(&[]);
+    let cover_frame_total = cover
+        .len()
+        .checked_add(spec.cover_frame_padding)
+        .ok_or(NcmError::MalformedContainer("cover frame overflow"))?;
     let key_len_u32 = u32::try_from(key_cipher.len())
         .map_err(|_| NcmError::MalformedContainer("key payload exceeds u32"))?;
     let meta_len_u32 = u32::try_from(meta_block.len())
         .map_err(|_| NcmError::MalformedContainer("metadata payload exceeds u32"))?;
+    let cover_frame_u32 = u32::try_from(cover_frame_total)
+        .map_err(|_| NcmError::MalformedContainer("cover frame exceeds u32"))?;
     let cover_len_u32 = u32::try_from(cover.len())
         .map_err(|_| NcmError::MalformedContainer("cover payload exceeds u32"))?;
 
     let mut out = Vec::with_capacity(
-        32 + key_cipher.len() + meta_block.len() + cover.len() + spec.audio_bytes.len(),
+        32 + key_cipher.len() + meta_block.len() + cover_frame_total + spec.audio_bytes.len(),
     );
     out.extend_from_slice(NCM_MAGIC);
     out.extend_from_slice(&[0u8; 2]);
@@ -214,9 +228,13 @@ pub fn pack_ncm_container(spec: &NcmPackageSpec<'_>) -> Result<Vec<u8>, NcmError
     out.extend_from_slice(&meta_len_u32.to_le_bytes());
     out.extend_from_slice(&meta_block);
     out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&[0u8; 5]);
+    out.extend_from_slice(&[0u8; 1]);
+    out.extend_from_slice(&cover_frame_u32.to_le_bytes());
     out.extend_from_slice(&cover_len_u32.to_le_bytes());
     out.extend_from_slice(cover);
+    if spec.cover_frame_padding > 0 {
+        out.resize(out.len() + spec.cover_frame_padding, 0);
+    }
 
     let audio_start = out.len();
     out.extend_from_slice(spec.audio_bytes);

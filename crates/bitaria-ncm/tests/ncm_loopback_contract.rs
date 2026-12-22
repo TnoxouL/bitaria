@@ -193,7 +193,7 @@ fn stream_reader_decrypts_full_and_random_seeks_bit_exactly() {
     let expected_meta = NcmTrackMetadata {
         music_id: Some("1987654321".to_string()),
         music_name: " Glass Horizon ".to_string(),
-        artists: vec!["BitAria Ensemble".to_string(), "Akira".to_string()],
+        artists: vec!["BitAria Ensemble".to_string(), "Lumen Quartet".to_string()],
         album: "Zero Resampling Sessions".to_string(),
         album_pic_url: Some("https://p1.music.126.net/cover.jpg".to_string()),
         format: Some("mp3".to_string()),
@@ -207,6 +207,7 @@ fn stream_reader_decrypts_full_and_random_seeks_bit_exactly() {
         rc4_key,
         metadata: Some(&expected_meta),
         cover_art: Some(cover_bytes),
+        cover_frame_padding: 29,
         audio_bytes: &flac_bytes,
     })
     .expect("pack standard ncm container");
@@ -278,6 +279,7 @@ fn loopback_range_server_revocation_and_ffmpeg_sample_accurate_seek() {
         rc4_key: b"loopback-range-test-rc4-key-96khz-24bit",
         metadata: Some(&meta),
         cover_art: None,
+        cover_frame_padding: 0,
         audio_bytes: &flac_bytes,
     })
     .expect("pack ncm");
@@ -364,13 +366,21 @@ fn loopback_range_server_revocation_and_ffmpeg_sample_accurate_seek() {
     );
     assert_eq!(oob_resp.status_code, 416);
 
-    let oob_end_resp = send_raw_http_request(
+    let clamped_end_resp = send_raw_http_request(
         addr,
         "GET",
         &path,
         &[("Range", &format!("bytes=0-{total_len}"))],
     );
-    assert_eq!(oob_end_resp.status_code, 416);
+    assert_eq!(clamped_end_resp.status_code, 206);
+    assert_eq!(
+        clamped_end_resp.header("content-range"),
+        Some(format!("bytes 0-{}/{total_len}", total_len - 1).as_str())
+    );
+    assert_eq!(clamped_end_resp.body, flac_bytes);
+
+    let utf8_range_resp = send_raw_http_request(addr, "HEAD", &path, &[("Range", "字节=0-10")]);
+    assert_eq!(utf8_range_resp.status_code, 200);
 
     let unknown_resp = send_raw_http_request(
         addr,
@@ -450,8 +460,10 @@ fn metadata_variants_format_sniffing_and_helpers_work() {
     let parsed = NcmTrackMetadata::from_ncm_json(raw_netease_json).expect("parse numeric id json");
     assert_eq!(parsed.music_id.as_deref(), Some("135792468"));
     assert_eq!(parsed.artists, vec!["First Artist", "Second Artist"]);
-    let summary = parsed.to_track_summary("fallback");
+    let summary = parsed.to_track_summary("fallback", "netease", true);
     assert_eq!(summary.id, "135792468");
+    assert_eq!(summary.provider_id, "netease");
+    assert!(summary.is_cloud);
     assert_eq!(summary.title, "Numeric ID Song");
 
     for (header_bytes, expected_ext) in [
@@ -463,6 +475,7 @@ fn metadata_variants_format_sniffing_and_helpers_work() {
             rc4_key: b"format-sniff-key",
             metadata: None,
             cover_art: None,
+            cover_frame_padding: 0,
             audio_bytes: header_bytes,
         })
         .expect("pack minimal ncm");

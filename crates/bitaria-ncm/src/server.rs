@@ -3,7 +3,7 @@ use std::fs::File;
 use std::io::{self, Cursor, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -21,6 +21,7 @@ const POLL_READ_TIMEOUT: Duration = Duration::from_millis(50);
 const IDLE_CONN_TIMEOUT: Duration = Duration::from_secs(5);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const STREAM_CHUNK_BYTES: usize = 16 * 1024;
+const MAX_CONCURRENT_CONNS: usize = 16;
 
 #[derive(Debug)]
 enum BackingSource {
@@ -38,6 +39,7 @@ struct RegisteredEntry {
 #[derive(Debug)]
 struct ServerState {
     shutdown: AtomicBool,
+    active_conns: AtomicUsize,
     entries: RwLock<HashMap<String, Arc<RegisteredEntry>>>,
 }
 
@@ -45,6 +47,7 @@ impl ServerState {
     fn new() -> Self {
         Self {
             shutdown: AtomicBool::new(false),
+            active_conns: AtomicUsize::new(0),
             entries: RwLock::new(HashMap::new()),
         }
     }
@@ -216,6 +219,14 @@ fn generate_hex_token_256() -> String {
     out
 }
 
+struct ConnSlotGuard<'a>(&'a AtomicUsize);
+
+impl Drop for ConnSlotGuard<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 fn run_accept_loop(listener: TcpListener, state: Arc<ServerState>) {
     let mut workers: Vec<JoinHandle<()>> = Vec::new();
     while !state.shutdown.load(Ordering::Acquire) {
@@ -225,12 +236,22 @@ fn run_accept_loop(listener: TcpListener, state: Arc<ServerState>) {
                     break;
                 }
                 workers.retain(|h| !h.is_finished());
+                if state.active_conns.fetch_add(1, Ordering::AcqRel) >= MAX_CONCURRENT_CONNS {
+                    state.active_conns.fetch_sub(1, Ordering::AcqRel);
+                    drop(stream);
+                    continue;
+                }
                 let conn_state = Arc::clone(&state);
-                if let Ok(handle) = thread::Builder::new()
+                match thread::Builder::new()
                     .name("bitaria-ncm-conn".to_string())
-                    .spawn(move || handle_connection(stream, &conn_state))
-                {
-                    workers.push(handle);
+                    .spawn(move || {
+                        let _slot = ConnSlotGuard(&conn_state.active_conns);
+                        handle_connection(stream, &conn_state);
+                    }) {
+                    Ok(handle) => workers.push(handle),
+                    Err(_) => {
+                        state.active_conns.fetch_sub(1, Ordering::AcqRel);
+                    }
                 }
             }
             Err(err) if err.kind() == ErrorKind::Interrupted => continue,
@@ -294,26 +315,30 @@ fn evaluate_range_header(raw_range: Option<&str>, total: u64) -> RangeDecision {
     let Some(raw) = raw_range else {
         return RangeDecision::Full;
     };
-    if total == 0 {
-        return RangeDecision::Unsatisfiable;
-    }
     let trimmed = raw.trim();
-    if trimmed.len() < 6 || !trimmed[..6].eq_ignore_ascii_case("bytes=") {
+    let has_bytes_unit = trimmed
+        .as_bytes()
+        .get(..6)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"bytes="));
+    if !has_bytes_unit {
+        return RangeDecision::Full;
+    }
+    if total == 0 {
         return RangeDecision::Unsatisfiable;
     }
     let spec = trimmed[6..].trim();
     if spec.contains(',') {
-        return RangeDecision::Unsatisfiable;
+        return RangeDecision::Full;
     }
     let Some((start_str, end_str)) = spec.split_once('-') else {
-        return RangeDecision::Unsatisfiable;
+        return RangeDecision::Full;
     };
     let start_str = start_str.trim();
     let end_str = end_str.trim();
 
     if start_str.is_empty() {
         let Ok(suffix) = end_str.parse::<u64>() else {
-            return RangeDecision::Unsatisfiable;
+            return RangeDecision::Full;
         };
         if suffix == 0 {
             return RangeDecision::Unsatisfiable;
@@ -326,26 +351,31 @@ fn evaluate_range_header(raw_range: Option<&str>, total: u64) -> RangeDecision {
     }
 
     let Ok(start) = start_str.parse::<u64>() else {
-        return RangeDecision::Unsatisfiable;
+        return RangeDecision::Full;
     };
-    if start >= total {
-        return RangeDecision::Unsatisfiable;
-    }
-
-    if end_str.is_empty() {
+    if !end_str.is_empty() {
+        let Ok(end) = end_str.parse::<u64>() else {
+            return RangeDecision::Full;
+        };
+        if start > end {
+            return RangeDecision::Full;
+        }
+        if start >= total {
+            return RangeDecision::Unsatisfiable;
+        }
         return RangeDecision::Partial {
             start,
-            end: total - 1,
+            end: end.min(total - 1),
         };
     }
 
-    let Ok(end) = end_str.parse::<u64>() else {
-        return RangeDecision::Unsatisfiable;
-    };
-    if start > end || end >= total {
+    if start >= total {
         return RangeDecision::Unsatisfiable;
     }
-    RangeDecision::Partial { start, end }
+    RangeDecision::Partial {
+        start,
+        end: total - 1,
+    }
 }
 
 fn content_type_for_ext(ext: &str) -> &'static str {
@@ -532,10 +562,10 @@ fn stream_decrypted_slice(
     match &entry.source {
         BackingSource::Memory(bytes) => {
             while remaining > 0 {
-                if shutdown.load(Ordering::Acquire) {
+                if shutdown.load(Ordering::Acquire) || entry.revoked.load(Ordering::Acquire) {
                     return Err(io::Error::new(
                         ErrorKind::Interrupted,
-                        "server shutting down",
+                        "stream aborted or revoked",
                     ));
                 }
                 let step = (remaining.min(STREAM_CHUNK_BYTES as u64)) as usize;
@@ -553,10 +583,10 @@ fn stream_decrypted_slice(
                 entry.header.audio_data_offset + start_offset,
             ))?;
             while remaining > 0 {
-                if shutdown.load(Ordering::Acquire) {
+                if shutdown.load(Ordering::Acquire) || entry.revoked.load(Ordering::Acquire) {
                     return Err(io::Error::new(
                         ErrorKind::Interrupted,
-                        "server shutting down",
+                        "stream aborted or revoked",
                     ));
                 }
                 let want = (remaining.min(STREAM_CHUNK_BYTES as u64)) as usize;
