@@ -50,6 +50,8 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
   const [hasMore, setHasMore] = useState<boolean>(false);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [draft, setDraft] = useState<string>("");
+  const [posting, setPosting] = useState<boolean>(false);
   const [floorMap, setFloorMap] = useState<Record<string, CommentFloorPage>>({});
   const noticeRef = useRef(onNotice);
   noticeRef.current = onNotice;
@@ -136,6 +138,28 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
     }
   }
 
+  async function handlePostComment() {
+    if (target === null) return;
+    const content = draft.trim();
+    if (content === "" || posting) return;
+    setPosting(true);
+    try {
+      await bitariaApi.commentAdd(target.resourceType, target.resourceId, content);
+      setDraft("");
+      onNotice("评论发表成功");
+      loadedKeyRef.current = "";
+      if (sort !== "latest") {
+        setSort("latest");
+      } else {
+        await loadComments(target, "latest", 1, null, false);
+      }
+    } catch (err: unknown) {
+      onNotice(`发表评论失败: ${String(err)}`);
+    } finally {
+      setPosting(false);
+    }
+  }
+
   if (target === null) {
     return (
       <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-zinc-500">
@@ -173,6 +197,44 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
           ))}
         </div>
       </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handlePostComment();
+        }}
+        className="border-b border-white/8 px-4 py-3"
+      >
+        <div className="flex items-end gap-2">
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                void handlePostComment();
+              }
+            }}
+            rows={2}
+            maxLength={140}
+            placeholder="写下你的听歌感受... (Ctrl+Enter 发送)"
+            className={
+              "min-w-0 flex-1 resize-none rounded-xl border border-white/10 bg-zinc-950 " +
+              "px-3 py-2 text-xs text-zinc-100 outline-none focus:border-sky-500/50"
+            }
+          />
+          <button
+            type="submit"
+            disabled={posting || draft.trim() === ""}
+            className={
+              "ba-btn shrink-0 cursor-pointer rounded-xl bg-sky-600 px-4 py-2 text-xs " +
+              "font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+            }
+          >
+            {posting ? "发送中..." : "发表评论"}
+          </button>
+        </div>
+      </form>
 
       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
         {loading && comments.length === 0 && (

@@ -151,3 +151,19 @@ pub async fn daily_signin(state: State<'_, AppState>) -> Result<serde_json::Valu
         .await
         .map_err(|err| format!("background task join error: {err}"))?
 }
+
+#[tauri::command]
+pub async fn comment_add(
+    state: State<'_, AppState>,
+    resource_type: bitaria_core::CommentResourceType,
+    resource_id: String,
+    content: String,
+) -> Result<serde_json::Value, String> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        core.comment_add(resource_type, &resource_id, &content)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|err| format!("background task join error: {err}"))?
+}

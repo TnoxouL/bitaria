@@ -78,6 +78,62 @@ func (s *Service) handleCommentList(ctx context.Context, params json.RawMessage)
 	return s.CommentList(ctx, req)
 }
 
+type CommentAddParams struct {
+	ResourceType string `json:"resource_type"`
+	ResourceID   string `json:"resource_id"`
+	Content      string `json:"content"`
+}
+
+func (s *Service) handleCommentAdd(ctx context.Context, params json.RawMessage) (any, error) {
+	var req CommentAddParams
+	if err := decodeRequiredObjectParams(params, &req); err != nil {
+		return nil, err
+	}
+	threadID, err := buildCommentThreadID(req.ResourceType, req.ResourceID)
+	if err != nil {
+		return nil, err
+	}
+	text := strings.TrimSpace(req.Content)
+	if text == "" {
+		return nil, rpc.NewError(contract.ErrCodeInvalidParams, "comment content must not be empty")
+	}
+	body, err := s.upstream.commentAdd(ctx, threadID, text)
+	if err != nil {
+		return nil, err
+	}
+	var env struct {
+		Comment upstreamComment `json:"comment"`
+	}
+	if err := gateway.DecodeJSON(body, &env); err == nil {
+		if mapped, ok := mapUpstreamComment(env.Comment); ok {
+			return mapped, nil
+		}
+	}
+	return map[string]any{"ok": true}, nil
+}
+
+func (u *defaultNeteaseUpstream) commentAdd(
+	ctx context.Context,
+	threadID string,
+	content string,
+) ([]byte, error) {
+	return u.postWeapi(ctx, defaultMainOrigin, "/weapi/resource/comments/add", map[string]string{
+		"threadId": threadID,
+		"content":  content,
+	}, nil)
+}
+
+func (u *httpUpstream) commentAdd(
+	ctx context.Context,
+	threadID string,
+	content string,
+) ([]byte, error) {
+	return u.postForm(ctx, defaultMainOrigin, "/weapi/resource/comments/add", map[string]string{
+		"threadId": threadID,
+		"content":  content,
+	})
+}
+
 func (s *Service) CommentList(
 	ctx context.Context,
 	req CommentListParams,

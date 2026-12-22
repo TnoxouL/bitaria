@@ -146,6 +146,7 @@ type upstreamCaller interface {
 		limit uint32,
 		timeMs int64,
 	) ([]byte, error)
+	commentAdd(ctx context.Context, threadID string, content string) ([]byte, error)
 	songMusicDetail(ctx context.Context, songID string) ([]byte, error)
 	createPlaylist(ctx context.Context, name, privacy string) ([]byte, error)
 	updatePlaylist(ctx context.Context, id, name string, description *string) ([]byte, error)

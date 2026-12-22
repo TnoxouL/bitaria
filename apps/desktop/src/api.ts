@@ -253,4 +253,9 @@ export const bitariaApi = {
     points: number;
     message: string;
   }> => invoke("daily_signin"),
+  commentAdd: (
+    resourceType: CommentResourceType,
+    resourceId: string,
+    content: string,
+  ): Promise<unknown> => invoke("comment_add", { resourceType, resourceId, content }),
 };

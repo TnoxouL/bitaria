@@ -119,6 +119,22 @@ impl NeteaseProviderClient {
         self.host.call("auth.daily_signin", json!({}))
     }
 
+    pub fn comment_add(
+        &self,
+        resource_type: CommentResourceType,
+        resource_id: &str,
+        content: &str,
+    ) -> Result<Value, ProviderHostError> {
+        self.host.call(
+            "comment.add",
+            json!({
+                "resource_type": resource_type,
+                "resource_id": resource_id,
+                "content": content,
+            }),
+        )
+    }
+
     pub fn resolve_stream(
         &self,
         id: &str,

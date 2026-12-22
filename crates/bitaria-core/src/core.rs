@@ -572,6 +572,18 @@ impl BitAriaCore {
         Ok(self.inner.provider.daily_signin()?)
     }
 
+    pub fn comment_add(
+        &self,
+        resource_type: bitaria_protocol::CommentResourceType,
+        resource_id: &str,
+        content: &str,
+    ) -> Result<serde_json::Value, CoreError> {
+        Ok(self
+            .inner
+            .provider
+            .comment_add(resource_type, resource_id, content)?)
+    }
+
     pub fn search(
         &self,
         keywords: &str,
