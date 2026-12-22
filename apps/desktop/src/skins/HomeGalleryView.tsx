@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type UIEvent } from "react";
 import {
   ArrowDownCircle,
   Calendar,
+  Check,
   Disc3,
   Heart,
   HeartPulse,
@@ -44,8 +45,10 @@ interface HomeGalleryViewProps {
   auth: AuthSessionStatus | null;
   playlists: PlaylistSummary[];
   likedIds: Set<string>;
+  downloadedKeys?: Set<string>;
   roamingAppendSeq: number;
   onToggleLike: (track: TrackSummary) => void;
+  onDownloadTrack?: (track: TrackSummary) => void;
   onAddToPlaylist: (track: TrackSummary) => void;
   onOpenComments: (track: TrackSummary) => void;
   onOpenArtist?: (artistId: string) => void;
@@ -64,8 +67,10 @@ export function HomeGalleryView({
   auth,
   playlists,
   likedIds,
+  downloadedKeys,
   roamingAppendSeq,
   onToggleLike,
+  onDownloadTrack,
   onAddToPlaylist,
   onOpenComments,
   onOpenArtist,
@@ -541,7 +546,18 @@ export function HomeGalleryView({
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-medium text-white">{t.title}</div>
-                          <div className="mt-0.5 text-[11px] text-zinc-400">
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-zinc-400">
+                            {downloadedKeys?.has(t.title.trim().toLowerCase()) && (
+                              <span
+                                title="已下载到本地"
+                                className={
+                                  "inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center " +
+                                  "rounded-full bg-sky-500 text-white"
+                                }
+                              >
+                                <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                              </span>
+                            )}
                             <ArtistTextLink
                               artists={t.artists}
                               artistIds={t.artist_ids}
@@ -553,24 +569,22 @@ export function HomeGalleryView({
                       </div>
 
                       <div className="hidden shrink-0 items-center gap-1 group-hover:flex">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onNotice(`正在下载「${t.title}」...`);
-                            void bitariaApi
-                              .downloadTrack(t.id, t.title, t.artists.join(" "))
-                              .then((p) => onNotice(`已下载至 ${p}`))
-                              .catch((err: unknown) => onNotice(`下载失败: ${String(err)}`));
-                          }}
-                          className={
-                            "flex h-7 w-7 items-center justify-center rounded-full " +
-                            "text-zinc-400 hover:bg-white/[0.12] hover:text-white"
-                          }
-                          title="下载到本地"
-                        >
-                          <ArrowDownCircle className="h-4 w-4" />
-                        </button>
+                        {!downloadedKeys?.has(t.title.trim().toLowerCase()) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDownloadTrack?.(t);
+                            }}
+                            className={
+                              "flex h-7 w-7 items-center justify-center rounded-full " +
+                              "text-zinc-400 hover:bg-white/[0.12] hover:text-white"
+                            }
+                            title="下载到本地"
+                          >
+                            <ArrowDownCircle className="h-4 w-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={(e) => {

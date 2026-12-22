@@ -85,6 +85,25 @@ export function App() {
       .catch(() => {});
   }, [activeView]);
 
+  const downloadedKeys = useMemo(
+    () => new Set(localLibrary.tracks.map((t) => t.title.trim().toLowerCase()).filter(Boolean)),
+    [localLibrary.tracks],
+  );
+
+  const handleDownloadTrack = useCallback(
+    (track: TrackSummary) => {
+      setStatusMessage(`正在下载「${track.title}」...`);
+      void bitariaApi
+        .downloadTrack(track.id, track.title, track.artists.join(" / "), track.album, track.cover_url)
+        .then((p) => {
+          setStatusMessage(`已下载至 ${p}`);
+          return bitariaApi.getLocalLibrary().then(setLocalLibrary);
+        })
+        .catch((err: unknown) => setStatusMessage(`下载失败: ${String(err)}`));
+    },
+    [setStatusMessage],
+  );
+
   const localTrackMap = useMemo(() => {
     const map = new Map<string, LocalTrackEntry>();
     for (const track of localLibrary.tracks) {
@@ -490,8 +509,6 @@ export function App() {
       .catch((err: unknown) => setStatusMessage(`${lbl}失败: ${String(err)}`));
   };
 
-  const handleAllowUnblockChange = (enabled: boolean) =>
-    updateToggle(bitariaApi.setAllowUnblock(enabled), "已开启灰歌替换（命中将显著标注）", "已关闭灰歌替换", "切换灰歌替换", enabled);
   const handleScrobbleChange = (enabled: boolean) =>
     updateToggle(bitariaApi.setScrobbleEnabled(enabled), "已开启听歌打卡", "已关闭听歌打卡", "更新打卡设置", enabled);
   const handleCloseToTrayChange = (enabled: boolean) =>
@@ -535,23 +552,12 @@ export function App() {
     runLocalOp(() => bitariaApi.scanLocalLibrary(), (s) => `本地扫描完成 (${s.tracks.length} 首)`, "扫描");
 
   const pluginContextValue: BitAriaPluginContextValue = {
-    progress,
-    queue,
-    settings,
-    lyric,
-    availableQualities,
-    localTrackMap,
-    likedIds,
-    nowPlayingOpen,
+    progress, queue, settings, lyric, availableQualities, localTrackMap, likedIds, nowPlayingOpen,
     actions: {
       togglePlay: () => {
-        if (progress.phase.state === "playing") {
-          runTransport(bitariaApi.pausePlayback(), "暂停播放");
-        } else if (progress.phase.state === "paused") {
-          runTransport(bitariaApi.resumePlayback(), "恢复播放");
-        } else if (queue.items.length > 0) {
-          runTransport(bitariaApi.playQueueIndex(queue.current_index ?? 0), "开始播放");
-        }
+        if (progress.phase.state === "playing") runTransport(bitariaApi.pausePlayback(), "暂停播放");
+        else if (progress.phase.state === "paused") runTransport(bitariaApi.resumePlayback(), "恢复播放");
+        else if (queue.items.length > 0) runTransport(bitariaApi.playQueueIndex(queue.current_index ?? 0), "开始播放");
       },
       pause: () => runTransport(bitariaApi.pausePlayback(), "暂停播放"),
       resume: () => runTransport(bitariaApi.resumePlayback(), "恢复播放"),
@@ -563,12 +569,9 @@ export function App() {
       setShowAiQualities: handleShowAiQualitiesChange,
       cyclePlayMode: handleCyclePlayMode,
       toggleLike: handleToggleLike,
-      openComments: (track) =>
-        handleOpenComments({
-          resourceType: track.is_podcast ? "podcast" : "track",
-          resourceId: track.id,
-          title: track.title,
-        }),
+      openComments: (track) => handleOpenComments({
+        resourceType: track.is_podcast ? "podcast" : "track", resourceId: track.id, title: track.title,
+      }),
       addToPlaylist: (track) => setModal({ mode: "add_track", tracks: [track] }),
       startIntelligence: handleStartIntelligenceFromTrack,
       openListenTogether: handleOpenListenTogether,
@@ -581,15 +584,9 @@ export function App() {
 
   const isDiscoverSection = activeView === "recommend" || activeView === "toplists" || activeView === "podcast";
   const isDownloadsSection = activeView === "downloads" || activeView === "local" || activeView === "cloud";
-  const discoverTabs: Array<{ id: Exclude<NavView, "playlist_detail">; label: string }> = [
-    { id: "recommend", label: "推荐歌单" },
-    { id: "toplists", label: "官方排行榜" },
-    { id: "podcast", label: "播客电台" },
-  ];
-  const downloadTabs: Array<{ id: Exclude<NavView, "playlist_detail">; label: string }> = [
-    { id: "downloads", label: "本地与已下载" },
-    { id: "cloud", label: "我的音乐云盘" },
-  ];
+  const subTabs: Array<{ id: Exclude<NavView, "playlist_detail">; label: string }> = isDiscoverSection
+    ? [{ id: "recommend", label: "推荐歌单" }, { id: "toplists", label: "官方排行榜" }, { id: "podcast", label: "播客电台" }]
+    : [{ id: "downloads", label: "本地与已下载" }, { id: "cloud", label: "我的音乐云盘" }];
 
   return (
     <BitAriaPluginProvider
@@ -628,7 +625,7 @@ export function App() {
                 }
               >
                 <div className="flex items-center gap-1.5">
-                  {(isDiscoverSection ? discoverTabs : downloadTabs).map((tab) => {
+                  {subTabs.map((tab) => {
                     const active =
                       tab.id === "downloads"
                         ? activeView === "downloads" || activeView === "local"
@@ -657,8 +654,10 @@ export function App() {
                 auth={auth}
                 playlists={userPlaylists}
                 likedIds={likedIds}
+                downloadedKeys={downloadedKeys}
                 roamingAppendSeq={roamingAppendSeq}
                 onToggleLike={handleToggleLike}
+                onDownloadTrack={handleDownloadTrack}
                 onAddToPlaylist={(track) => setModal({ mode: "add_track", tracks: [track] })}
                 onOpenComments={(track) =>
                   handleOpenComments({
@@ -712,7 +711,6 @@ export function App() {
                 localBusy={localBusy}
                 onQualityChange={handleQualityChange}
                 onShowAiQualitiesChange={handleShowAiQualitiesChange}
-                onAllowUnblockChange={handleAllowUnblockChange}
                 onScrobbleChange={handleScrobbleChange}
                 onCloseToTrayChange={handleCloseToTrayChange}
                 onGlobalMediaKeysChange={handleGlobalMediaKeysChange}
@@ -728,7 +726,9 @@ export function App() {
                 playlistRefreshSeq={playlistRefreshSeq}
                 auth={auth}
                 likedIds={likedIds}
+                downloadedKeys={downloadedKeys}
                 onToggleLike={handleToggleLike}
+                onDownloadTrack={handleDownloadTrack}
                 onOpenComments={handleOpenComments}
                 onPlayTracks={handlePlayTracks}
                 onEnqueueItem={handleEnqueueItem}

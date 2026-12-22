@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 interface ArtistTextLinkProps {
   artists: string[];
@@ -14,17 +15,30 @@ export function ArtistTextLink({
   onSelectArtist,
 }: ArtistTextLinkProps) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLSpanElement | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        menuRef.current !== null &&
+        !menuRef.current.contains(target) &&
+        btnRef.current !== null &&
+        !btnRef.current.contains(target)
+      ) {
         setOpen(false);
       }
     };
+    const onScroll = () => setOpen(false);
     window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("scroll", onScroll, true);
+    };
   }, [open]);
 
   const pairs = artists
@@ -38,49 +52,61 @@ export function ArtistTextLink({
   }
 
   return (
-    <span ref={rootRef} className="relative inline-block max-w-full align-bottom">
+    <span className="inline-block max-w-full align-bottom">
       <button
+        ref={btnRef}
         type="button"
         onClick={(e) => {
           e.stopPropagation();
           if (selectable.length === 1) {
             onSelectArtist(selectable[0].id);
-          } else {
-            setOpen((v) => !v);
+            return;
           }
+          if (!open && btnRef.current) {
+            const rect = btnRef.current.getBoundingClientRect();
+            const left = Math.min(rect.left, window.innerWidth - 210);
+            const top = Math.min(rect.bottom + 6, window.innerHeight - 160);
+            setPos({ left: Math.max(8, left), top });
+          }
+          setOpen((v) => !v);
         }}
         className={`max-w-full truncate text-left hover:underline ${className}`}
       >
         {label}
       </button>
 
-      {open && selectable.length > 1 && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className={
-            "absolute left-0 top-full z-50 mt-1.5 min-w-[168px] max-w-[240px] rounded-xl " +
-            "border border-white/12 bg-zinc-950/96 p-1.5 text-xs shadow-2xl backdrop-blur-xl"
-          }
-        >
-          <div className="px-2 py-1 text-[10px] text-zinc-500">选择要查看的歌手</div>
-          {selectable.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onSelectArtist(item.id);
-              }}
-              className={
-                "block w-full truncate rounded-lg px-2.5 py-1.5 text-left " +
-                "text-zinc-200 hover:bg-white/[0.1] hover:text-white"
-              }
-            >
-              {item.name}
-            </button>
-          ))}
-        </div>
-      )}
+      {open &&
+        selectable.length > 1 &&
+        createPortal(
+          <div
+            ref={menuRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{ left: pos.left, top: pos.top }}
+            className={
+              "fixed z-[95] min-w-[168px] max-w-[240px] rounded-2xl border border-white/12 " +
+              "bg-[var(--ba-bg-elevated)]/96 p-1.5 text-xs shadow-2xl backdrop-blur-2xl"
+            }
+          >
+            {selectable.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpen(false);
+                  onSelectArtist(item.id);
+                }}
+                className={
+                  "block w-full truncate rounded-xl px-3 py-2 text-left " +
+                  "text-[var(--ba-text-primary)] hover:bg-white/[0.1]"
+                }
+              >
+                {item.name}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }

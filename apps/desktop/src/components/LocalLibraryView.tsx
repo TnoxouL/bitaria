@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { FileAudio, FolderPlus, HardDriveDownload, RefreshCw, Search, X } from "lucide-react";
+import { FileAudio, FolderPlus, HardDriveDownload, ListPlus, Play, RefreshCw, Search, X } from "lucide-react";
 import { bitariaApi } from "../api";
 import type {
   LocalAlbumGroup,
@@ -111,68 +111,98 @@ export function LocalLibraryView({
     }
   }
 
+  function renderTrackTableHeader() {
+    return (
+      <div
+        className={
+          "grid grid-cols-[36px_minmax(0,1fr)_minmax(100px,22%)_minmax(136px,22%)_52px] " +
+          "items-center gap-3 border-b border-white/[0.06] px-3 pb-2 pt-1 text-[11px] font-medium text-zinc-500"
+        }
+      >
+        <span className="text-center">#</span>
+        <span>标题</span>
+        <span>专辑</span>
+        <span>音频规格</span>
+        <span className="text-right">时长</span>
+      </div>
+    );
+  }
+
   function renderTrackRow(track: LocalTrackEntry, idx: number, list: LocalTrackEntry[]) {
-    const rateLabel = track.sample_rate_hz !== null ? formatSampleRate(track.sample_rate_hz) : "--";
-    const depthLabel = track.bit_depth !== null ? formatBitDepth(track.bit_depth) : "--";
+    const rateLabel = track.sample_rate_hz !== null ? formatSampleRate(track.sample_rate_hz) : "";
+    const depthLabel = track.bit_depth !== null ? formatBitDepth(track.bit_depth) : "";
+    const specText = [rateLabel, depthLabel].filter(Boolean).join(" / ");
     return (
       <div
         key={track.path}
-        onDoubleClick={() => onPlayLocalTracks(list, idx)}
-        className="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs transition hover:bg-white/[0.06]"
+        onClick={() => onPlayLocalTracks(list, idx)}
+        className={
+          "group grid cursor-pointer grid-cols-[36px_minmax(0,1fr)_minmax(100px,22%)_minmax(136px,22%)_52px] " +
+          "items-center gap-3 rounded-xl px-3 py-2 text-xs transition hover:bg-white/[0.07]"
+        }
       >
-        <span className="w-7 shrink-0 text-center font-mono text-[11px] tabular-nums text-zinc-500">
-          {track.track_number ?? idx + 1}
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="truncate font-medium text-zinc-100">{track.title}</span>
-            <span
-              className={
-                "shrink-0 rounded-md border border-teal-500/30 bg-teal-500/10 " +
-                "px-1.5 py-0.5 font-mono text-[10px] uppercase text-teal-400"
-              }
-            >
-              {track.format}
-            </span>
-          </div>
-          <div className="mt-0.5 truncate text-[11px] text-zinc-400">
-            {track.artists.join(" / ") || "未知艺人"} · {track.album || "未知专辑"}
-          </div>
-        </div>
-
-        <div className="hidden shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums text-zinc-400 md:flex">
-          <span>
-            {rateLabel} / {depthLabel}
+        <div className="flex h-7 w-7 items-center justify-center">
+          <span className="font-mono text-[11px] tabular-nums text-zinc-500 group-hover:hidden">
+            {String(track.track_number ?? idx + 1).padStart(2, "0")}
           </span>
-          <span className="opacity-40">·</span>
-          <span>{formatFileSize(track.file_size_bytes)}</span>
+          <Play className="hidden h-3.5 w-3.5 text-white group-hover:block" fill="currentColor" />
         </div>
 
-        <span className="w-12 shrink-0 text-right font-mono text-[11px] tabular-nums text-zinc-400">
-          {formatDurationMs(track.duration_ms)}
-        </span>
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-white/[0.06]">
+              {track.cover_data_url ? (
+                <img src={track.cover_data_url} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-zinc-500">
+                  <DiscIcon size={18} />
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium text-zinc-100">{track.title}</div>
+              <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                {track.artists.join(" / ") || "未知艺人"}
+              </div>
+            </div>
+          </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onPlayLocalTracks(list, idx)}
+            title="加入播放队列"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEnqueueItem(localTrackToPlayableItem(track));
+            }}
             className={
-              "ba-btn flex items-center gap-1 rounded-full bg-sky-600 px-3 py-1 " +
-              "text-[11px] font-medium text-white hover:bg-sky-500"
+              "hidden h-7 w-7 shrink-0 items-center justify-center rounded-full " +
+              "text-zinc-400 hover:bg-white/[0.12] hover:text-white group-hover:flex"
             }
           >
-            <PlayIcon size={11} />
-            <span>播放</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onEnqueueItem(localTrackToPlayableItem(track))}
-            className="ba-btn rounded-full bg-white/[0.07] px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/[0.14]"
-          >
-            + 队列
+            <ListPlus className="h-3.5 w-3.5" />
           </button>
         </div>
+
+        <span className="truncate text-zinc-400">{track.album || "未知专辑"}</span>
+
+        <div className="flex min-w-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-zinc-400">
+          <span
+            className={
+              "shrink-0 rounded-md border border-teal-500/30 bg-teal-500/12 " +
+              "px-1.5 py-0.5 font-semibold uppercase text-teal-400"
+            }
+          >
+            {track.format}
+          </span>
+          <span className="truncate">
+            {specText ? `${specText} · ` : ""}
+            {formatFileSize(track.file_size_bytes)}
+          </span>
+        </div>
+
+        <span className="text-right font-mono text-[11px] tabular-nums text-zinc-400">
+          {formatDurationMs(track.duration_ms)}
+        </span>
       </div>
     );
   }
@@ -340,7 +370,7 @@ export function LocalLibraryView({
                 )}
               </div>
 
-              <div className="squircle-card surface-card divide-y divide-white/[0.05] p-2">
+              <div className="squircle-card surface-card p-2">
                 {filteredTracks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center gap-2 py-14 text-xs text-zinc-400">
                     <MusicNoteIcon size={24} className="opacity-45" />
@@ -351,7 +381,12 @@ export function LocalLibraryView({
                     </p>
                   </div>
                 ) : (
-                  filteredTracks.map((track, idx) => renderTrackRow(track, idx, filteredTracks))
+                  <div>
+                    {renderTrackTableHeader()}
+                    <div className="mt-1 space-y-0.5">
+                      {filteredTracks.map((track, idx) => renderTrackRow(track, idx, filteredTracks))}
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
@@ -433,31 +468,40 @@ export function LocalLibraryView({
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                {snapshot.albums.map((alb) => (
-                  <button
-                    key={alb.key}
-                    type="button"
-                    onClick={() => setSelectedAlbumKey(alb.key)}
-                    className={
-                      "squircle-card surface-card group flex flex-col p-3.5 " +
-                      "text-left transition hover:bg-white/[0.08]"
-                    }
-                  >
-                    <div
+                {snapshot.albums.map((alb) => {
+                  const cover = alb.tracks.find((t) => t.cover_data_url)?.cover_data_url ?? null;
+                  return (
+                    <button
+                      key={alb.key}
+                      type="button"
+                      onClick={() => setSelectedAlbumKey(alb.key)}
                       className={
-                        "mb-3 flex aspect-square w-full items-center justify-center " +
-                        "rounded-2xl bg-white/[0.05] text-zinc-500 transition group-hover:text-sky-400"
+                        "squircle-card surface-card group flex flex-col p-3.5 " +
+                        "text-left transition hover:bg-white/[0.08]"
                       }
                     >
-                      <DiscIcon size={40} />
-                    </div>
-                    <div className="truncate text-xs font-semibold text-zinc-100">{alb.title}</div>
-                    <div className="mt-0.5 truncate text-[11px] text-zinc-400">{alb.album_artist ?? "未知艺人"}</div>
-                    <div className="mt-1.5 text-[10px] tabular-nums text-zinc-500">
-                      {alb.track_count} 首 · {formatDurationMs(alb.total_duration_ms)}
-                    </div>
-                  </button>
-                ))}
+                      <div
+                        className={
+                          "mb-3 flex aspect-square w-full items-center justify-center overflow-hidden " +
+                          "rounded-2xl bg-white/[0.05] text-zinc-500 transition group-hover:text-sky-400"
+                        }
+                      >
+                        {cover ? (
+                          <img src={cover} alt={alb.title} className="h-full w-full object-cover" />
+                        ) : (
+                          <DiscIcon size={40} />
+                        )}
+                      </div>
+                      <div className="truncate text-xs font-semibold text-zinc-100">{alb.title}</div>
+                      <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                        {alb.album_artist ?? "未知艺人"}
+                      </div>
+                      <div className="mt-1.5 text-[10px] tabular-nums text-zinc-500">
+                        {alb.track_count} 首 · {formatDurationMs(alb.total_duration_ms)}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             ))}
 

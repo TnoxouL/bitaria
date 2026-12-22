@@ -29,7 +29,6 @@ interface SettingsViewProps {
   localBusy: boolean;
   onQualityChange: (tier: AudioQualityTier) => void;
   onShowAiQualitiesChange: (enabled: boolean) => void;
-  onAllowUnblockChange: (enabled: boolean) => void;
   onScrobbleChange: (enabled: boolean) => void;
   onCloseToTrayChange: (enabled: boolean) => void;
   onGlobalMediaKeysChange: (enabled: boolean) => void;
@@ -107,7 +106,6 @@ export function SettingsView({
   localBusy,
   onQualityChange,
   onShowAiQualitiesChange,
-  onAllowUnblockChange,
   onScrobbleChange,
   onCloseToTrayChange,
   onGlobalMediaKeysChange,
@@ -545,12 +543,6 @@ export function SettingsView({
                 "开启后展示高清臻音、沉浸环绕声、全景声、杜比与超清母带",
                 settings.show_ai_qualities,
                 onShowAiQualitiesChange,
-              )}
-              {renderToggleRow(
-                "允许灰歌第三方音源替换",
-                "版权受限曲目尝试启用替代音源，命中时会在状态栏标注",
-                settings.allow_unblock,
-                onAllowUnblockChange,
               )}
             </section>
 

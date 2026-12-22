@@ -9,7 +9,7 @@ import { ArtistTextLink } from "./ArtistTextLink";
 import { SearchCardGrid } from "../skins/SearchCardGrid";
 import type { CommentTarget } from "./CommentsPanel";
 import { RoamingModeBar } from "./RoamingModeBar";
-import { ArrowDownCircle, HeartPulse } from "lucide-react";
+import { ArrowDownCircle, Check, HeartPulse } from "lucide-react";
 import {
   CommentIcon, DiscIcon, EditIcon, HeartIcon, MusicNoteIcon, PlayIcon, PlusIcon, RefreshIcon, TrashIcon,
 } from "./Icons";
@@ -30,7 +30,9 @@ interface LibraryPanelProps {
   playlistRefreshSeq: number;
   auth: AuthSessionStatus | null;
   likedIds: Set<string>;
+  downloadedKeys?: Set<string>;
   onToggleLike: (track: TrackSummary) => void;
+  onDownloadTrack?: (track: TrackSummary) => void;
   onOpenComments: (target: CommentTarget) => void;
   onPlayTracks: (tracks: TrackSummary[], startIndex: number) => void;
   onEnqueueItem: (item: PlayableItem) => void;
@@ -49,6 +51,8 @@ const CLS_SUBTLE_BTN =
 const CLS_DANGER_BTN =
   "flex items-center gap-1 rounded-full bg-rose-500/15 px-3.5 py-1.5 text-xs " +
   "text-rose-300 transition hover:bg-rose-500/25";
+const CLS_DL_BADGE =
+  "inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-sky-500 text-white";
 const CLS_THUMB_EMPTY =
   "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-500";
 const CLS_INPUT =
@@ -73,7 +77,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
   const {
     navRequest, playlistRefreshSeq, auth, likedIds, onToggleLike, onOpenComments,
     onPlayTracks, onAddToPlaylist, onEditPlaylist, onDeletePlaylist,
-    onPlaylistMutated, onNotice,
+    onPlaylistMutated, onNotice, downloadedKeys, onDownloadTrack,
   } = props;
   const [tracks, setTracks] = useState<TrackSummary[]>([]);
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
@@ -95,10 +99,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
   );
 
   const clearDetails = useCallback(() => {
-    setAlbums([]);
-    setActiveArtist(null);
-    setActiveAlbum(null);
-    setActivePlaylist(null);
+    setAlbums([]); setActiveArtist(null); setActiveAlbum(null); setActivePlaylist(null);
   }, []);
 
   const applyView = useCallback(
@@ -678,7 +679,12 @@ export function LibraryPanel(props: LibraryPanelProps) {
                             </span>
                           )}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-zinc-400">
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-zinc-400">
+                          {downloadedKeys?.has(track.title.trim().toLowerCase()) && (
+                            <span title="已下载到本地" className={CLS_DL_BADGE}>
+                              <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                            </span>
+                          )}
                           <ArtistTextLink
                             artists={track.artists}
                             artistIds={track.artist_ids}
@@ -689,21 +695,16 @@ export function LibraryPanel(props: LibraryPanelProps) {
                       </div>
                     </div>
                     <div className="hidden shrink-0 items-center gap-1 group-hover:flex">
-                      <button
-                        type="button"
-                        title="下载到本地"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNotice(`正在下载「${track.title}」...`);
-                          void bitariaApi
-                            .downloadTrack(track.id, track.title, track.artists.join(" "))
-                            .then((p) => onNotice(`已下载至 ${p}`))
-                            .catch((err: unknown) => onNotice(`下载失败: ${String(err)}`));
-                        }}
-                        className={CLS_HOVER_ICON}
-                      >
-                        <ArrowDownCircle className="h-4 w-4" />
-                      </button>
+                      {!downloadedKeys?.has(track.title.trim().toLowerCase()) && (
+                        <button
+                          type="button"
+                          title="下载到本地"
+                          onClick={(e) => { e.stopPropagation(); onDownloadTrack?.(track); }}
+                          className={CLS_HOVER_ICON}
+                        >
+                          <ArrowDownCircle className="h-4 w-4" />
+                        </button>
+                      )}
                       {activePlaylist !== null && (
                         <button
                           type="button"
