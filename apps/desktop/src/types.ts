@@ -177,6 +177,7 @@ export interface TrackQualityOption {
   sample_rate_hz: number | null;
   bitrate_bps: number | null;
   size_bytes: number | null;
+  is_ai_remaster: boolean;
 }
 
 export type PlayableItem =

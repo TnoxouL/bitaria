@@ -146,6 +146,8 @@ pub struct TrackQualityOption {
     pub sample_rate_hz: Option<u32>,
     pub bitrate_bps: Option<u32>,
     pub size_bytes: Option<u64>,
+    #[serde(default)]
+    pub is_ai_remaster: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

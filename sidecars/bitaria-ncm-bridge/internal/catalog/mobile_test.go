@@ -218,11 +218,11 @@ func TestTrackQualitiesReturnsOnlyAvailablePureTiers(t *testing.T) {
 		_, _ = w.Write([]byte(`{
 			"code":200,
 			"data":{
-				"l":{"br":128000,"size":4000000,"sr":44100},
-				"sq":{"br":948000,"size":34000000,"sr":44100},
+				"l":{"br":128000,"size":4000000,"sr":44100,"vd":-52333.0},
+				"sq":{"br":948000,"size":34000000,"sr":44100,"vd":-56815.0},
 				"hr":null,
-				"jm":{"br":5532000,"size":203000000,"sr":192000},
-				"je":{"br":3123000,"size":115000000,"sr":96000}
+				"jm":{"br":5532000,"size":203000000,"sr":192000,"vd":-9.6428},
+				"je":{"br":3123000,"size":115000000,"sr":96000,"vd":-9.6314}
 			}
 		}`))
 	})
@@ -240,6 +240,12 @@ func TestTrackQualitiesReturnsOnlyAvailablePureTiers(t *testing.T) {
 	if opts[0].Tier != "standard" || opts[1].Tier != "lossless" ||
 		opts[2].Tier != "jyeffect" || opts[3].Tier != "jymaster" {
 		t.Fatalf("unexpected tiers: %+v", opts)
+	}
+	if opts[1].IsAiRemaster {
+		t.Fatalf("expected lossless to be native, got %+v", opts[1])
+	}
+	if !opts[2].IsAiRemaster || !opts[3].IsAiRemaster {
+		t.Fatalf("expected jyeffect and upsampled jymaster to be AI remasters, got %+v", opts)
 	}
 	if opts[3].SampleRateHz == nil || *opts[3].SampleRateHz != 192000 {
 		t.Fatalf("expected 192000 Hz for jymaster, got %+v", opts[3])

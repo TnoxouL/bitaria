@@ -308,6 +308,7 @@ type TrackQualityOption struct {
 	SampleRateHz *uint32 `json:"sample_rate_hz"`
 	BitrateBps   *uint32 `json:"bitrate_bps"`
 	SizeBytes    *uint64 `json:"size_bytes"`
+	IsAiRemaster bool    `json:"is_ai_remaster"`
 }
 
 type AlbumSummary struct {

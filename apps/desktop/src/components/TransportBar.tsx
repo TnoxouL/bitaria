@@ -35,7 +35,13 @@ const FALLBACK_TIERS: AudioQualityTier[] = [
   "jymaster",
 ];
 
-const AI_ENHANCED_TIERS = new Set<AudioQualityTier>(["jyeffect", "sky", "vivid", "dolby"]);
+const FALLBACK_AI_TIERS = new Set<AudioQualityTier>([
+  "jyeffect",
+  "sky",
+  "vivid",
+  "dolby",
+  "jymaster",
+]);
 
 const TIER_BIT_DEPTH_HINT: Partial<Record<AudioQualityTier, string>> = {
   lossless: "16-bit",
@@ -45,7 +51,13 @@ const TIER_BIT_DEPTH_HINT: Partial<Record<AudioQualityTier, string>> = {
 };
 
 function formatQualityOptionLabel(opt: TrackQualityOption): string {
-  const parts: string[] = [TIER_LABELS[opt.tier]];
+  const originTag = opt.is_ai_remaster
+    ? "[AI]"
+    : opt.tier === "lossless" || opt.tier === "hires" || opt.tier === "jymaster"
+      ? "[原生]"
+      : "";
+  const title = originTag !== "" ? `${TIER_LABELS[opt.tier]} ${originTag}` : TIER_LABELS[opt.tier];
+  const parts: string[] = [title];
   const bitHint = TIER_BIT_DEPTH_HINT[opt.tier];
   if (opt.sample_rate_hz !== null && opt.sample_rate_hz > 0) {
     const khz = opt.sample_rate_hz / 1000;
@@ -54,12 +66,7 @@ function formatQualityOptionLabel(opt: TrackQualityOption): string {
   } else if (bitHint !== undefined) {
     parts.push(bitHint);
   }
-  if (
-    bitHint === undefined &&
-    opt.bitrate_bps !== null &&
-    opt.bitrate_bps > 0 &&
-    !AI_ENHANCED_TIERS.has(opt.tier)
-  ) {
+  if (bitHint === undefined && opt.bitrate_bps !== null && opt.bitrate_bps > 0 && !opt.is_ai_remaster) {
     parts.push(`${Math.round(opt.bitrate_bps / 1000)} kbps`);
   }
   if (opt.size_bytes !== null && opt.size_bytes > 0) {
@@ -174,10 +181,10 @@ export function TransportBar({
 
   const visibleQualities =
     availableQualities !== null
-      ? availableQualities.filter((opt) => showAiQualities || !AI_ENHANCED_TIERS.has(opt.tier))
+      ? availableQualities.filter((opt) => showAiQualities || !opt.is_ai_remaster)
       : null;
   const visibleFallbackTiers = FALLBACK_TIERS.filter(
-    (tier) => showAiQualities || !AI_ENHANCED_TIERS.has(tier),
+    (tier) => showAiQualities || !FALLBACK_AI_TIERS.has(tier),
   );
   const selectedTier =
     visibleQualities !== null && visibleQualities.length > 0

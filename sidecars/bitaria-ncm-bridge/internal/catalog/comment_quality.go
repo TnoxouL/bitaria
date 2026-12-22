@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"strings"
 
 	"bitaria/ncm-bridge/internal/contract"
@@ -222,9 +223,32 @@ type TrackQualitiesParams struct {
 }
 
 type upstreamQualitySpec struct {
-	Br   int64 `json:"br"`
-	Size int64 `json:"size"`
-	Sr   int64 `json:"sr"`
+	Br   int64   `json:"br"`
+	Size int64   `json:"size"`
+	Sr   int64   `json:"sr"`
+	Vd   float64 `json:"vd"`
+}
+
+func detectAiRemaster(
+	tier string,
+	spec *upstreamQualitySpec,
+	nativeMaxSR int64,
+	hasLegacyNativeVd bool,
+) bool {
+	switch tier {
+	case "jyeffect", "sky", "vivid", "dolby":
+		return true
+	case "jymaster":
+		if hasLegacyNativeVd && spec.Vd != 0 && math.Abs(spec.Vd) < 200 {
+			return true
+		}
+		if nativeMaxSR > 0 && spec.Sr > nativeMaxSR {
+			return true
+		}
+		return false
+	default:
+		return false
+	}
 }
 
 func (s *Service) handleTrackQualities(
@@ -282,6 +306,26 @@ func (s *Service) TrackQualities(
 		{"dolby", env.Data.Db},
 		{"jymaster", env.Data.Jm},
 	}
+	nativeMaxSR := int64(0)
+	hasLegacyNativeVd := false
+	for _, nativeSpec := range []*upstreamQualitySpec{
+		env.Data.Hr,
+		env.Data.Sq,
+		env.Data.H,
+		env.Data.M,
+		env.Data.L,
+	} {
+		if nativeSpec == nil {
+			continue
+		}
+		if nativeSpec.Sr > nativeMaxSR {
+			nativeMaxSR = nativeSpec.Sr
+		}
+		if math.Abs(nativeSpec.Vd) >= 1000 {
+			hasLegacyNativeVd = true
+		}
+	}
+
 	out := make([]contract.TrackQualityOption, 0, len(candidates))
 	for _, c := range candidates {
 		if c.spec == nil {
@@ -302,6 +346,7 @@ func (s *Service) TrackQualities(
 			SampleRateHz: srPtr,
 			BitrateBps:   brPtr,
 			SizeBytes:    positiveUint64Ptr(c.spec.Size),
+			IsAiRemaster: detectAiRemaster(c.tier, c.spec, nativeMaxSR, hasLegacyNativeVd),
 		})
 	}
 	return out, nil
