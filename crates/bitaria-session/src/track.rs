@@ -204,6 +204,7 @@ impl ActiveTrackState {
         self.staged_write_pos = 0;
         self.decoder_eof = false;
         self.deferred_decoder_error = None;
+        self.preload_window_notified = false;
         self.zero_write_since = None;
     }
 

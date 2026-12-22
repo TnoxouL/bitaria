@@ -97,10 +97,15 @@ impl SessionEngine {
     }
 
     fn cleanup_all(&mut self) {
-        self.next_slot.clear();
         if let Some(mut active) = self.active.take() {
             active.shutdown();
         }
+        if self.has_configured_sink {
+            let _ = self.sink.flush();
+            let _ = self.sink.pause();
+            self.has_configured_sink = false;
+        }
+        self.next_slot.clear();
     }
 
     fn has_pending_commands(&mut self) -> bool {
@@ -214,10 +219,10 @@ impl SessionEngine {
         source: SessionMediaSource,
         start_offset_ms: Option<u64>,
     ) -> Result<(), SessionError> {
-        self.next_slot.clear();
         if let Some(mut old_active) = self.active.take() {
             old_active.shutdown();
         }
+        self.next_slot.clear();
 
         let start_ms = start_offset_ms.unwrap_or(0);
         self.phase = PlaybackPhase::Loading;
@@ -415,15 +420,15 @@ impl SessionEngine {
     }
 
     fn cmd_stop(&mut self) -> Result<(), SessionError> {
-        self.next_slot.clear();
         if let Some(mut old_active) = self.active.take() {
             old_active.shutdown();
         }
 
+        let mut sink_err: Option<OutputError> = None;
         if self.has_configured_sink {
             match self.sink.flush() {
                 Ok(_) | Err(OutputError::StreamNotConfigured) => {}
-                Err(err) => return Err(SessionError::Output(err)),
+                Err(err) => sink_err = Some(err),
             }
             match self.sink.pause() {
                 Ok(sp) => {
@@ -433,18 +438,29 @@ impl SessionEngine {
                     self.signal_path =
                         synthesize_signal_path(self.sink.refresh_signal_path(), None, None);
                 }
-                Err(err) => return Err(SessionError::Output(err)),
+                Err(err) => {
+                    if sink_err.is_none() {
+                        sink_err = Some(err);
+                    }
+                    self.signal_path =
+                        synthesize_signal_path(self.sink.refresh_signal_path(), None, None);
+                }
             }
         } else {
             self.signal_path = synthesize_signal_path(self.sink.refresh_signal_path(), None, None);
         }
 
+        self.next_slot.clear();
         self.phase = PlaybackPhase::Stopped;
         self.current_item = None;
         self.position_ms = 0;
         self.duration_ms = None;
         self.publish_progress(false);
-        Ok(())
+
+        match sink_err {
+            Some(err) => Err(SessionError::Output(err)),
+            None => Ok(()),
+        }
     }
 
     fn cmd_preload_next(
