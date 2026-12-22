@@ -116,13 +116,12 @@ func (s *Server) dispatchWithErr(ctx context.Context, rawLine []byte) (contract.
 	if trimmed[0] != '{' {
 		return contract.NewErrorResponse(0, contract.ErrCodeInvalidRequest, "jsonrpc request must be an object"), nil
 	}
-	var idProbe struct {
-		ID uint64 `json:"id"`
-	}
-	_ = json.Unmarshal(trimmed, &idProbe)
-
 	var req contract.JsonRpcRequest
 	if err := json.Unmarshal(trimmed, &req); err != nil {
+		var idProbe struct {
+			ID uint64 `json:"id"`
+		}
+		_ = json.Unmarshal(trimmed, &idProbe)
 		msg := "malformed jsonrpc request: " + err.Error()
 		return contract.NewErrorResponse(idProbe.ID, contract.ErrCodeInvalidRequest, msg), nil
 	}
@@ -162,8 +161,15 @@ func invokeSafely(ctx context.Context, fn HandlerFunc, params json.RawMessage) (
 }
 
 type syncLineWriter struct {
-	mu  sync.Mutex
-	out io.Writer
+	mu     sync.Mutex
+	out    io.Writer
+	closed bool
+}
+
+func (w *syncLineWriter) close() {
+	w.mu.Lock()
+	w.closed = true
+	w.mu.Unlock()
 }
 
 func (w *syncLineWriter) writeResponse(resp contract.JsonRpcResponse) error {
@@ -179,6 +185,9 @@ func (w *syncLineWriter) writeResponse(resp contract.JsonRpcResponse) error {
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.closed {
+		return nil
+	}
 	written := 0
 	for written < len(encoded) {
 		n, writeErr := w.out.Write(encoded[written:])
@@ -229,7 +238,16 @@ func (s *Server) ServeStdio(ctx context.Context, in io.Reader, out io.Writer) er
 	scanErr := scanner.Err()
 	eofReached.Store(true)
 	cancel()
-	wg.Wait()
+	waitCh := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(waitCh)
+	}()
+	select {
+	case <-waitCh:
+	case <-time.After(200 * time.Millisecond):
+		writer.close()
+	}
 
 	if scanErr != nil {
 		return scanErr
@@ -281,9 +299,14 @@ func (s *Server) ServeDebugHTTP(ctx context.Context, addr string) error {
 	httpSrv := &http.Server{
 		Handler:           s.HTTPHandler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext: func(net.Listener) context.Context {
+			return ctx
+		},
 	}
 	done := make(chan struct{})
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		select {
 		case <-ctx.Done():
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -294,6 +317,7 @@ func (s *Server) ServeDebugHTTP(ctx context.Context, addr string) error {
 	}()
 	serveErr := httpSrv.Serve(ln)
 	close(done)
+	<-shutdownDone
 	if errors.Is(serveErr, http.ErrServerClosed) && ctx.Err() != nil {
 		return nil
 	}

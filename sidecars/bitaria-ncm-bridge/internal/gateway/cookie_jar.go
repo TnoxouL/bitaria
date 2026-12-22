@@ -74,6 +74,9 @@ func NewSessionCookieJar() *SessionCookieJar {
 
 func InitGlobalJar() *SessionCookieJar {
 	globalJarOnce.Do(func() {
+		if util.HTTPClientTimeout <= 0 {
+			util.HTTPClientTimeout = 15 * time.Second
+		}
 		jar := NewSessionCookieJar()
 		util.SetGlobalCookieJar(jar)
 		if strings.TrimSpace(util.CheckSDeviceId(jar)) == "" {
@@ -247,8 +250,10 @@ func (j *SessionCookieJar) ImportCookieSnapshot(raw string) error {
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	preservedDeviceID := j.readCookieValueLocked(sDeviceIDCookieName)
+	j.resetStoreLocked()
 	j.writeNeteasePairsLocked(pairs)
-	j.ensureSDeviceIDLocked("")
+	j.ensureSDeviceIDLocked(preservedDeviceID)
 	return nil
 }
 
