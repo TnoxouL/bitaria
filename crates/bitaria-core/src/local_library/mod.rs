@@ -1,6 +1,7 @@
 mod aggregate;
 mod containers;
 mod mp4_ogg;
+pub mod tag_io;
 mod tags;
 
 use std::collections::HashSet;
@@ -37,6 +38,8 @@ pub struct LocalTrackEntry {
     pub bit_depth: Option<u16>,
     pub channels: Option<u16>,
     pub file_size_bytes: u64,
+    #[serde(default)]
+    pub cover_data_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -314,5 +317,6 @@ fn parse_audio_file(
         bit_depth: parsed.bit_depth,
         channels: parsed.channels,
         file_size_bytes,
+        cover_data_url: tag_io::extract_embedded_cover_data_url(path),
     })
 }

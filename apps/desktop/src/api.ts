@@ -249,6 +249,7 @@ export const bitariaApi = {
     audioCacheMaxMb?: number;
     reduceMotion?: boolean;
     uiFontFamily?: string;
+    downloadNamingFormat?: string;
   }): Promise<PlaybackSettings> => invoke("update_general_settings", patch),
   dailySignin: (): Promise<{
     ok: boolean;
@@ -261,7 +262,12 @@ export const bitariaApi = {
     resourceId: string,
     content: string,
   ): Promise<unknown> => invoke("comment_add", { resourceType, resourceId, content }),
-  downloadTrack: (trackId: string, title: string, artist: string): Promise<string> =>
-    invoke("download_track", { trackId, title, artist }),
+  downloadTrack: (
+    trackId: string,
+    title: string,
+    artist: string,
+    album?: string,
+    coverUrl?: string | null,
+  ): Promise<string> => invoke("download_track", { trackId, title, artist, album, coverUrl }),
   fetchImageDataUrl: (url: string): Promise<string> => invoke("fetch_image_data_url", { url }),
 };

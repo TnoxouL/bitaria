@@ -181,6 +181,7 @@ pub async fn update_general_settings(
     audio_cache_max_mb: Option<u32>,
     reduce_motion: Option<bool>,
     ui_font_family: Option<String>,
+    download_naming_format: Option<String>,
 ) -> Result<PlaybackSettings, String> {
     let core = state.core.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -191,6 +192,7 @@ pub async fn update_general_settings(
             audio_cache_max_mb,
             reduce_motion,
             ui_font_family,
+            download_naming_format,
         ))
     })
     .await
@@ -237,19 +239,60 @@ fn sanitize_filename(raw: &str) -> String {
     }
 }
 
+fn format_download_stem(format_key: &str, title: &str, artist: &str, album: Option<&str>) -> String {
+    let t = sanitize_filename(title);
+    let a = sanitize_filename(artist);
+    let alb = album.map(sanitize_filename).unwrap_or_default();
+    match format_key {
+        "title_artist" => format!("{t} - {a}"),
+        "title_only" => t,
+        "artist_album_title" if !alb.is_empty() => format!("{a} - {alb} - {t}"),
+        _ => format!("{a} - {t}"),
+    }
+}
+
+fn fetch_cover_bytes(cover_url: &str) -> Option<Vec<u8>> {
+    let trimmed = cover_url.trim();
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+        return None;
+    }
+    let sized = if trimmed.contains("music.126.net") && !trimmed.contains("param=") {
+        let sep = if trimmed.contains('?') { '&' } else { '?' };
+        format!("{trimmed}{sep}param=500y500")
+    } else {
+        trimmed.to_string()
+    };
+    let curl_bin = if cfg!(windows) { "curl.exe" } else { "curl" };
+    let mut cmd = std::process::Command::new(curl_bin);
+    cmd.args(["-sS", "-L", "--fail", "--max-time", "10", &sized]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let output = cmd.output().ok()?;
+    if !output.status.success() || output.stdout.is_empty() || output.stdout.len() > 2 * 1024 * 1024 {
+        return None;
+    }
+    Some(output.stdout)
+}
+
 #[tauri::command]
 pub async fn download_track(
     state: State<'_, AppState>,
     track_id: String,
     title: String,
     artist: String,
+    album: Option<String>,
+    cover_url: Option<String>,
 ) -> Result<String, String> {
     let core = state.core.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let stream = core
             .resolve_track_stream(&track_id)
             .map_err(|e| e.to_string())?;
-        let dir = resolve_effective_download_dir(&core.playback_settings().download_dir);
+        let prefs = core.playback_settings();
+        let dir = resolve_effective_download_dir(&prefs.download_dir);
         fs::create_dir_all(&dir).map_err(|e| format!("create download dir failed: {e}"))?;
         let ext = stream
             .container_hint
@@ -262,12 +305,13 @@ pub async fn download_track(
             })
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "flac".to_string());
-        let file_name = format!(
-            "{} - {}.{}",
-            sanitize_filename(&artist),
-            sanitize_filename(&title),
-            ext
+        let stem = format_download_stem(
+            &prefs.download_naming_format,
+            &title,
+            &artist,
+            album.as_deref(),
         );
+        let file_name = format!("{stem}.{ext}");
         let out_path = dir.join(file_name);
         let curl_bin = if cfg!(windows) { "curl.exe" } else { "curl" };
         let mut cmd = std::process::Command::new(curl_bin);
@@ -289,6 +333,14 @@ pub async fn download_track(
             let _ = fs::remove_file(&out_path);
             return Err("download failed: upstream returned non-zero status".to_string());
         }
+        let cover_bytes = cover_url.as_deref().and_then(fetch_cover_bytes);
+        let _ = bitaria_core::local_library::tag_io::write_audio_metadata(
+            &out_path,
+            &title,
+            &artist,
+            album.as_deref(),
+            cover_bytes.as_deref(),
+        );
         let _ = core.scan_local_library();
         Ok(out_path.to_string_lossy().into_owned())
     })

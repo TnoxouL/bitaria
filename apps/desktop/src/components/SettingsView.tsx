@@ -556,6 +556,8 @@ export function SettingsView({
 
             <DownloadDirSection
               storageInfo={storageInfo}
+              namingFormat={settings.download_naming_format ?? "artist_title"}
+              onNamingFormatChange={(fmt) => updateGeneral({ downloadNamingFormat: fmt })}
               onStorageUpdated={setStorageInfo}
               onLibraryChanged={onScanLocalLibrary}
               onNotice={onNotice}

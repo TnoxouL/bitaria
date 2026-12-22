@@ -53,6 +53,8 @@ pub struct PlaybackSettings {
     #[serde(default)]
     pub download_dir: String,
     #[serde(default)]
+    pub download_naming_format: String,
+    #[serde(default)]
     pub local_folders: Vec<String>,
 }
 
@@ -73,6 +75,7 @@ impl Default for PlaybackSettings {
             reduce_motion: false,
             ui_font_family: String::new(),
             download_dir: String::new(),
+            download_naming_format: "artist_title".to_string(),
             local_folders: Vec::new(),
         }
     }

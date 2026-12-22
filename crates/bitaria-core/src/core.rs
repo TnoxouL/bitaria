@@ -367,6 +367,7 @@ impl BitAriaCore {
         audio_cache_max_mb: Option<u32>,
         reduce_motion: Option<bool>,
         ui_font_family: Option<String>,
+        download_naming_format: Option<String>,
     ) -> PlaybackSettings {
         self.update_settings(|guard| {
             if let Some(v) = remember_last_session {
@@ -386,6 +387,9 @@ impl BitAriaCore {
             }
             if let Some(v) = ui_font_family {
                 guard.settings.ui_font_family = v;
+            }
+            if let Some(v) = download_naming_format {
+                guard.settings.download_naming_format = v;
             }
         })
     }

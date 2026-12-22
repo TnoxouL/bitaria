@@ -1,10 +1,20 @@
 import { useState } from "react";
 import { ArrowRightLeft, FolderOpen, HardDriveDownload } from "lucide-react";
 import { bitariaApi } from "../api";
+import { CustomSelect } from "../components/UiControls";
 import type { StoragePathsInfo } from "../types";
+
+const NAMING_OPTIONS = [
+  { value: "artist_title", label: "歌手 - 歌曲名（默认）" },
+  { value: "title_artist", label: "歌曲名 - 歌手" },
+  { value: "title_only", label: "仅歌曲名" },
+  { value: "artist_album_title", label: "歌手 - 专辑 - 歌曲名" },
+];
 
 interface DownloadDirSectionProps {
   storageInfo: StoragePathsInfo | null;
+  namingFormat: string;
+  onNamingFormatChange: (fmt: string) => void;
   onStorageUpdated: (info: StoragePathsInfo) => void;
   onLibraryChanged: () => Promise<void>;
   onNotice: (msg: string) => void;
@@ -12,6 +22,8 @@ interface DownloadDirSectionProps {
 
 export function DownloadDirSection({
   storageInfo,
+  namingFormat,
+  onNamingFormatChange,
   onStorageUpdated,
   onLibraryChanged,
   onNotice,
@@ -89,6 +101,27 @@ export function DownloadDirSection({
           }
         >
           {currentDir}
+        </div>
+        <div
+          className={
+            "flex flex-wrap items-center justify-between gap-3 rounded-xl " +
+            "border border-white/6 bg-white/[0.03] px-3.5 py-2.5"
+          }
+        >
+          <div>
+            <div className="font-medium text-zinc-100">下载文件命名格式</div>
+            <div className="mt-0.5 text-[11px] text-zinc-400">
+              下载时自动按所选格式命名，并内嵌标题、艺人、专辑与封面元数据
+            </div>
+          </div>
+          <CustomSelect
+            value={namingFormat || "artist_title"}
+            options={NAMING_OPTIONS}
+            onChange={(v) => {
+              onNamingFormatChange(v);
+              onNotice("已更新下载文件命名格式");
+            }}
+          />
         </div>
       </section>
 

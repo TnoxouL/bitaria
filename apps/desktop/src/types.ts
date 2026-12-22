@@ -282,6 +282,7 @@ export interface PlaybackSettings {
   reduce_motion: boolean;
   ui_font_family: string;
   download_dir?: string;
+  download_naming_format?: string;
   local_folders: string[];
 }
 
@@ -322,6 +323,7 @@ export interface LocalTrackEntry {
   bit_depth: number | null;
   channels: number | null;
   file_size_bytes: number;
+  cover_data_url?: string | null;
 }
 
 export interface LocalAlbumGroup {
