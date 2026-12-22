@@ -84,6 +84,8 @@ export interface BitAriaPluginActions {
   addToPlaylist: (track: TrackSummary) => void;
   startIntelligence: (track: TrackSummary) => void;
   openListenTogether: () => void;
+  openArtist?: (artistId: string) => void;
+  openAlbum?: (albumId: string) => void;
   openNowPlaying: () => void;
   closeNowPlaying: () => void;
 }

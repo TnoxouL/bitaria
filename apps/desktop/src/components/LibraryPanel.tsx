@@ -16,6 +16,8 @@ type LibView = Exclude<NavView, "home" | "playlists" | "local" | "downloads" | "
 export interface LibraryNavigationRequest {
   view: LibView;
   playlistId?: string;
+  artistId?: string;
+  albumId?: string;
   searchKeywords?: string;
   searchCategory?: SearchCategory;
   seq: number;
@@ -212,6 +214,8 @@ export function LibraryPanel(props: LibraryPanelProps) {
       void openPlaylistById(playlistId, true);
       return;
     }
+    if (navRequest.artistId) { void openArtistDetail(navRequest.artistId); return; }
+    if (navRequest.albumId) { void openAlbumDetail(navRequest.albumId); return; }
     if (view === "search") {
       setContextMode("main");
       clearDetails();
@@ -232,13 +236,10 @@ export function LibraryPanel(props: LibraryPanelProps) {
       setContextMode("main");
       clearDetails();
       try {
+        const fmDefault = () => bitariaApi.personalFmMode("DEFAULT", null, 10);
         const simpleTrackViews = {
           daily: ["每日推荐歌曲", (l: TrackSummary[]) => `今日精选 ${l.length} 首`, bitariaApi.dailyRecommend],
-          roaming: [
-            "私人漫游 · 默认",
-            (l: TrackSummary[]) => `官方漫游 ${l.length} 首连播`,
-            () => bitariaApi.personalFmMode("DEFAULT", null, 10),
-          ],
+          roaming: ["私人漫游 · 默认", (l: TrackSummary[]) => `官方漫游 ${l.length} 首连播`, fmDefault],
           fm: ["私人 FM", (l: TrackSummary[]) => `当前批次 ${l.length} 首`, bitariaApi.personalFm],
           recent: ["最近播放", (l: TrackSummary[]) => `最近 ${l.length} 首听歌记录`, () => bitariaApi.recentTracks(100)],
         } as const;
@@ -266,15 +267,13 @@ export function LibraryPanel(props: LibraryPanelProps) {
       }
     }
     void loadNavView();
-    return () => {
-      cancelled = true;
-    };
-  }, [navRequest, applyView, clearDetails, executeSearch, onNotice, openPlaylistById]);
+    return () => { cancelled = true; };
+  }, [
+    navRequest, applyView, clearDetails, executeSearch, onNotice, openPlaylistById, openArtistDetail, openAlbumDetail,
+  ]);
 
   useEffect(() => {
-    if (playlistRefreshSeq > 0 && activePlaylist !== null) {
-      void openPlaylistById(activePlaylist.id, playlistSubscribed);
-    }
+    if (playlistRefreshSeq > 0 && activePlaylist !== null) void openPlaylistById(activePlaylist.id, playlistSubscribed);
   }, [playlistRefreshSeq]);
 
   async function openCard(pl: PlaylistSummary) {

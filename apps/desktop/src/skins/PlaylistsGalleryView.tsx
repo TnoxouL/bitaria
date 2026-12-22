@@ -33,7 +33,10 @@ export function PlaylistsGalleryView({
           <div
             key={pl.id}
             onClick={() => onSelectPlaylist(pl)}
-            className="group cursor-pointer"
+            className={
+              "group -m-2 cursor-pointer rounded-2xl p-2 transition duration-300 " +
+              "hover:bg-white/[0.06] hover:shadow-lg"
+            }
           >
             <div className="relative pr-5">
               <div

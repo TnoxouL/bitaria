@@ -42,11 +42,7 @@ import { useAppShortcuts } from "./utils/useAppShortcuts";
 
 export function App() {
   const [progress, setProgress] = useState<PlaybackProgressSnapshot>(EMPTY_PROGRESS);
-  const [queue, setQueue] = useState<QueueSnapshot>({
-    items: [],
-    current_index: null,
-    play_mode: "sequential",
-  });
+  const [queue, setQueue] = useState<QueueSnapshot>({ items: [], current_index: null, play_mode: "sequential" });
   const [settings, setSettings] = useState<PlaybackSettings>(DEFAULT_SETTINGS);
   const [auth, setAuth] = useState<AuthSessionStatus | null>(null);
   const [userPlaylists, setUserPlaylists] = useState<PlaylistSummary[]>([]);
@@ -59,14 +55,9 @@ export function App() {
 
   const [activeView, setActiveView] = useState<NavView>("home");
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
-  const [navRequest, setNavRequest] = useState<LibraryNavigationRequest>({
-    view: "daily",
-    seq: 1,
-  });
+  const [navRequest, setNavRequest] = useState<LibraryNavigationRequest>({ view: "daily", seq: 1 });
   const [playlistRefreshSeq, setPlaylistRefreshSeq] = useState<number>(0);
-
   const [searchKeywords, setSearchKeywords] = useState<string>("");
-
   const [nowPlayingOpen, setNowPlayingOpen] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [desktopLyricsVisible, setDesktopLyricsVisible] = useState<boolean>(false);
@@ -275,20 +266,13 @@ export function App() {
     setNavHistory((prev) => prev.slice(0, -1));
     setActiveView(prevEntry.view);
     setActivePlaylistId(prevEntry.playlistId);
+    const isLibView = (v: NavView) =>
+      !["home", "playlists", "local", "downloads", "settings", "comments", "together", "playlist_detail"].includes(v);
     if (prevEntry.view === "playlist_detail" && prevEntry.playlistId !== null) {
       const pid = prevEntry.playlistId;
       setNavRequest((p) => ({ view: "playlist_detail", playlistId: pid, seq: p.seq + 1 }));
-    } else if (
-      prevEntry.view !== "home" &&
-      prevEntry.view !== "playlists" &&
-      prevEntry.view !== "local" &&
-      prevEntry.view !== "downloads" &&
-      prevEntry.view !== "settings" &&
-      prevEntry.view !== "comments" &&
-      prevEntry.view !== "together" &&
-      prevEntry.view !== "playlist_detail"
-    ) {
-      const targetView = prevEntry.view;
+    } else if (isLibView(prevEntry.view)) {
+      const targetView = prevEntry.view as LibraryNavigationRequest["view"];
       setNavRequest((p) => ({ view: targetView, seq: p.seq + 1 }));
     }
   }
@@ -298,16 +282,8 @@ export function App() {
     setActiveView(view);
     setActivePlaylistId(null);
     setNowPlayingOpen(false);
-    if (
-      view !== "home" &&
-      view !== "playlists" &&
-      view !== "local" &&
-      view !== "downloads" &&
-      view !== "settings" &&
-      view !== "comments" &&
-      view !== "together"
-    ) {
-      setNavRequest((prev) => ({ view, seq: prev.seq + 1 }));
+    if (!["home", "playlists", "local", "downloads", "settings", "comments", "together"].includes(view)) {
+      setNavRequest((prev) => ({ view: view as LibraryNavigationRequest["view"], seq: prev.seq + 1 }));
     }
   }
 
@@ -360,6 +336,14 @@ export function App() {
     setCommentTarget(target);
     setDrawerOpen(false);
     handleSelectView("comments");
+  }
+
+  function handleOpenEntity(entity: { artistId?: string; albumId?: string }) {
+    pushHistory("playlist_detail", null);
+    setActiveView("playlist_detail");
+    setActivePlaylistId(null);
+    setNowPlayingOpen(false);
+    setNavRequest((prev) => ({ view: "playlist_detail", ...entity, seq: prev.seq + 1 }));
   }
 
   function handleOpenListenTogether() {
@@ -573,6 +557,8 @@ export function App() {
       addToPlaylist: (track) => setModal({ mode: "add_track", tracks: [track] }),
       startIntelligence: handleStartIntelligenceFromTrack,
       openListenTogether: handleOpenListenTogether,
+      openArtist: (artistId) => handleOpenEntity({ artistId }),
+      openAlbum: (albumId) => handleOpenEntity({ albumId }),
       openNowPlaying: () => setNowPlayingOpen(true),
       closeNowPlaying: () => setNowPlayingOpen(false),
     },
@@ -663,6 +649,8 @@ export function App() {
                     title: track.title,
                   })
                 }
+                onOpenArtist={(artistId) => handleOpenEntity({ artistId })}
+                onOpenAlbum={(albumId) => handleOpenEntity({ albumId })}
                 onEnqueueItem={handleEnqueueItem}
                 onStartHeartbeat={(track) => void handleStartIntelligenceFromTrack(track)}
                 onPlayTracks={handlePlayTracks}

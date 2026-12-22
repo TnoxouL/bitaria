@@ -115,11 +115,27 @@ export function RightStagePanel({
             <button
               type="button"
               onClick={actions.openNowPlaying}
-              className="block w-full truncate text-left text-[15px] font-semibold text-white hover:underline"
+              className={
+                "block w-full cursor-pointer truncate text-left text-[15px] " +
+                "font-semibold text-white hover:underline"
+              }
             >
               {title}
             </button>
-            <div className="mt-0.5 truncate text-xs text-zinc-400">{artist}</div>
+            <button
+              type="button"
+              disabled={!providerTrack?.artist_ids?.[0]}
+              onClick={() => {
+                const aid = providerTrack?.artist_ids?.[0];
+                if (aid) actions.openArtist?.(aid);
+              }}
+              className={
+                "mt-0.5 block w-full truncate text-left text-xs text-zinc-400 " +
+                (providerTrack?.artist_ids?.[0] ? "cursor-pointer hover:text-white hover:underline" : "")
+              }
+            >
+              {artist}
+            </button>
           </div>
         </div>
 

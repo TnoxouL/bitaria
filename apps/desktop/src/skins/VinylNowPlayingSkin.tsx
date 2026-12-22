@@ -251,13 +251,18 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
           <div className="relative z-30 mt-7 w-full max-w-[440px]">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div
-                  className={`truncate text-[11px] uppercase tracking-[0.22em] ${
+                <button
+                  type="button"
+                  disabled={!providerTrack?.album_id}
+                  onClick={() => {
+                    if (providerTrack?.album_id) actions.openAlbum?.(providerTrack.album_id);
+                  }}
+                  className={`block max-w-full truncate text-left text-[11px] uppercase tracking-[0.22em] ${
                     isLight ? "text-amber-700/80" : "text-amber-300/80"
-                  }`}
+                  } ${providerTrack?.album_id ? "cursor-pointer hover:underline" : ""}`}
                 >
                   {album}
-                </div>
+                </button>
                 <h1
                   className={`font-editorial mt-1 truncate text-2xl font-semibold tracking-tight ${
                     isLight ? "text-zinc-900" : "text-stone-50"
@@ -265,9 +270,19 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                 >
                   {title}
                 </h1>
-                <p className={`mt-1 truncate text-xs ${isLight ? "text-zinc-600" : "text-stone-400"}`}>
+                <button
+                  type="button"
+                  disabled={!providerTrack?.artist_ids?.[0]}
+                  onClick={() => {
+                    const aid = providerTrack?.artist_ids?.[0];
+                    if (aid) actions.openArtist?.(aid);
+                  }}
+                  className={`mt-1 block max-w-full truncate text-left text-xs ${
+                    isLight ? "text-zinc-600" : "text-stone-400"
+                  } ${providerTrack?.artist_ids?.[0] ? "cursor-pointer hover:underline" : ""}`}
+                >
                   {artist}
-                </p>
+                </button>
               </div>
               {providerTrack && (
                 <div className="mt-4 flex shrink-0 items-center gap-1.5">
