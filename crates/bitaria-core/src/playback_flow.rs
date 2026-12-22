@@ -13,9 +13,11 @@ use bitaria_session::{PlaybackSessionController, SessionEvent, SessionMediaSourc
 use crate::config::PlaybackSettings;
 use crate::error::CoreError;
 use crate::local_library::LocalLibrarySnapshot;
+use crate::preferences::{PersistedPlaybackSession, save_playback_session};
 use crate::queue::{CoreEvent, resolve_auto_next_index};
 
 const MAX_AUTO_RECOVERY_ATTEMPTS: u32 = 2;
+const PLAYBACK_PERSIST_INTERVAL_MS: u64 = 5_000;
 
 pub(crate) struct CoreState {
     pub(crate) queue: Vec<PlayableItem>,
@@ -23,6 +25,10 @@ pub(crate) struct CoreState {
     pub(crate) shuffle_order: Vec<usize>,
     pub(crate) settings: PlaybackSettings,
     pub(crate) preferences_path: Option<PathBuf>,
+    pub(crate) playback_session_path: Option<PathBuf>,
+    pub(crate) restored_position_ms: Option<u64>,
+    pub(crate) last_persisted_pos_ms: u64,
+    pub(crate) last_persisted_at_ms: u64,
     pub(crate) local_library: LocalLibrarySnapshot,
     pub(crate) local_library_cache_path: Option<PathBuf>,
     pub(crate) ffmpeg_bin: Option<PathBuf>,
@@ -83,6 +89,10 @@ pub(crate) struct CoreInner {
 
 impl Drop for CoreInner {
     fn drop(&mut self) {
+        let snap = self.session.snapshot();
+        if snap.current_item.is_some() {
+            persist_playback_session_now(&self.state, snap.position_ms);
+        }
         self.coordinator_stop.store(true, Ordering::Release);
         self.session.shutdown();
         if let Some(handle) = self
@@ -109,6 +119,48 @@ pub(crate) fn current_unix_ms() -> u64 {
         .unwrap_or_default()
         .as_millis();
     u64::try_from(millis).unwrap_or(u64::MAX)
+}
+
+pub(crate) fn persist_playback_session_now(state: &Mutex<CoreState>, position_ms: u64) {
+    let payload = {
+        let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(path) = guard.playback_session_path.clone() else {
+            return;
+        };
+        guard.last_persisted_pos_ms = position_ms;
+        guard.last_persisted_at_ms = current_unix_ms();
+        let data = PersistedPlaybackSession {
+            items: guard.queue.clone(),
+            current_index: guard.current_index,
+            position_ms,
+        };
+        (path, data)
+    };
+    let _ = save_playback_session(&payload.0, &payload.1);
+}
+
+pub(crate) fn maybe_persist_playback_progress(state: &Mutex<CoreState>, position_ms: u64) {
+    let now_ms = current_unix_ms();
+    let payload = {
+        let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(path) = guard.playback_session_path.clone() else {
+            return;
+        };
+        let elapsed = now_ms.saturating_sub(guard.last_persisted_at_ms);
+        let moved = position_ms.abs_diff(guard.last_persisted_pos_ms);
+        if elapsed < PLAYBACK_PERSIST_INTERVAL_MS && moved < PLAYBACK_PERSIST_INTERVAL_MS {
+            return;
+        }
+        guard.last_persisted_pos_ms = position_ms;
+        guard.last_persisted_at_ms = now_ms;
+        let data = PersistedPlaybackSession {
+            items: guard.queue.clone(),
+            current_index: guard.current_index,
+            position_ms,
+        };
+        (path, data)
+    };
+    let _ = save_playback_session(&payload.0, &payload.1);
 }
 
 pub(crate) fn resolve_source_for_item(
@@ -158,6 +210,7 @@ pub(crate) fn load_index_into_session(
     {
         let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
         guard.current_index = Some(index);
+        guard.restored_position_ms = None;
         guard.active_stream_expires_at_ms = expires_at;
         guard.preloaded_index = None;
         guard.preloaded_expires_at_ms = None;
@@ -169,6 +222,7 @@ pub(crate) fn load_index_into_session(
 
     session.set_queue_context(Some(index), queue_len)?;
     session.load_and_play(item.clone(), source, start_offset_ms)?;
+    persist_playback_session_now(state, start_offset_ms.unwrap_or(0));
 
     let snap = session.snapshot();
     hub.publish(CoreEvent::TrackChanged {
@@ -202,6 +256,9 @@ pub(crate) fn run_coordinator(
         }
         match event {
             SessionEvent::Progress(snapshot) => {
+                if snapshot.current_item.is_some() {
+                    maybe_persist_playback_progress(&state, snapshot.position_ms);
+                }
                 hub.publish(CoreEvent::Progress { snapshot });
             }
             SessionEvent::PreloadWindowReached { .. } => {
@@ -243,6 +300,7 @@ pub(crate) fn run_coordinator(
                 };
                 if let Some((new_idx, queue_len)) = maybe_advanced {
                     let _ = session.set_queue_context(Some(new_idx), queue_len);
+                    persist_playback_session_now(&state, 0);
                     hub.publish(CoreEvent::TrackChanged {
                         item,
                         queue_index: Some(new_idx),

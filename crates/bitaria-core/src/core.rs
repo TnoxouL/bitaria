@@ -20,9 +20,9 @@ use crate::local_library::{
 };
 use crate::playback_flow::{
     CoreEventHub, CoreInner, CoreState, current_unix_ms, load_index_into_session,
-    normalized_folder_key, run_coordinator,
+    normalized_folder_key, persist_playback_session_now, run_coordinator,
 };
-use crate::preferences::{load_preferences, save_preferences};
+use crate::preferences::{load_playback_session, load_preferences, save_preferences};
 use crate::queue::{
     CoreEvent, MediaKeyAction, QueueSnapshot, build_shuffle_order, resolve_manual_next_index,
     resolve_manual_prev_index,
@@ -54,6 +54,7 @@ impl BitAriaCore {
         let hub = Arc::new(CoreEventHub::default());
         let preferences_path = config.preferences_path.clone();
         let local_library_cache_path = config.local_library_cache_path.clone();
+        let playback_session_path = config.playback_session_path.clone();
 
         let settings = if let Some(ref path) = preferences_path {
             if path.exists() {
@@ -87,16 +88,45 @@ impl BitAriaCore {
             local_library.folders = settings.local_folders.clone();
         }
 
+        let restored_session = if settings.remember_last_session
+            && let Some(ref path) = playback_session_path
+            && path.exists()
+        {
+            let (loaded, warning) = load_playback_session(path);
+            if let Some(msg) = warning {
+                hub.push_startup_warning(msg);
+            }
+            loaded
+        } else {
+            Default::default()
+        };
+
+        let restored_queue = restored_session.items;
+        let restored_index = restored_session
+            .current_index
+            .filter(|&idx| idx < restored_queue.len());
+        let restored_position_ms = restored_index.map(|_| restored_session.position_ms);
+        let restored_shuffle =
+            if settings.play_mode == PlayMode::Shuffle && !restored_queue.is_empty() {
+                build_shuffle_order(restored_queue.len(), restored_index)
+            } else {
+                Vec::new()
+            };
+
         let provider = Arc::new(
             NeteaseProviderClient::new(config.provider_launch, config.vault)
                 .with_default_timeout(config.provider_timeout),
         );
         let state = Arc::new(Mutex::new(CoreState {
-            queue: Vec::new(),
-            current_index: None,
-            shuffle_order: Vec::new(),
+            queue: restored_queue,
+            current_index: restored_index,
+            shuffle_order: restored_shuffle,
             settings,
             preferences_path,
+            playback_session_path,
+            restored_position_ms,
+            last_persisted_pos_ms: restored_position_ms.unwrap_or(0),
+            last_persisted_at_ms: current_unix_ms(),
             local_library,
             local_library_cache_path,
             ffmpeg_bin: config.ffmpeg_bin,
@@ -147,7 +177,30 @@ impl BitAriaCore {
     }
 
     pub fn progress_snapshot(&self) -> PlaybackProgressSnapshot {
-        self.inner.session.snapshot()
+        let mut snap = self.inner.session.snapshot();
+        if matches!(snap.phase, PlaybackPhase::Idle) && snap.current_item.is_none() {
+            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            if let (Some(idx), Some(pos_ms)) = (guard.current_index, guard.restored_position_ms)
+                && let Some(item) = guard.queue.get(idx).cloned()
+            {
+                let duration_ms = match &item {
+                    PlayableItem::ProviderTrack { track } => track.duration_ms,
+                    PlayableItem::LocalFile { path, .. } => guard
+                        .local_library
+                        .tracks
+                        .iter()
+                        .find(|t| t.path == *path)
+                        .and_then(|t| t.duration_ms),
+                };
+                snap.phase = PlaybackPhase::Paused;
+                snap.current_item = Some(item);
+                snap.position_ms = duration_ms.map_or(pos_ms, |dur| pos_ms.min(dur));
+                snap.duration_ms = duration_ms;
+                snap.queue_index = Some(idx);
+                snap.queue_len = guard.queue.len();
+            }
+        }
+        snap
     }
 
     pub fn queue_snapshot(&self) -> QueueSnapshot {
@@ -304,6 +357,37 @@ impl BitAriaCore {
     pub fn set_global_media_keys_enabled(&self, enabled: bool) -> PlaybackSettings {
         self.update_settings(|guard| {
             guard.settings.global_media_keys_enabled = enabled;
+        })
+    }
+
+    pub fn update_general_settings(
+        &self,
+        remember_last_session: Option<bool>,
+        auto_play_on_startup: Option<bool>,
+        double_click_replaces_queue: Option<bool>,
+        audio_cache_max_mb: Option<u32>,
+        reduce_motion: Option<bool>,
+        ui_font_family: Option<String>,
+    ) -> PlaybackSettings {
+        self.update_settings(|guard| {
+            if let Some(v) = remember_last_session {
+                guard.settings.remember_last_session = v;
+            }
+            if let Some(v) = auto_play_on_startup {
+                guard.settings.auto_play_on_startup = v;
+            }
+            if let Some(v) = double_click_replaces_queue {
+                guard.settings.double_click_replaces_queue = v;
+            }
+            if let Some(v) = audio_cache_max_mb {
+                guard.settings.audio_cache_max_mb = v.clamp(256, 51_200);
+            }
+            if let Some(v) = reduce_motion {
+                guard.settings.reduce_motion = v;
+            }
+            if let Some(v) = ui_font_family {
+                guard.settings.ui_font_family = v;
+            }
         })
     }
 
@@ -602,6 +686,8 @@ impl BitAriaCore {
         let len = guard.queue.len();
         drop(guard);
         let _ = self.inner.session.set_queue_context(cur, len);
+        let pos_ms = self.progress_snapshot().position_ms;
+        persist_playback_session_now(&self.inner.state, pos_ms);
         snap
     }
 
@@ -690,10 +776,25 @@ impl BitAriaCore {
 
     pub fn pause(&self) -> Result<PlaybackProgressSnapshot, CoreError> {
         self.inner.session.pause()?;
-        Ok(self.inner.session.snapshot())
+        let snap = self.inner.session.snapshot();
+        persist_playback_session_now(&self.inner.state, snap.position_ms);
+        Ok(snap)
     }
 
     pub fn resume(&self) -> Result<PlaybackProgressSnapshot, CoreError> {
+        if let Some((index, item, queue_len, pos_ms)) = self.restored_pending_track(None) {
+            load_index_into_session(
+                &self.inner.provider,
+                &self.inner.session,
+                &self.inner.state,
+                &self.inner.hub,
+                index,
+                item,
+                queue_len,
+                Some(pos_ms),
+            )?;
+            return Ok(self.inner.session.snapshot());
+        }
         if let Some((index, item, queue_len, pos_ms)) = self.expired_current_track(None) {
             load_index_into_session(
                 &self.inner.provider,
@@ -716,6 +817,19 @@ impl BitAriaCore {
     }
 
     pub fn seek(&self, target_ms: u64) -> Result<PlaybackProgressSnapshot, CoreError> {
+        if let Some((index, item, queue_len, _)) = self.restored_pending_track(Some(target_ms)) {
+            load_index_into_session(
+                &self.inner.provider,
+                &self.inner.session,
+                &self.inner.state,
+                &self.inner.hub,
+                index,
+                item,
+                queue_len,
+                Some(target_ms),
+            )?;
+            return Ok(self.inner.session.snapshot());
+        }
         if let Some((index, item, queue_len, _)) = self.expired_current_track(Some(target_ms)) {
             load_index_into_session(
                 &self.inner.provider,
@@ -735,7 +849,11 @@ impl BitAriaCore {
         }
 
         match self.inner.session.seek(target_ms) {
-            Ok(()) => Ok(self.inner.session.snapshot()),
+            Ok(()) => {
+                let snap = self.inner.session.snapshot();
+                persist_playback_session_now(&self.inner.state, snap.position_ms);
+                Ok(snap)
+            }
             Err(err) if err.is_http_forbidden() => {
                 let maybe_current = {
                     let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
@@ -774,6 +892,7 @@ impl BitAriaCore {
     pub fn stop(&self) -> Result<PlaybackProgressSnapshot, CoreError> {
         {
             let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            guard.restored_position_ms = None;
             guard.preloaded_index = None;
             guard.preloaded_expires_at_ms = None;
             guard.active_stream_expires_at_ms = None;
@@ -781,10 +900,16 @@ impl BitAriaCore {
             guard.queue_generation = guard.queue_generation.wrapping_add(1);
         }
         self.inner.session.stop()?;
-        Ok(self.inner.session.snapshot())
+        let snap = self.inner.session.snapshot();
+        persist_playback_session_now(&self.inner.state, 0);
+        Ok(snap)
     }
 
     pub fn shutdown(&self) {
+        let snap = self.progress_snapshot();
+        if snap.current_item.is_some() {
+            persist_playback_session_now(&self.inner.state, snap.position_ms);
+        }
         self.inner.coordinator_stop.store(true, Ordering::Release);
         self.inner.session.shutdown();
         if let Some(handle) = self
@@ -798,6 +923,22 @@ impl BitAriaCore {
             let _ = handle.join();
         }
         self.inner.provider.host().shutdown();
+    }
+
+    fn restored_pending_track(
+        &self,
+        override_pos_ms: Option<u64>,
+    ) -> Option<(usize, PlayableItem, usize, u64)> {
+        let raw_snap = self.inner.session.snapshot();
+        if raw_snap.current_item.is_some() {
+            return None;
+        }
+        let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+        let saved_pos = guard.restored_position_ms?;
+        let idx = guard.current_index?;
+        let item = guard.queue.get(idx)?.clone();
+        let pos_ms = override_pos_ms.unwrap_or(saved_pos);
+        Some((idx, item, guard.queue.len(), pos_ms))
     }
 
     fn expired_current_track(

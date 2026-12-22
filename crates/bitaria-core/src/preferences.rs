@@ -3,10 +3,21 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde::Serialize;
+use bitaria_protocol::PlayableItem;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::config::PlaybackSettings;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersistedPlaybackSession {
+    #[serde(default)]
+    pub items: Vec<PlayableItem>,
+    #[serde(default)]
+    pub current_index: Option<usize>,
+    #[serde(default)]
+    pub position_ms: u64,
+}
 
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -84,6 +95,17 @@ pub fn load_preferences(path: &Path) -> (PlaybackSettings, Option<String>) {
 
 pub fn save_preferences(path: &Path, settings: &PlaybackSettings) -> std::io::Result<()> {
     save_json_atomic(path, settings)
+}
+
+pub fn load_playback_session(path: &Path) -> (PersistedPlaybackSession, Option<String>) {
+    load_json_or_default(path, "playback session")
+}
+
+pub fn save_playback_session(
+    path: &Path,
+    session: &PersistedPlaybackSession,
+) -> std::io::Result<()> {
+    save_json_atomic(path, session)
 }
 
 fn create_corrupted_backup(path: &Path) -> Option<PathBuf> {

@@ -18,6 +18,10 @@ fn default_quality_tier() -> AudioQualityTier {
     AudioQualityTier::Hires
 }
 
+fn default_audio_cache_max_mb() -> u32 {
+    2048
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaybackSettings {
     #[serde(default = "default_quality_tier")]
@@ -34,6 +38,18 @@ pub struct PlaybackSettings {
     pub close_to_tray: bool,
     #[serde(default = "default_true")]
     pub global_media_keys_enabled: bool,
+    #[serde(default = "default_true")]
+    pub remember_last_session: bool,
+    #[serde(default)]
+    pub auto_play_on_startup: bool,
+    #[serde(default = "default_true")]
+    pub double_click_replaces_queue: bool,
+    #[serde(default = "default_audio_cache_max_mb")]
+    pub audio_cache_max_mb: u32,
+    #[serde(default)]
+    pub reduce_motion: bool,
+    #[serde(default)]
+    pub ui_font_family: String,
     #[serde(default)]
     pub local_folders: Vec<String>,
 }
@@ -48,6 +64,12 @@ impl Default for PlaybackSettings {
             show_ai_qualities: false,
             close_to_tray: true,
             global_media_keys_enabled: true,
+            remember_last_session: true,
+            auto_play_on_startup: false,
+            double_click_replaces_queue: true,
+            audio_cache_max_mb: default_audio_cache_max_mb(),
+            reduce_motion: false,
+            ui_font_family: String::new(),
             local_folders: Vec::new(),
         }
     }
@@ -62,6 +84,7 @@ pub struct CoreConfig {
     pub url_expiry_margin_ms: u64,
     pub preferences_path: Option<PathBuf>,
     pub local_library_cache_path: Option<PathBuf>,
+    pub playback_session_path: Option<PathBuf>,
 }
 
 impl Default for CoreConfig {
@@ -75,6 +98,7 @@ impl Default for CoreConfig {
             url_expiry_margin_ms: DEFAULT_URL_EXPIRY_MARGIN_MS,
             preferences_path: None,
             local_library_cache_path: None,
+            playback_session_path: None,
         }
     }
 }
@@ -85,6 +109,7 @@ impl CoreConfig {
         Self {
             preferences_path: Some(dir.join("preferences.json")),
             local_library_cache_path: Some(dir.join("local_library.json")),
+            playback_session_path: Some(dir.join("playback_session.json")),
             ..Self::default()
         }
     }
@@ -131,6 +156,11 @@ impl CoreConfig {
 
     pub fn with_local_library_cache_path(mut self, path: impl Into<PathBuf>) -> Self {
         self.local_library_cache_path = Some(path.into());
+        self
+    }
+
+    pub fn with_playback_session_path(mut self, path: impl Into<PathBuf>) -> Self {
+        self.playback_session_path = Some(path.into());
         self
     }
 }
