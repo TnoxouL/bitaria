@@ -1,1 +1,50 @@
+pub mod error;
+pub mod ring;
+pub mod sink;
+pub mod wire;
+
+#[cfg(windows)]
+pub mod windows_ipc;
+#[cfg(windows)]
+pub mod windows_wasapi;
+
 pub use bitaria_protocol::SignalPathSnapshot;
+pub use error::OutputError;
+pub use ring::{
+    ConsumerLine, MetaLine, PcmReadOutcome, PcmRingConsumer, PcmRingProducer, ProducerLine,
+    RING_HEADER_BYTES, RING_MAGIC, RING_VERSION, RingHeader, SharedPcmRing,
+};
+pub use sink::{
+    AudioOutputSink, DisconnectedHostTransport, DualModeAudioOutput, ExternalHostTransport,
+    FallbackSharedSink, SilentSharedFallbackSink,
+};
+#[cfg(windows)]
+pub use windows_ipc::WindowsExternalHostTransport;
+#[cfg(windows)]
+pub use windows_wasapi::WindowsWasapiSharedFallbackSink;
+pub use wire::{
+    DEFAULT_CLIENT_NAME, DEFAULT_CONTROL_PIPE_NAME, DEFAULT_SHARED_RING_NAME,
+    HOST_IPC_PROTOCOL_VERSION, HostControlErrorPayload, HostControlRequest, HostControlResponse,
+    WireOperatingMode, WireSignalPathState, WireStreamFormat, decode_control_request_line,
+    decode_control_response_line, encode_control_request_line, encode_control_response_line,
+};
+
+#[cfg(windows)]
+pub type PlatformExternalHostTransport = WindowsExternalHostTransport;
+#[cfg(not(windows))]
+pub type PlatformExternalHostTransport = DisconnectedHostTransport;
+
+#[cfg(windows)]
+pub type PlatformFallbackSharedSink = WindowsWasapiSharedFallbackSink;
+#[cfg(not(windows))]
+pub type PlatformFallbackSharedSink = SilentSharedFallbackSink;
+
+pub type PlatformDualModeAudioOutput =
+    DualModeAudioOutput<PlatformExternalHostTransport, PlatformFallbackSharedSink>;
+
+pub fn new_platform_dual_mode_output() -> PlatformDualModeAudioOutput {
+    DualModeAudioOutput::new(
+        PlatformExternalHostTransport::default(),
+        PlatformFallbackSharedSink::default(),
+    )
+}
