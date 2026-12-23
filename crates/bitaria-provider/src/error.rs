@@ -21,6 +21,11 @@ pub enum ProviderHostError {
         operation: &'static str,
         detail: String,
     },
+    #[error("system keyring {operation} unavailable: {detail}")]
+    KeyringUnavailable {
+        operation: &'static str,
+        detail: String,
+    },
     #[error("failed to spawn provider process {program}: {source}")]
     SpawnFailed {
         program: PathBuf,

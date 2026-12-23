@@ -294,26 +294,19 @@ pub async fn play_local_file(
 
 #[tauri::command]
 pub async fn pick_local_audio_file() -> Result<Option<String>, String> {
-    #[cfg(windows)]
-    {
-        tauri::async_runtime::spawn_blocking(|| {
-            let picked = rfd::FileDialog::new()
-                .add_filter(
-                    "Lossless & NCM Audio",
-                    &[
-                        "flac", "ncm", "wav", "alac", "m4a", "mp3", "ogg", "ape", "dsf",
-                    ],
-                )
-                .pick_file();
-            Ok(picked.map(|p| p.to_string_lossy().into_owned()))
-        })
-        .await
-        .map_err(|err| format!("file dialog failed: {err}"))?
-    }
-    #[cfg(not(windows))]
-    {
-        Ok(None)
-    }
+    tauri::async_runtime::spawn_blocking(|| {
+        let picked = rfd::FileDialog::new()
+            .add_filter(
+                "Lossless & NCM Audio",
+                &[
+                    "flac", "ncm", "wav", "alac", "m4a", "mp3", "ogg", "ape", "dsf",
+                ],
+            )
+            .pick_file();
+        Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|err| format!("file dialog failed: {err}"))?
 }
 
 #[tauri::command]
@@ -642,19 +635,12 @@ pub async fn scan_local_library(
 
 #[tauri::command]
 pub async fn pick_local_folder() -> Result<Option<String>, String> {
-    #[cfg(windows)]
-    {
-        tauri::async_runtime::spawn_blocking(|| {
-            let picked = rfd::FileDialog::new().pick_folder();
-            Ok(picked.map(|p| p.to_string_lossy().into_owned()))
-        })
-        .await
-        .map_err(|err| format!("folder dialog failed: {err}"))?
-    }
-    #[cfg(not(windows))]
-    {
-        Ok(None)
-    }
+    tauri::async_runtime::spawn_blocking(|| {
+        let picked = rfd::FileDialog::new().pick_folder();
+        Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|err| format!("folder dialog failed: {err}"))?
 }
 
 #[tauri::command]

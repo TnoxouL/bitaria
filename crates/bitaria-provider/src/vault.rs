@@ -20,6 +20,7 @@ use windows::core::PCWSTR;
 use crate::error::ProviderHostError;
 
 pub const CREDENTIALS_FILE_NAME: &str = "credentials.dpapi";
+pub const DEFAULT_KEYRING_SERVICE_NAME: &str = "bitaria.provider";
 
 const OBF_WIRE_PREFIX: &str = "BAV1:";
 const OBF_FRAME_MAGIC: &[u8; 4] = b"BAV1";
@@ -38,6 +39,7 @@ pub trait CredentialVault: Send + Sync {
 pub fn default_providers_root_dir() -> PathBuf {
     resolve_default_providers_root_dir(
         cfg!(windows),
+        cfg!(target_os = "macos"),
         std::env::var_os("APPDATA"),
         std::env::var_os("USERPROFILE"),
         std::env::var_os("XDG_CONFIG_HOME"),
@@ -49,6 +51,7 @@ pub fn default_provider_data_dir(provider_id: &str) -> PathBuf {
     let clean_id = sanitize_dir_segment(provider_id);
     resolve_default_provider_data_dir(
         cfg!(windows),
+        cfg!(target_os = "macos"),
         std::env::var_os("APPDATA"),
         std::env::var_os("USERPROFILE"),
         std::env::var_os("XDG_CONFIG_HOME"),
@@ -68,6 +71,7 @@ fn sanitize_dir_segment(provider_id: &str) -> String {
 
 fn resolve_default_providers_root_dir(
     is_windows: bool,
+    is_macos: bool,
     appdata: Option<OsString>,
     userprofile: Option<OsString>,
     xdg_config_home: Option<OsString>,
@@ -87,6 +91,17 @@ fn resolve_default_providers_root_dir(
         return PathBuf::from(".bitaria").join("providers");
     }
 
+    if is_macos {
+        if let Some(home_dir) = non_empty_os_path(home) {
+            return home_dir
+                .join("Library")
+                .join("Application Support")
+                .join("BitAria")
+                .join("providers");
+        }
+        return PathBuf::from(".bitaria").join("providers");
+    }
+
     if let Some(xdg) = non_empty_os_path(xdg_config_home) {
         return xdg.join("bitaria").join("providers");
     }
@@ -98,14 +113,22 @@ fn resolve_default_providers_root_dir(
 
 fn resolve_default_provider_data_dir(
     is_windows: bool,
+    is_macos: bool,
     appdata: Option<OsString>,
     userprofile: Option<OsString>,
     xdg_config_home: Option<OsString>,
     home: Option<OsString>,
     provider_id: &str,
 ) -> PathBuf {
-    resolve_default_providers_root_dir(is_windows, appdata, userprofile, xdg_config_home, home)
-        .join(provider_id)
+    resolve_default_providers_root_dir(
+        is_windows,
+        is_macos,
+        appdata,
+        userprofile,
+        xdg_config_home,
+        home,
+    )
+    .join(provider_id)
 }
 
 fn non_empty_os_path(val: Option<OsString>) -> Option<PathBuf> {
@@ -156,11 +179,14 @@ fn atomic_write_bytes(target: &Path, content: &[u8]) -> Result<(), ProviderHostE
     let tmp_path = parent.join(tmp_name);
 
     let write_res = (|| -> std::io::Result<()> {
-        let mut file = OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .open(&tmp_path)?;
+        let mut options = OpenOptions::new();
+        options.create(true).truncate(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&tmp_path)?;
         file.write_all(content)?;
         file.flush()?;
         file.sync_all()?;
@@ -637,10 +663,145 @@ impl CredentialVault for DpapiCredentialVault {
 }
 
 #[derive(Debug, Clone)]
+pub struct FallbackCredentialVault<P, F> {
+    primary: P,
+    fallback: F,
+}
+
+impl<P, F> FallbackCredentialVault<P, F> {
+    pub fn new(primary: P, fallback: F) -> Self {
+        Self { primary, fallback }
+    }
+
+    pub fn primary(&self) -> &P {
+        &self.primary
+    }
+
+    pub fn fallback(&self) -> &F {
+        &self.fallback
+    }
+}
+
+impl<P, F> CredentialVault for FallbackCredentialVault<P, F>
+where
+    P: CredentialVault,
+    F: CredentialVault,
+{
+    fn save_secret(&self, provider_id: &str, plaintext: &str) -> Result<(), ProviderHostError> {
+        let clean = validate_provider_id(provider_id)?;
+        match self.primary.save_secret(clean, plaintext) {
+            Ok(()) => {
+                let _ = self.fallback.purge_secret(clean);
+                Ok(())
+            }
+            Err(ProviderHostError::KeyringUnavailable { .. }) => {
+                self.fallback.save_secret(clean, plaintext)
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    fn load_secret(&self, provider_id: &str) -> Result<Option<String>, ProviderHostError> {
+        let clean = validate_provider_id(provider_id)?;
+        match self.primary.load_secret(clean) {
+            Ok(Some(secret)) => Ok(Some(secret)),
+            Ok(None) | Err(ProviderHostError::KeyringUnavailable { .. }) => {
+                self.fallback.load_secret(clean)
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    fn purge_secret(&self, provider_id: &str) -> Result<(), ProviderHostError> {
+        let clean = validate_provider_id(provider_id)?;
+        let primary_res = match self.primary.purge_secret(clean) {
+            Ok(()) | Err(ProviderHostError::KeyringUnavailable { .. }) => Ok(()),
+            Err(err) => Err(err),
+        };
+        let fallback_res = self.fallback.purge_secret(clean);
+        primary_res.and(fallback_res)
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[derive(Debug, Clone)]
+pub struct SystemKeyringVault {
+    service_name: String,
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl Default for SystemKeyringVault {
+    fn default() -> Self {
+        Self::new(DEFAULT_KEYRING_SERVICE_NAME)
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl SystemKeyringVault {
+    pub fn new(service_name: impl Into<String>) -> Self {
+        Self {
+            service_name: service_name.into(),
+        }
+    }
+
+    pub fn service_name(&self) -> &str {
+        &self.service_name
+    }
+
+    fn entry(&self, provider_id: &str) -> Result<keyring::Entry, ProviderHostError> {
+        let clean = validate_provider_id(provider_id)?;
+        keyring::Entry::new(&self.service_name, clean).map_err(|err| {
+            ProviderHostError::KeyringUnavailable {
+                operation: "Entry::new",
+                detail: err.to_string(),
+            }
+        })
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl CredentialVault for SystemKeyringVault {
+    fn save_secret(&self, provider_id: &str, plaintext: &str) -> Result<(), ProviderHostError> {
+        let entry = self.entry(provider_id)?;
+        entry
+            .set_password(plaintext)
+            .map_err(|err| ProviderHostError::KeyringUnavailable {
+                operation: "set_password",
+                detail: err.to_string(),
+            })
+    }
+
+    fn load_secret(&self, provider_id: &str) -> Result<Option<String>, ProviderHostError> {
+        let entry = self.entry(provider_id)?;
+        match entry.get_password() {
+            Ok(secret) => Ok(Some(secret)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(err) => Err(ProviderHostError::KeyringUnavailable {
+                operation: "get_password",
+                detail: err.to_string(),
+            }),
+        }
+    }
+
+    fn purge_secret(&self, provider_id: &str) -> Result<(), ProviderHostError> {
+        let entry = self.entry(provider_id)?;
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(err) => Err(ProviderHostError::KeyringUnavailable {
+                operation: "delete_credential",
+                detail: err.to_string(),
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct PlatformCredentialVault {
     #[cfg(windows)]
     inner: DpapiCredentialVault,
-    #[cfg(not(windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    inner: FallbackCredentialVault<SystemKeyringVault, ObfuscatedFileVault>,
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     inner: ObfuscatedFileVault,
 }
 
@@ -649,7 +810,12 @@ impl PlatformCredentialVault {
         Self {
             #[cfg(windows)]
             inner: DpapiCredentialVault::new(base_dir),
-            #[cfg(not(windows))]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            inner: FallbackCredentialVault::new(
+                SystemKeyringVault::default(),
+                ObfuscatedFileVault::new(base_dir),
+            ),
+            #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
             inner: ObfuscatedFileVault::new(base_dir),
         }
     }
@@ -659,7 +825,14 @@ impl PlatformCredentialVault {
     }
 
     pub fn credential_file_path(&self, provider_id: &str) -> Result<PathBuf, ProviderHostError> {
-        self.inner.credential_file_path(provider_id)
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            self.inner.fallback().credential_file_path(provider_id)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            self.inner.credential_file_path(provider_id)
+        }
     }
 }
 
@@ -686,9 +859,10 @@ mod tests {
     use crate::error::ProviderHostError;
 
     #[test]
-    fn default_data_dir_resolves_windows_and_xdg_fallbacks() {
+    fn default_data_dir_resolves_windows_macos_and_xdg_fallbacks() {
         let win_dir = resolve_default_provider_data_dir(
             true,
+            false,
             Some(OsString::from(r"C:\Users\Audio\AppData\Roaming")),
             None,
             None,
@@ -703,7 +877,22 @@ mod tests {
                 .join("netease")
         );
 
+        let mac_dir = resolve_default_provider_data_dir(
+            false,
+            true,
+            None,
+            None,
+            None,
+            Some(OsString::from("/Users/audio")),
+            "netease",
+        );
+        assert_eq!(
+            mac_dir,
+            PathBuf::from("/Users/audio/Library/Application Support/BitAria/providers/netease")
+        );
+
         let xdg_dir = resolve_default_provider_data_dir(
+            false,
             false,
             None,
             None,
@@ -717,6 +906,7 @@ mod tests {
         );
 
         let home_dir = resolve_default_provider_data_dir(
+            false,
             false,
             None,
             None,

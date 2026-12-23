@@ -11,7 +11,10 @@ pub use host::StdioProviderHost;
 pub use process::{ProviderLaunchConfig, StdioProviderProcess};
 #[cfg(windows)]
 pub use vault::DpapiCredentialVault;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use vault::SystemKeyringVault;
 pub use vault::{
-    CREDENTIALS_FILE_NAME, CredentialVault, MemoryCredentialVault, ObfuscatedFileVault,
-    PlatformCredentialVault, default_provider_data_dir, default_providers_root_dir,
+    CREDENTIALS_FILE_NAME, CredentialVault, DEFAULT_KEYRING_SERVICE_NAME, FallbackCredentialVault,
+    MemoryCredentialVault, ObfuscatedFileVault, PlatformCredentialVault, default_provider_data_dir,
+    default_providers_root_dir,
 };
