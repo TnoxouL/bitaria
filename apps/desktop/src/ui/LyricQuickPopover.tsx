@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
-import { CustomToggle } from "../components/UiControls";
+import { CustomSelect, CustomToggle } from "../components/UiControls";
 import {
   LYRIC_ACCENT_OPTIONS,
   LyricRangeRow,
@@ -8,9 +8,11 @@ import {
 } from "../components/settings/LyricSettingsSection";
 import {
   LYRIC_FONT_PRESETS,
+  VINYL_STYLE_OPTIONS,
   resetLyricSettings,
   updateLyricSettings,
   useLyricSettings,
+  type ImmersiveBgStyle,
   type LyricAlign,
   type LyricAnchor,
   type LyricGlowStrength,
@@ -20,7 +22,7 @@ import {
 
 export function LyricQuickPopover({ isLight }: { isLight: boolean }) {
   const ls = useLyricSettings();
-  const [tab, setTab] = useState<"layout" | "visual" | "motion">("layout");
+  const [tab, setTab] = useState<"layout" | "visual" | "motion" | "vinyl">("layout");
 
   return (
     <div
@@ -39,6 +41,7 @@ export function LyricQuickPopover({ isLight }: { isLight: boolean }) {
               { id: "layout", label: "排版" },
               { id: "visual", label: "视觉" },
               { id: "motion", label: "动效" },
+              { id: "vinyl", label: "唱片" },
             ] as const
           ).map((item) => (
             <button
@@ -144,22 +147,13 @@ export function LyricQuickPopover({ isLight }: { isLight: boolean }) {
             <div className={`text-[11px] font-medium ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
               字体预设
             </div>
-            <select
+            <CustomSelect
               value={ls.fontFamily}
-              onChange={(e) => updateLyricSettings({ fontFamily: e.target.value })}
-              className={
-                "w-full rounded-lg border px-2.5 py-1.5 text-[11px] outline-none " +
-                (isLight
-                  ? "border-black/10 bg-black/[0.04] text-zinc-800"
-                  : "border-white/10 bg-zinc-800 text-zinc-100")
-              }
-            >
-              {LYRIC_FONT_PRESETS.map((p) => (
-                <option key={p.label} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+              options={LYRIC_FONT_PRESETS}
+              isLight={isLight}
+              fullWidth
+              onChange={(fontFamily) => updateLyricSettings({ fontFamily })}
+            />
           </div>
         </div>
       )}
@@ -244,12 +238,13 @@ export function LyricQuickPopover({ isLight }: { isLight: boolean }) {
       {tab === "motion" && (
         <div className="space-y-3">
           <LyricSegmentedRow<LyricScrollStyle>
-            label="滚动动效"
+            label="滚动与切行动效"
             isLight={isLight}
             value={ls.scrollStyle}
             options={[
               { id: "spring", label: "弹簧" },
               { id: "smooth", label: "丝滑" },
+              { id: "focus", label: "景深" },
               { id: "instant", label: "即时" },
             ]}
             onChange={(scrollStyle) => updateLyricSettings({ scrollStyle })}
@@ -277,11 +272,29 @@ export function LyricQuickPopover({ isLight }: { isLight: boolean }) {
           />
           <div className="flex items-center justify-between">
             <span className={`text-[11px] ${isLight ? "text-zinc-700" : "text-zinc-300"}`}>
-              逐字卡拉 OK 高亮
+              逐字渐变扫光
             </span>
             <CustomToggle
-              checked={ls.wordByWord}
-              onChange={(wordByWord) => updateLyricSettings({ wordByWord })}
+              checked={ls.wordByWord && ls.karaokeSweep}
+              onChange={(enabled) => updateLyricSettings({ wordByWord: enabled, karaokeSweep: enabled })}
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <span className={`text-[11px] ${isLight ? "text-zinc-700" : "text-zinc-300"}`}>
+              长音扩散辉光
+            </span>
+            <CustomToggle
+              checked={ls.longNoteGlow}
+              onChange={(longNoteGlow) => updateLyricSettings({ longNoteGlow })}
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <span className={`text-[11px] ${isLight ? "text-zinc-700" : "text-zinc-300"}`}>
+              悬停显示时间戳
+            </span>
+            <CustomToggle
+              checked={ls.hoverTimestamp}
+              onChange={(hoverTimestamp) => updateLyricSettings({ hoverTimestamp })}
             />
           </div>
           <div className="flex items-center justify-between">
@@ -326,6 +339,62 @@ export function LyricQuickPopover({ isLight }: { isLight: boolean }) {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {tab === "vinyl" && (
+        <div className="space-y-3">
+          <LyricSegmentedRow<ImmersiveBgStyle>
+            label="沉浸背景风格"
+            isLight={isLight}
+            value={ls.bgStyle}
+            options={[
+              { id: "coverGlow", label: "封面光" },
+              { id: "fluidMesh", label: "流体极光" },
+              { id: "minimal", label: "极简" },
+            ]}
+            onChange={(bgStyle) => updateLyricSettings({ bgStyle })}
+          />
+          <div className="space-y-1.5">
+            <div className={`text-[11px] font-medium ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
+              专辑取色彩胶着色方式
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {VINYL_STYLE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => updateLyricSettings({ vinylStyle: opt.id })}
+                  className={
+                    "ba-btn cursor-pointer rounded-xl px-2.5 py-2 text-left " +
+                    (ls.vinylStyle === opt.id
+                      ? isLight
+                        ? "bg-zinc-900 text-white"
+                        : "bg-amber-200/25 text-amber-100 ring-1 ring-amber-200/40"
+                      : isLight
+                        ? "bg-black/[0.05] text-zinc-700 hover:bg-black/[0.10]"
+                        : "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]")
+                  }
+                >
+                  <div className="text-[11px] font-medium">{opt.label}</div>
+                  <div className="mt-0.5 truncate text-[10px] opacity-65">{opt.desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {ls.vinylStyle !== "classic" && (
+            <LyricRangeRow
+              label="彩胶着色浓郁度"
+              valueText={`${Math.round(ls.vinylIntensity * 100)}%`}
+              min={0.35}
+              max={1}
+              step={0.05}
+              value={ls.vinylIntensity}
+              isLight={isLight}
+              onChange={(vinylIntensity) => updateLyricSettings({ vinylIntensity })}
+            />
+          )}
         </div>
       )}
     </div>

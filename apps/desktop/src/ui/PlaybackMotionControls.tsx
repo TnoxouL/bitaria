@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Heart, SkipBack, SkipForward } from "lucide-react";
+import { Heart, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 
 export function useTrackSpecFlash(trackKey: string | null, specKey: string, durationMs = 3500): boolean {
   const [flashing, setFlashing] = useState(false);
@@ -106,7 +106,7 @@ export function MorphPlayPauseButton({
   title,
 }: MorphPlayPauseButtonProps) {
   const dim = size === "lg" ? "h-14 w-14" : "h-12 w-12";
-  const iconDim = size === "lg" ? "h-6 w-6" : "h-5 w-5";
+  const iconDim = size === "lg" ? "h-[22px] w-[22px]" : "h-[19px] w-[19px]";
 
   const surface =
     variant === "editorial"
@@ -129,19 +129,26 @@ export function MorphPlayPauseButton({
       title={title ?? (isPlaying ? "暂停" : "播放")}
       aria-label={isPlaying ? "暂停" : "播放"}
     >
-      <svg
-        viewBox="0 0 24 24"
+      <Play
+        className={
+          `${iconDim} absolute translate-x-[1.5px] transition-all duration-200 ` +
+          (isPlaying ? "scale-75 opacity-0" : "scale-100 opacity-100")
+        }
         fill="currentColor"
-        stroke="currentColor"
-        strokeWidth="2.1"
+        strokeWidth={2.5}
         strokeLinejoin="round"
         strokeLinecap="round"
-        className={`${iconDim} ba-play-morph-svg`}
-        aria-hidden="true"
-      >
-        <path className="ba-morph-left" />
-        <path className="ba-morph-right" />
-      </svg>
+      />
+      <Pause
+        className={
+          `${iconDim} absolute transition-all duration-200 ` +
+          (isPlaying ? "scale-100 opacity-100" : "scale-75 opacity-0")
+        }
+        fill="currentColor"
+        strokeWidth={2.5}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
     </button>
   );
 }

@@ -1,9 +1,11 @@
 import { RotateCcw } from "lucide-react";
 import { bitariaApi } from "../../api";
-import { CustomSelect, CustomToggle } from "../UiControls";
+import { CustomSelect, CustomSlider, CustomToggle } from "../UiControls";
+import { VinylDisc } from "../../ui/VinylDisc";
 import type { DesktopLyricsState } from "../../types";
 import {
   LYRIC_FONT_PRESETS,
+  VINYL_STYLE_OPTIONS,
   resetDesktopLyricSettings,
   resetLyricSettings,
   resolveLyricAccentHex,
@@ -13,6 +15,7 @@ import {
   useDesktopLyricSettings,
   useLyricSettings,
   type DesktopLyricSettings,
+  type ImmersiveBgStyle,
   type LyricAccentMode,
   type LyricAlign,
   type LyricAnchor,
@@ -77,14 +80,13 @@ export function LyricRangeRow({
         <span className={isLight ? "text-zinc-600" : "text-zinc-300"}>{label}</span>
         <span className={`font-mono ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>{valueText}</span>
       </div>
-      <input
-        type="range"
+      <CustomSlider
         min={min}
         max={max}
         step={step}
         value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="h-1.5 w-full cursor-pointer accent-sky-400"
+        onChange={onChange}
+        isLight={isLight}
       />
     </div>
   );
@@ -380,6 +382,7 @@ export function LyricSettingsSection({
               options={[
                 { id: "spring", label: "弹簧物理" },
                 { id: "smooth", label: "丝滑线性" },
+                { id: "focus", label: "聚焦景深" },
                 { id: "instant", label: "即时跳转" },
               ]}
               onChange={(scrollStyle) => updateLyricSettings({ scrollStyle })}
@@ -465,14 +468,12 @@ export function LyricSettingsSection({
                     : `${(ls.offsetMs / 1000).toFixed(1)}s`}
                 </span>
               </div>
-              <input
-                type="range"
+              <CustomSlider
                 min={-5000}
                 max={5000}
                 step={100}
                 value={ls.offsetMs}
-                onChange={(e) => updateLyricSettings({ offsetMs: Number(e.target.value) })}
-                className="h-1.5 w-full cursor-pointer accent-sky-400"
+                onChange={(offsetMs) => updateLyricSettings({ offsetMs })}
               />
               <div className="flex items-center gap-1.5">
                 <button
@@ -512,10 +513,22 @@ export function LyricSettingsSection({
 
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {toggleRow(
-            "逐字卡拉 OK 高亮",
-            "拥有逐字时间轴（YRC）时逐字点亮歌词，关闭后整行高亮",
-            ls.wordByWord,
-            (wordByWord) => updateLyricSettings({ wordByWord }),
+            "逐字卡拉 OK 渐变扫光",
+            "拥有逐字时间轴（YRC）时从左向右像素级丝滑扫光点亮",
+            ls.wordByWord && ls.karaokeSweep,
+            (enabled) => updateLyricSettings({ wordByWord: enabled, karaokeSweep: enabled }),
+          )}
+          {toggleRow(
+            "长音扩散辉光与微浮起",
+            "唱到长音拖腔时触发柔光扩散与轻微放大浮起特效",
+            ls.longNoteGlow,
+            (longNoteGlow) => updateLyricSettings({ longNoteGlow }),
+          )}
+          {toggleRow(
+            "悬停歌词行显示时间戳",
+            "鼠标悬停任意一行歌词时轻巧浮现对应时间点，方便精准跳转",
+            ls.hoverTimestamp,
+            (hoverTimestamp) => updateLyricSettings({ hoverTimestamp }),
           )}
           {toggleRow(
             "前奏与间奏三点呼吸动画",
@@ -535,6 +548,74 @@ export function LyricSettingsSection({
             ls.blurEnabled,
             (blurEnabled) => updateLyricSettings({ blurEnabled }),
           )}
+        </div>
+      </section>
+
+      <section className="surface-card space-y-4 rounded-2xl p-5">
+        <div>
+          <h3 className="text-sm font-semibold text-zinc-100">沉浸黑胶与动态背景外观</h3>
+          <p className="mt-0.5 text-[11px] text-zinc-400">
+            自动提取当前专辑封面主色与高光，为旋转黑胶盘片施加不同工艺着色，同时完整保留 48 圈精密音轨纹理
+          </p>
+        </div>
+
+        <LyricSegmentedRow<ImmersiveBgStyle>
+          label="沉浸播放页动态背景"
+          value={ls.bgStyle}
+          options={[
+            { id: "coverGlow", label: "封面氛围光" },
+            { id: "fluidMesh", label: "AMLL 流体极光" },
+            { id: "minimal", label: "极简纯色" },
+          ]}
+          onChange={(bgStyle) => updateLyricSettings({ bgStyle })}
+        />
+
+        <div className="flex flex-col items-center gap-5 md:flex-row">
+          <div className="flex shrink-0 flex-col items-center gap-2">
+            <VinylDisc
+              coverUrl={null}
+              spinning
+              sizePx={132}
+              overrideStyle={ls.vinylStyle}
+              overrideIntensity={ls.vinylIntensity}
+            />
+            <span className="text-[11px] text-zinc-400">
+              {VINYL_STYLE_OPTIONS.find((o) => o.id === ls.vinylStyle)?.label ?? "经典黑胶"}
+            </span>
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {VINYL_STYLE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => updateLyricSettings({ vinylStyle: opt.id })}
+                  className={
+                    "ba-btn cursor-pointer rounded-xl border px-3 py-2 text-left " +
+                    (ls.vinylStyle === opt.id
+                      ? "border-sky-400/45 bg-sky-500/20 text-sky-100"
+                      : "border-white/8 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.10]")
+                  }
+                >
+                  <div className="text-xs font-medium">{opt.label}</div>
+                  <div className="mt-0.5 truncate text-[10px] text-zinc-400">{opt.desc}</div>
+                </button>
+              ))}
+            </div>
+
+            {ls.vinylStyle !== "classic" && (
+              <LyricRangeRow
+                label="彩胶着色浓郁度"
+                valueText={`${Math.round(ls.vinylIntensity * 100)}%`}
+                min={0.35}
+                max={1}
+                step={0.05}
+                value={ls.vinylIntensity}
+                onChange={(vinylIntensity) => updateLyricSettings({ vinylIntensity })}
+              />
+            )}
+          </div>
         </div>
       </section>
 

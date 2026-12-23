@@ -16,9 +16,11 @@ import {
   Users,
 } from "lucide-react";
 import { bitariaApi, subscribeDesktopLyricsState } from "../api";
+import { extractCoverVinylPalette, type CoverVinylPalette } from "../plugins/monet";
 import type { SlotComponentProps } from "../plugins/sdk";
 import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
+import { useLyricSettings } from "../utils/lyricSettingsStore";
 import { ArtistTextLink } from "../components/ArtistTextLink";
 import {
   LyricDualTogglePill,
@@ -49,6 +51,8 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const lyricMenuRef = useRef<HTMLDivElement | null>(null);
   const { activeTheme } = usePluginManager();
   const isLight = activeTheme.colorScheme === "light";
+  const lyricSettings = useLyricSettings();
+  const [fluidPalette, setFluidPalette] = useState<CoverVinylPalette | null>(null);
 
   useEffect(() => {
     if (!lyricMenuOpen) return undefined;
@@ -93,6 +97,16 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const artist = providerTrack?.artists.join(" / ") ?? localArtist ?? "BitAria";
   const album = providerTrack?.album ?? localEntry?.album ?? "高解析音频直通";
   const coverUrl = providerTrack?.cover_url ?? null;
+  useEffect(() => {
+    if (lyricSettings.bgStyle !== "fluidMesh") return undefined;
+    let alive = true;
+    void extractCoverVinylPalette(coverUrl).then((p) => {
+      if (alive) setFluidPalette(p);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [coverUrl, lyricSettings.bgStyle]);
   const durationMs = progress.duration_ms ?? providerTrack?.duration_ms ?? localEntry?.duration_ms ?? 0;
   const isPlaying = progress.phase.state === "playing";
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
@@ -126,7 +140,25 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
         "fixed inset-0 z-40 flex flex-col overflow-hidden pt-14"
       }
     >
-      {isLight ? (
+      {lyricSettings.bgStyle === "minimal" ? null : lyricSettings.bgStyle === "fluidMesh" ? (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div
+            className="vinyl-spin absolute -left-[20%] -top-[25%] h-[150%] w-[150%] blur-[110px]"
+            style={{
+              animationDuration: "34s",
+              animationPlayState: isPlaying ? "running" : "paused",
+              opacity: isLight ? 0.36 : 0.42,
+              background:
+                `radial-gradient(circle at 28% 32%, ${fluidPalette?.primary ?? "#f472b6"} 0%, transparent 46%), ` +
+                `radial-gradient(circle at 74% 36%, ${fluidPalette?.accent ?? "#38bdf8"} 0%, transparent 48%), ` +
+                `radial-gradient(circle at 52% 76%, ${fluidPalette?.secondary ?? "#fbbf24"} 0%, transparent 50%)`,
+            }}
+          />
+          <div
+            className={`absolute inset-0 ${isLight ? "bg-white/55" : "bg-black/48"}`}
+          />
+        </div>
+      ) : isLight ? (
         <div className="pointer-events-none absolute inset-0">
           <LiquidGlassCanvas imageUrl={coverUrl} cornerRadius={0} light />
           <div className="absolute inset-0 bg-white/45 backdrop-blur-[2px]" />
@@ -168,7 +200,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   : "bg-white/15 text-white"
                 : ghostIconTone
             }`}
-            title="歌词样式设置"
+            title="沉浸外观与歌词设置"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
           </button>

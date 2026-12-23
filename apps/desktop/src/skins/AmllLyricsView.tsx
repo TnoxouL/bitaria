@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Clock, Copy, FileText, RotateCcw } from "lucide-react";
+import { usePluginManager } from "../plugins/registry";
 import type { LyricBundle } from "../types";
 import { openContextMenu } from "../ui/GlobalContextMenu";
 import { pushToast } from "../ui/ToastStack";
+import { formatDurationMs } from "../utils/format";
 import {
   resolveLyricAccentHex,
   resolveLyricFontFamily,
@@ -33,16 +35,22 @@ function InterludeDots({
   compact,
   align,
   accentGlow,
+  isLight,
   progress,
 }: {
   compact: boolean;
   align: LyricAlign;
   accentGlow: string;
+  isLight: boolean;
   progress?: number;
 }) {
   const sizeCls = compact ? "h-2 w-2" : "h-2.5 w-2.5";
   const justifyCls =
-    align === "center" ? "justify-center" : align === "right" ? "justify-end pr-1" : "justify-start pl-1";
+    align === "center"
+      ? "justify-center"
+      : align === "right"
+        ? "justify-end pr-1"
+        : "justify-start pl-1";
   return (
     <div className={`flex items-center gap-2.5 py-2 ${justifyCls}`} aria-label="间奏等待">
       {[0, 1, 2].map((dotIdx) => {
@@ -51,11 +59,11 @@ function InterludeDots({
         return (
           <span
             key={dotIdx}
-            className={`${sizeCls} ba-amll-dot rounded-full bg-white`}
+            className={`${sizeCls} ba-amll-dot rounded-full ${isLight ? "bg-zinc-900" : "bg-white"}`}
             style={{
               animationDelay: `${dotIdx * 210}ms`,
               opacity: lit ? 0.92 : 0.25,
-              boxShadow: lit ? `0 0 12px ${accentGlow}88` : "none",
+              boxShadow: lit && !isLight ? `0 0 12px ${accentGlow}88` : "none",
             }}
           />
         );
@@ -79,6 +87,8 @@ export function AmllLyricsView({
   overrideSettings,
   onSeek,
 }: AmllLyricsViewProps) {
+  const { activeTheme } = usePluginManager();
+  const isLight = activeTheme.colorScheme === "light";
   const globalSettings = useLyricSettings();
   const ls = useMemo<LyricSettings>(
     () => (overrideSettings ? { ...globalSettings, ...overrideSettings } : globalSettings),
@@ -109,7 +119,9 @@ export function AmllLyricsView({
   const anchorRatio =
     ls.verticalAnchor === "top" ? 0.32 : ls.verticalAnchor === "bottom" ? 0.62 : 0.5;
   const fontFamily = resolveLyricFontFamily(ls);
-  const activeColorHex = resolveLyricAccentHex(ls.accentMode, accentGlow);
+  const activeColorHex = resolveLyricAccentHex(ls.accentMode, accentGlow, isLight);
+  const inactiveColorHex = isLight ? "#18181b" : "#ffffff";
+  const dimWordColor = isLight ? "rgba(24,24,27,0.32)" : "rgba(255,255,255,0.34)";
   const effectiveGlow = disableGlow ? "off" : ls.glowStrength;
   const effectiveBlur = !disableBlur && ls.blurEnabled && ls.blurStrength > 0;
 
@@ -192,9 +204,14 @@ export function AmllLyricsView({
         className={`flex h-full flex-col justify-center gap-3 px-4 ${alignItemsCls}`}
       >
         {ls.interludeDots && (
-          <InterludeDots compact={compact} align={effectiveAlign} accentGlow={activeColorHex} />
+          <InterludeDots
+            compact={compact}
+            align={effectiveAlign}
+            accentGlow={activeColorHex}
+            isLight={isLight}
+          />
         )}
-        <span className="text-xs text-zinc-400">
+        <span className={`text-xs ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
           {isLoading || lyric === null ? "正在加载同步歌词..." : "纯音乐或暂未收录时间轴歌词"}
         </span>
       </div>
@@ -214,12 +231,18 @@ export function AmllLyricsView({
       ? "none"
       : ls.scrollStyle === "spring"
         ? "transform 580ms cubic-bezier(0.22, 1.18, 0.36, 1), opacity 460ms ease, filter 460ms ease"
-        : "transform 340ms ease-out, opacity 320ms ease-out, filter 320ms ease-out";
+        : ls.scrollStyle === "focus"
+          ? "transform 480ms cubic-bezier(0.16, 1, 0.3, 1), opacity 380ms ease, filter 380ms ease"
+          : "transform 340ms ease-out, opacity 320ms ease-out, filter 320ms ease-out";
   const glowShadow =
     effectiveGlow === "strong"
-      ? `0 0 28px ${activeColorHex}99, 0 0 10px ${activeColorHex}66`
+      ? isLight
+        ? `0 0 14px ${activeColorHex}44`
+        : `0 0 28px ${activeColorHex}99, 0 0 10px ${activeColorHex}66`
       : effectiveGlow === "soft"
-        ? `0 0 18px ${activeColorHex}55`
+        ? isLight
+          ? `0 0 8px ${activeColorHex}26`
+          : `0 0 18px ${activeColorHex}55`
         : "none";
 
   return (
@@ -268,7 +291,9 @@ export function AmllLyricsView({
               icon: Clock,
               onSelect: () => {
                 const next = updateLyricSettings({ offsetMs: ls.offsetMs + 500 });
-                pushToast(`歌词偏移：${next.offsetMs >= 0 ? "+" : ""}${(next.offsetMs / 1000).toFixed(1)}s`);
+                pushToast(
+                  `歌词偏移：${next.offsetMs >= 0 ? "+" : ""}${(next.offsetMs / 1000).toFixed(1)}s`,
+                );
               },
             },
             {
@@ -276,7 +301,9 @@ export function AmllLyricsView({
               icon: Clock,
               onSelect: () => {
                 const next = updateLyricSettings({ offsetMs: ls.offsetMs - 500 });
-                pushToast(`歌词偏移：${next.offsetMs >= 0 ? "+" : ""}${(next.offsetMs / 1000).toFixed(1)}s`);
+                pushToast(
+                  `歌词偏移：${next.offsetMs >= 0 ? "+" : ""}${(next.offsetMs / 1000).toFixed(1)}s`,
+                );
               },
             },
             {
@@ -317,6 +344,7 @@ export function AmllLyricsView({
               compact={compact}
               align={effectiveAlign}
               accentGlow={activeColorHex}
+              isLight={isLight}
               progress={introProgress}
             />
           </div>
@@ -354,16 +382,26 @@ export function AmllLyricsView({
               >
                 <div
                   className={`text-base font-medium leading-relaxed ${
-                    isActive ? "text-amber-300" : "text-white"
+                    isActive
+                      ? isLight
+                        ? "text-amber-700"
+                        : "text-amber-300"
+                      : isLight
+                        ? "text-zinc-900"
+                        : "text-white"
                   }`}
                 >
                   {line.text}
                 </div>
                 {showRomanization && line.romanization && (
-                  <div className="mt-0.5 text-xs text-white/50">{line.romanization}</div>
+                  <div className={`mt-0.5 text-xs ${isLight ? "text-zinc-500" : "text-white/50"}`}>
+                    {line.romanization}
+                  </div>
                 )}
                 {showTranslation && line.translation && (
-                  <div className="mt-0.5 text-sm text-white/75">{line.translation}</div>
+                  <div className={`mt-0.5 text-sm ${isLight ? "text-zinc-700" : "text-white/75"}`}>
+                    {line.translation}
+                  </div>
                 )}
               </div>
             );
@@ -371,14 +409,16 @@ export function AmllLyricsView({
 
           const maxBlur = compact ? ls.blurStrength * 0.55 : ls.blurStrength;
           const blurPx = isActive || !effectiveBlur ? 0 : Math.min(maxBlur, dist * (maxBlur / 3));
-          const minInactiveOpacity = Math.max(0.12, ls.inactiveOpacity * 0.42);
+          const minInactiveOpacity = Math.max(0.14, ls.inactiveOpacity * 0.45);
           const opacity = isActive
             ? 1
             : Math.max(minInactiveOpacity, ls.inactiveOpacity - (dist - 1) * 0.08);
           const shiftX =
             !isActive || effectiveAlign === "center" ? 0 : effectiveAlign === "right" ? -3 : 3;
-          const scaleVal = isActive ? ls.activeScale : 1;
-          const delayMs = ls.scrollStyle === "spring" ? Math.min(dist * 22, 110) : 0;
+          const depthScale =
+            ls.scrollStyle === "focus" && !isActive ? Math.max(0.9, 1 - dist * 0.025) : 1;
+          const scaleVal = isActive ? ls.activeScale : depthScale;
+          const delayMs = ls.scrollStyle === "spring" ? Math.min(dist * 24, 120) : 0;
 
           return (
             <div key={lineKey} className="space-y-3">
@@ -394,18 +434,37 @@ export function AmllLyricsView({
                 style={{
                   filter: blurPx > 0 ? `blur(${blurPx.toFixed(2)}px)` : "none",
                   opacity,
-                  transform: `translate3d(${shiftX}px, 0, 0) scale(${scaleVal})`,
+                  transform: `translate3d(${shiftX}px, 0, 0) scale(${scaleVal.toFixed(3)})`,
                   transition: lineTransition,
                   transitionDelay: `${delayMs}ms`,
                 }}
-                className={`block w-full cursor-pointer hover:!opacity-100 hover:!blur-none ${textAlignCls}`}
+                className={
+                  `group/line relative block w-full cursor-pointer rounded-xl px-1.5 py-0.5 ` +
+                  `hover:!opacity-100 hover:!blur-none ${textAlignCls}`
+                }
               >
+                {ls.hoverTimestamp && !compact && (
+                  <span
+                    className={
+                      "pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full px-2 py-0.5 " +
+                      "font-mono text-[10px] opacity-0 transition-opacity duration-200 " +
+                      "group-hover/line:opacity-100 " +
+                      (effectiveAlign === "right" ? "left-1" : "right-1") +
+                      (isLight
+                        ? " bg-black/[0.06] text-zinc-600"
+                        : " bg-white/[0.10] text-zinc-300")
+                    }
+                  >
+                    {formatDurationMs(line.startMs)}
+                  </span>
+                )}
+
                 <div
                   style={{
                     fontSize: `${isActive ? baseActivePx : baseInactivePx}px`,
                     fontWeight: ls.fontWeight,
                     letterSpacing: `${ls.letterSpacingPx}px`,
-                    color: isActive ? activeColorHex : "#ffffff",
+                    color: isActive ? activeColorHex : inactiveColorHex,
                     textShadow:
                       isActive && (!ls.wordByWord || line.words.length === 0) ? glowShadow : "none",
                   }}
@@ -417,12 +476,49 @@ export function AmllLyricsView({
                         const passed = wIdx < cursor.wordIndex;
                         const activeWord = wIdx === cursor.wordIndex;
                         const progressRatio = passed ? 1 : activeWord ? cursor.wordProgress : 0;
-                        const wordOpacity = 0.34 + 0.66 * progressRatio;
+                        const isLongNote =
+                          ls.longNoteGlow && activeWord && word.durationMs >= 650 && progressRatio > 0.1;
                         const liftPx =
                           activeWord && bounceAmp > 0
                             ? -bounceAmp * Math.sin(progressRatio * Math.PI)
                             : 0;
-                        const lit = effectiveGlow !== "off" && progressRatio > 0.15;
+                        const longScale = isLongNote
+                          ? 1 + 0.06 * Math.sin(progressRatio * Math.PI)
+                          : 1;
+                        const sweepPct = Math.round(progressRatio * 100);
+                        const lit = effectiveGlow !== "off" && (progressRatio > 0.15 || isLongNote);
+                        const wordShadow = isLongNote
+                          ? isLight
+                            ? `0 0 12px ${activeColorHex}66`
+                            : `0 0 26px ${activeColorHex}cc, 0 0 10px ${activeColorHex}88`
+                          : lit
+                            ? glowShadow
+                            : "none";
+
+                        if (ls.karaokeSweep && activeWord) {
+                          return (
+                            <span
+                              key={`${word.startMs}-${wIdx}`}
+                              className="inline-block whitespace-pre-wrap transition-transform duration-150"
+                              style={{
+                                backgroundImage:
+                                  `linear-gradient(90deg, ${activeColorHex} ${sweepPct}%, ` +
+                                  `${dimWordColor} ${Math.min(100, sweepPct + 18)}%)`,
+                                WebkitBackgroundClip: "text",
+                                backgroundClip: "text",
+                                color: "transparent",
+                                transform: `translateY(${liftPx.toFixed(2)}px) scale(${longScale.toFixed(3)})`,
+                                filter:
+                                  wordShadow !== "none"
+                                    ? `drop-shadow(0 0 ${isLongNote ? "10px" : "6px"} ${activeColorHex}77)`
+                                    : "none",
+                              }}
+                            >
+                              {word.text}
+                            </span>
+                          );
+                        }
+
                         return (
                           <span
                             key={`${word.startMs}-${wIdx}`}
@@ -431,9 +527,10 @@ export function AmllLyricsView({
                               "transition-[opacity,transform,text-shadow] duration-150"
                             }
                             style={{
-                              opacity: wordOpacity,
-                              transform: `translateY(${liftPx.toFixed(2)}px)`,
-                              textShadow: lit ? glowShadow : "none",
+                              color: activeColorHex,
+                              opacity: 0.34 + 0.66 * progressRatio,
+                              transform: `translateY(${liftPx.toFixed(2)}px) scale(${longScale.toFixed(3)})`,
+                              textShadow: wordShadow,
                             }}
                           >
                             {word.text}
@@ -452,7 +549,7 @@ export function AmllLyricsView({
                       fontSize: `${romaPx}px`,
                       letterSpacing: `${Math.max(0, ls.letterSpacingPx * 0.5)}px`,
                     }}
-                    className="mt-1 font-normal text-white/55"
+                    className={`mt-1 font-normal ${isLight ? "text-zinc-500" : "text-white/55"}`}
                   >
                     {line.romanization}
                   </div>
@@ -464,7 +561,15 @@ export function AmllLyricsView({
                       fontSize: `${subPx}px`,
                       letterSpacing: `${Math.max(0, ls.letterSpacingPx * 0.5)}px`,
                     }}
-                    className={`mt-1 font-normal ${isActive ? "text-white/80" : "text-white/48"}`}
+                    className={`mt-1 font-normal ${
+                      isLight
+                        ? isActive
+                          ? "text-zinc-700"
+                          : "text-zinc-500"
+                        : isActive
+                          ? "text-white/80"
+                          : "text-white/48"
+                    }`}
                   >
                     {line.translation}
                   </div>
@@ -476,6 +581,7 @@ export function AmllLyricsView({
                   compact={compact}
                   align={effectiveAlign}
                   accentGlow={activeColorHex}
+                  isLight={isLight}
                   progress={gapProgress}
                 />
               )}

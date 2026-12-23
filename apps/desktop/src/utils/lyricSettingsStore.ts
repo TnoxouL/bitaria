@@ -2,10 +2,29 @@ import { useSyncExternalStore } from "react";
 
 export type LyricAlign = "left" | "center" | "right";
 export type LyricAnchor = "top" | "center" | "bottom";
-export type LyricScrollStyle = "spring" | "smooth" | "instant";
+export type LyricScrollStyle = "spring" | "smooth" | "focus" | "instant";
 export type LyricAccentMode = "white" | "amber" | "sky" | "rose" | "emerald" | "theme";
 export type LyricGlowStrength = "off" | "soft" | "strong";
 export type LyricWordBounce = "off" | "subtle" | "bouncy";
+export type ImmersiveBgStyle = "coverGlow" | "fluidMesh" | "minimal";
+export type VinylColorStyle =
+  | "classic"
+  | "gradient"
+  | "marble"
+  | "blur"
+  | "splatter"
+  | "swirl"
+  | "prism";
+
+export const VINYL_STYLE_OPTIONS: Array<{ id: VinylColorStyle; label: string; desc: string }> = [
+  { id: "classic", label: "经典黑胶", desc: "深邃纯黑传统黑胶盘面" },
+  { id: "gradient", label: "梦幻彩胶", desc: "专辑双色通透烟熏渐变限定盘" },
+  { id: "marble", label: "流麻云纹", desc: "封面云雾流态色块与细腻闪沙" },
+  { id: "blur", label: "柔焦弥散", desc: "专辑封面大半径高斯弥散着色" },
+  { id: "splatter", label: "泼墨散点", desc: "封面主副色飞溅泼墨限定彩胶" },
+  { id: "swirl", label: "螺旋彩胶", desc: "三色螺旋扇面交融转动特效" },
+  { id: "prism", label: "极光棱镜", desc: "专辑主色叠加细腻镭射衍射光泽" },
+];
 
 export interface LyricSettings {
   fontFamily: string;
@@ -26,9 +45,15 @@ export interface LyricSettings {
   scrollStyle: LyricScrollStyle;
   activeScale: number;
   wordByWord: boolean;
+  karaokeSweep: boolean;
+  longNoteGlow: boolean;
+  hoverTimestamp: boolean;
   wordBounce: LyricWordBounce;
   interludeDots: boolean;
   offsetMs: number;
+  vinylStyle: VinylColorStyle;
+  vinylIntensity: number;
+  bgStyle: ImmersiveBgStyle;
 }
 
 export interface DesktopLyricSettings {
@@ -83,9 +108,15 @@ export const DEFAULT_LYRIC_SETTINGS: LyricSettings = {
   scrollStyle: "spring",
   activeScale: 1.04,
   wordByWord: true,
+  karaokeSweep: true,
+  longNoteGlow: true,
+  hoverTimestamp: true,
   wordBounce: "subtle",
   interludeDots: true,
   offsetMs: 0,
+  vinylStyle: "classic",
+  vinylIntensity: 0.85,
+  bgStyle: "coverGlow",
 };
 
 export const DEFAULT_DESKTOP_LYRIC_SETTINGS: DesktopLyricSettings = {
@@ -155,12 +186,19 @@ function normalizeLyricSettings(raw: Partial<LyricSettings> | null | undefined):
     glowStrength:
       raw.glowStrength === "off" || raw.glowStrength === "strong" ? raw.glowStrength : "soft",
     scrollStyle:
-      raw.scrollStyle === "smooth" || raw.scrollStyle === "instant" ? raw.scrollStyle : "spring",
+      raw.scrollStyle === "smooth" ||
+      raw.scrollStyle === "focus" ||
+      raw.scrollStyle === "instant"
+        ? raw.scrollStyle
+        : "spring",
     activeScale:
       typeof raw.activeScale === "number" && Number.isFinite(raw.activeScale)
         ? clamp(Number(raw.activeScale.toFixed(2)), 1, 1.18)
         : DEFAULT_LYRIC_SETTINGS.activeScale,
     wordByWord: raw.wordByWord !== false,
+    karaokeSweep: raw.karaokeSweep !== false,
+    longNoteGlow: raw.longNoteGlow !== false,
+    hoverTimestamp: raw.hoverTimestamp !== false,
     wordBounce:
       raw.wordBounce === "off" || raw.wordBounce === "bouncy" ? raw.wordBounce : "subtle",
     interludeDots: raw.interludeDots !== false,
@@ -168,6 +206,21 @@ function normalizeLyricSettings(raw: Partial<LyricSettings> | null | undefined):
       typeof raw.offsetMs === "number" && Number.isFinite(raw.offsetMs)
         ? clamp(Math.round(raw.offsetMs), -5000, 5000)
         : 0,
+    vinylStyle:
+      raw.vinylStyle === "gradient" ||
+      raw.vinylStyle === "marble" ||
+      raw.vinylStyle === "blur" ||
+      raw.vinylStyle === "splatter" ||
+      raw.vinylStyle === "swirl" ||
+      raw.vinylStyle === "prism"
+        ? raw.vinylStyle
+        : "classic",
+    vinylIntensity:
+      typeof raw.vinylIntensity === "number" && Number.isFinite(raw.vinylIntensity)
+        ? clamp(Number(raw.vinylIntensity.toFixed(2)), 0.35, 1)
+        : DEFAULT_LYRIC_SETTINGS.vinylIntensity,
+    bgStyle:
+      raw.bgStyle === "fluidMesh" || raw.bgStyle === "minimal" ? raw.bgStyle : "coverGlow",
   };
 }
 
@@ -365,7 +418,27 @@ export function resolveLyricFontFamily(
   return settings.fontFamily.trim().length > 0 ? settings.fontFamily : undefined;
 }
 
-export function resolveLyricAccentHex(mode: LyricAccentMode, fallbackHex: string): string {
+export function resolveLyricAccentHex(
+  mode: LyricAccentMode,
+  fallbackHex: string,
+  isLight = false,
+): string {
+  if (isLight) {
+    switch (mode) {
+      case "white":
+        return "#18181b";
+      case "amber":
+        return "#b45309";
+      case "sky":
+        return "#0284c7";
+      case "rose":
+        return "#e11d48";
+      case "emerald":
+        return "#059669";
+      case "theme":
+        return "#18181b";
+    }
+  }
   switch (mode) {
     case "white":
       return "#ffffff";

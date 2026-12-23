@@ -43,9 +43,18 @@ interface CustomSelectProps {
   options: SelectOption[];
   onChange: (value: string) => void;
   className?: string;
+  isLight?: boolean;
+  fullWidth?: boolean;
 }
 
-export function CustomSelect({ value, options, onChange, className = "" }: CustomSelectProps) {
+export function CustomSelect({
+  value,
+  options,
+  onChange,
+  className = "",
+  isLight = false,
+  fullWidth = false,
+}: CustomSelectProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const selected = options.find((o) => o.value === value) ?? options[0];
@@ -67,21 +76,23 @@ export function CustomSelect({ value, options, onChange, className = "" }: Custo
   }, [open]);
 
   return (
-    <div ref={rootRef} className={`relative inline-block ${className}`}>
+    <div ref={rootRef} className={`relative ${fullWidth ? "block w-full" : "inline-block"} ${className}`}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={
-          "ba-btn flex min-w-[140px] items-center justify-between gap-2 rounded-full " +
-          "border border-white/10 bg-white/[0.06] px-4 py-1.5 text-xs text-zinc-100 " +
-          "hover:bg-white/[0.12]"
+          `ba-btn flex ${fullWidth ? "w-full" : "min-w-[140px]"} items-center justify-between gap-2 ` +
+          "rounded-full border px-3.5 py-1.5 text-xs " +
+          (isLight
+            ? "border-black/10 bg-black/[0.04] text-zinc-800 hover:bg-black/[0.08]"
+            : "border-white/10 bg-white/[0.06] text-zinc-100 hover:bg-white/[0.12]")
         }
       >
         <span className="truncate">{selected?.label ?? value}</span>
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform duration-200 ${
-            open ? "rotate-180" : ""
-          }`}
+          className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+            isLight ? "text-zinc-500" : "text-zinc-400"
+          } ${open ? "rotate-180" : ""}`}
         />
       </button>
 
@@ -89,7 +100,10 @@ export function CustomSelect({ value, options, onChange, className = "" }: Custo
         <div
           className={
             "absolute right-0 top-full z-50 mt-1.5 max-h-60 min-w-full overflow-y-auto rounded-xl " +
-            "border border-white/12 bg-zinc-950/96 p-1 text-xs shadow-2xl backdrop-blur-2xl"
+            "border p-1 text-xs shadow-2xl backdrop-blur-2xl " +
+            (isLight
+              ? "border-black/10 bg-white/98 text-zinc-800"
+              : "border-white/12 bg-zinc-950/96 text-zinc-100")
           }
         >
           {options.map((opt) => {
@@ -106,8 +120,12 @@ export function CustomSelect({ value, options, onChange, className = "" }: Custo
                   "flex w-full items-center justify-between gap-3 rounded-full px-3 py-1.5 " +
                   "text-left transition " +
                   (active
-                    ? "bg-sky-500/20 font-medium text-sky-400"
-                    : "text-zinc-200 hover:bg-white/[0.08]")
+                    ? isLight
+                      ? "bg-zinc-900 font-medium text-white"
+                      : "bg-sky-500/20 font-medium text-sky-400"
+                    : isLight
+                      ? "text-zinc-700 hover:bg-black/[0.06]"
+                      : "text-zinc-200 hover:bg-white/[0.08]")
                 }
               >
                 <span className="whitespace-nowrap">{opt.label}</span>
@@ -166,6 +184,105 @@ export function CustomRadioGroup({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+interface CustomSliderProps {
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onChange: (next: number) => void;
+  isLight?: boolean;
+}
+
+export function CustomSlider({
+  min,
+  max,
+  step,
+  value,
+  onChange,
+  isLight = false,
+}: CustomSliderProps) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef(false);
+  const ratio = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
+
+  const commitFromClientX = (clientX: number) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const rawRatio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const rawVal = min + rawRatio * (max - min);
+    const snapped = Math.round((rawVal - min) / step) * step + min;
+    const decimals = String(step).includes(".") ? String(step).split(".")[1].length : 0;
+    const clamped = Math.min(max, Math.max(min, Number(snapped.toFixed(decimals))));
+    onChange(clamped);
+  };
+
+  return (
+    <div
+      ref={trackRef}
+      role="slider"
+      tabIndex={0}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      onPointerDown={(e) => {
+        draggingRef.current = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        commitFromClientX(e.clientX);
+      }}
+      onPointerMove={(e) => {
+        if (draggingRef.current) {
+          commitFromClientX(e.clientX);
+        }
+      }}
+      onPointerUp={(e) => {
+        draggingRef.current = false;
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+          e.preventDefault();
+          onChange(Math.min(max, Number((value + step).toFixed(4))));
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+          e.preventDefault();
+          onChange(Math.max(min, Number((value - step).toFixed(4))));
+        }
+      }}
+      className="group relative flex h-5 w-full cursor-pointer select-none items-center touch-none"
+    >
+      <div
+        className={`relative h-1.5 w-full overflow-hidden rounded-full ${
+          isLight ? "bg-black/[0.10]" : "bg-white/[0.12]"
+        }`}
+      >
+        <div
+          className="h-full rounded-full transition-[width] duration-75"
+          style={{
+            width: `${(ratio * 100).toFixed(2)}%`,
+            background: isLight
+              ? "linear-gradient(90deg, #27272a, #18181b)"
+              : "linear-gradient(90deg, #38bdf8, #7dd3fc)",
+          }}
+        />
+      </div>
+      <span
+        style={{ left: `${(ratio * 100).toFixed(2)}%` }}
+        className={
+          "pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 " +
+          "rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-transform duration-150 " +
+          "group-hover:scale-115 group-active:scale-125 " +
+          (isLight
+            ? "bg-zinc-900 ring-2 ring-white"
+            : "bg-white ring-2 ring-sky-400/50")
+        }
+      />
     </div>
   );
 }
