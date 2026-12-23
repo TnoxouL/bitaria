@@ -6,6 +6,9 @@ Unicode True
 !ifndef APP_VERSION
   !define APP_VERSION "0.1.0-beta.2"
 !endif
+!ifndef DACLOCK_VERSION
+  !define DACLOCK_VERSION "0.2.0"
+!endif
 !ifndef STAGE_DIR
   !define STAGE_DIR "..\..\dist\installer-stage"
 !endif
@@ -45,7 +48,14 @@ SetCompressor zlib
 Section "BitAria 播放器主程序（必选）" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
+  IfFileExists "$PROGRAMFILES64\DacLock\daclock.exe" 0 +3
+    nsExec::Exec '"$PROGRAMFILES64\DacLock\daclock.exe" --quit'
+    Sleep 350
+  IfFileExists "$INSTDIR\daclock\daclock.exe" 0 +3
+    nsExec::Exec '"$INSTDIR\daclock\daclock.exe" --quit'
+    Sleep 350
   nsExec::Exec 'cmd /C taskkill /F /IM bitaria.exe /IM bitaria-ncm-bridge.exe /IM daclock.exe >nul 2>&1'
+  Sleep 200
   File "${STAGE_DIR}\bitaria.exe"
   File "${STAGE_DIR}\bitaria-ncm-bridge.exe"
   File "${STAGE_DIR}\LICENSE"
@@ -69,8 +79,11 @@ Section "BitAria 播放器主程序（必选）" SecCore
 SectionEnd
 
 Section "DacLock 后台音频直通引擎（推荐）" SecDacLock
-  SetOutPath "$INSTDIR\daclock"
-  File "${STAGE_DIR}\daclock\daclock.exe"
+  DetailPrint "正在通过 DacLock 官方安装器静默安装 / 升级至 v${DACLOCK_VERSION}..."
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR\daclock"
+  File "${STAGE_DIR}\daclock\DacLock-setup.exe"
+  nsExec::ExecToLog '"$PLUGINSDIR\daclock\DacLock-setup.exe" /S'
   WriteRegStr HKLM "Software\BitAria" "DacLockInstalled" "1"
 SectionEnd
 
@@ -113,6 +126,11 @@ Section "un.BitAria 播放器主程序（必选）" UnSecCore
 SectionEnd
 
 Section /o "un.同时卸载 DacLock 后台音频引擎" UnSecDacLock
+  ReadRegStr $0 HKLM "Software\DacLock" "InstallDir"
+  ${If} $0 != ""
+    IfFileExists "$0\Uninstall.exe" 0 +2
+      nsExec::Exec '"$0\Uninstall.exe" /S'
+  ${EndIf}
   nsExec::Exec 'cmd /C taskkill /F /IM daclock.exe >nul 2>&1'
   Delete "$INSTDIR\daclock\daclock.exe"
   RMDir "$INSTDIR\daclock"
