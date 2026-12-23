@@ -1,5 +1,7 @@
 mod commands;
 mod media_keys;
+#[cfg(target_os = "linux")]
+mod mpris;
 mod smtc;
 mod storage_commands;
 mod tray;
@@ -54,6 +56,11 @@ pub fn run() {
                 #[cfg(windows)]
                 if let Ok(hwnd) = main_win.hwnd() {
                     let ctrl = SmtcController::new(hwnd.0 as isize, setup_core.clone());
+                    *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
+                }
+                #[cfg(target_os = "linux")]
+                {
+                    let ctrl = SmtcController::new(0, setup_core.clone());
                     *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
                 }
             }
