@@ -312,6 +312,7 @@ export interface StoragePathsInfo {
   plugins_dir: string;
   audio_cache_dir: string;
   download_dir: string;
+  logs_dir: string;
   audio_cache_bytes: number;
 }
 

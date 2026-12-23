@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from "lucide-react";
+import { bitariaApi } from "../api";
 
 export type ToastKind = "success" | "info" | "warning" | "error";
 
@@ -88,11 +89,15 @@ export function dismissToast(id: number) {
 export function pushToast(message: string | null, kind?: ToastKind) {
   if (!message || message.trim() === "") return;
   const clean = sanitizeToastMessage(message);
+  const resolvedKind = kind ?? inferToastKind(clean);
+  if (resolvedKind === "error" || resolvedKind === "warning") {
+    void bitariaApi.logClientEvent(resolvedKind.toUpperCase(), "toast", message).catch(() => {});
+  }
   const id = nextToastId++;
   const item: ToastItem = {
     id,
     message: clean,
-    kind: kind ?? inferToastKind(clean),
+    kind: resolvedKind,
     exiting: false,
   };
   const active = toastStore.filter((t) => !t.exiting);

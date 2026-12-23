@@ -1,3 +1,4 @@
+mod app_log;
 mod audio_assoc;
 mod commands;
 mod media_keys;
@@ -112,6 +113,7 @@ pub struct AppState {
 }
 
 pub fn run() {
+    app_log::init_startup_log();
     let core = BitAriaCore::new(CoreConfig::desktop_default()).expect("initialize BitAriaCore");
     let media_keys_enabled = core.playback_settings().global_media_keys_enabled;
     let media_keys = MediaKeyController::new(core.clone(), media_keys_enabled);
@@ -203,6 +205,7 @@ pub fn run() {
                 .name("bitaria-tauri-events".to_string())
                 .spawn(move || {
                     while let Ok(evt) = event_rx.recv() {
+                        app_log::log_core_event(&evt);
                         if let Ok(guard) = event_smtc.lock()
                             && let Some(ctrl) = guard.as_ref()
                         {
@@ -326,6 +329,8 @@ pub fn run() {
             provider_commands::provider_auth_status,
             provider_commands::provider_auth_logout,
             provider_commands::provider_import_cookies,
+            app_log::log_client_event,
+            app_log::open_logs_dir,
         ])
         .build(tauri::generate_context!())
         .expect("build BitAria desktop application");

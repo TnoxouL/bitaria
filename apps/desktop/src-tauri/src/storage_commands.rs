@@ -30,6 +30,7 @@ pub struct StoragePathsInfo {
     pub plugins_dir: String,
     pub audio_cache_dir: String,
     pub download_dir: String,
+    pub logs_dir: String,
     pub audio_cache_bytes: u64,
 }
 
@@ -75,14 +76,17 @@ fn build_storage_info(download_dir_cfg: &str) -> StoragePathsInfo {
     let plugins_dir = plugins_dir_path();
     let audio_cache_dir = audio_cache_dir_path();
     let download_dir = resolve_effective_download_dir(download_dir_cfg);
+    let logs_dir = crate::app_log::logs_dir_path();
     let _ = fs::create_dir_all(&plugins_dir);
     let _ = fs::create_dir_all(&audio_cache_dir);
     let _ = fs::create_dir_all(&download_dir);
+    let _ = fs::create_dir_all(&logs_dir);
     StoragePathsInfo {
         config_dir: config_dir.to_string_lossy().into_owned(),
         plugins_dir: plugins_dir.to_string_lossy().into_owned(),
         audio_cache_dir: audio_cache_dir.to_string_lossy().into_owned(),
         download_dir: download_dir.to_string_lossy().into_owned(),
+        logs_dir: logs_dir.to_string_lossy().into_owned(),
         audio_cache_bytes: dir_size_bytes(&audio_cache_dir),
     }
 }
@@ -261,7 +265,12 @@ fn sanitize_filename(raw: &str) -> String {
     }
 }
 
-fn format_download_stem(format_key: &str, title: &str, artist: &str, album: Option<&str>) -> String {
+fn format_download_stem(
+    format_key: &str,
+    title: &str,
+    artist: &str,
+    album: Option<&str>,
+) -> String {
     let t = sanitize_filename(title);
     let a = sanitize_filename(artist);
     let alb = album.map(sanitize_filename).unwrap_or_default();
@@ -293,7 +302,8 @@ fn fetch_cover_bytes(cover_url: &str) -> Option<Vec<u8>> {
         cmd.creation_flags(0x0800_0000);
     }
     let output = cmd.output().ok()?;
-    if !output.status.success() || output.stdout.is_empty() || output.stdout.len() > 2 * 1024 * 1024 {
+    if !output.status.success() || output.stdout.is_empty() || output.stdout.len() > 2 * 1024 * 1024
+    {
         return None;
     }
     Some(output.stdout)

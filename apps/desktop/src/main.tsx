@@ -2,8 +2,20 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { App } from "./App";
+import { bitariaApi } from "./api";
 import { DesktopLyricsWindow } from "./components/DesktopLyricsWindow";
 import { I18nProvider } from "./i18n";
+
+window.addEventListener("error", (event) => {
+  const detail = event.error instanceof Error ? (event.error.stack ?? event.error.message) : event.message;
+  void bitariaApi.logClientEvent("ERROR", "window", detail || "uncaught window error").catch(() => {});
+});
+
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason;
+  const detail = reason instanceof Error ? (reason.stack ?? reason.message) : String(reason);
+  void bitariaApi.logClientEvent("ERROR", "window", `unhandledrejection: ${detail}`).catch(() => {});
+});
 
 const isLyricsWindow = new URLSearchParams(window.location.search).get("window") === "lyrics";
 if (isLyricsWindow) {

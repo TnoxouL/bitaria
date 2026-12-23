@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Download,
   ExternalLink,
+  FileText,
   FolderOpen,
   GitBranch,
   Loader2,
@@ -13,6 +14,7 @@ import {
 import pkg from "../../package.json";
 import { bitariaApi } from "../api";
 import { BitAriaLogo } from "./BitAriaLogo";
+import { pushToast } from "./ToastStack";
 import type { StoragePathsInfo, UpdateCheckResult } from "../types";
 
 const REPO_URL = "https://github.com/TnoxouL/bitaria";
@@ -45,6 +47,14 @@ export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePaths
       setUpdateError(String(err));
     } finally {
       setCheckingUpdate(false);
+    }
+  };
+
+  const handleOpenLogsDir = async () => {
+    try {
+      await bitariaApi.openLogsDir();
+    } catch (err) {
+      pushToast(`打开日志目录失败：${String(err)}`, "error");
     }
   };
 
@@ -106,6 +116,18 @@ export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePaths
                 <RefreshCw className="h-3.5 w-3.5" />
               )}
               <span>{checkingUpdate ? "检查中..." : "检查更新"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleOpenLogsDir()}
+              className={
+                "ba-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full border " +
+                "border-white/10 bg-white/[0.06] px-3.5 py-1.5 text-xs text-zinc-200 " +
+                "hover:bg-white/[0.12]"
+              }
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>打开日志</span>
             </button>
             <a
               href={ISSUES_URL}
@@ -282,6 +304,7 @@ export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePaths
               }
             >
               <div className="truncate">配置：{storageInfo?.config_dir ?? "—"}</div>
+              <div className="truncate">日志：{storageInfo?.logs_dir ?? "—"}</div>
               <div className="truncate">下载：{storageInfo?.download_dir ?? "—"}</div>
               <div className="truncate">插件：{storageInfo?.plugins_dir ?? "—"}</div>
               <div className="truncate">缓存：{storageInfo?.audio_cache_dir ?? "—"}</div>
