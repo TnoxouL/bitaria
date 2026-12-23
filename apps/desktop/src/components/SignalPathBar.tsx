@@ -18,6 +18,7 @@ import type {
   PlaybackPhase,
   SignalPathSnapshot,
 } from "../types";
+import { useI18n } from "../i18n";
 import { usePluginManager } from "../plugins/registry";
 import { ThemeToggleSwitch } from "../skins/ThemeToggleSwitch";
 
@@ -79,6 +80,7 @@ export function SignalPathBar({
   onSearchSubmit,
   onOpenSettings,
 }: SignalPathBarProps) {
+  const { t } = useI18n();
   const { activeTheme } = usePluginManager();
   const isLight = activeTheme.colorScheme === "light";
   const [isMaximized, setIsMaximized] = useState(false);
@@ -165,10 +167,10 @@ export function SignalPathBar({
     label: string;
     active: boolean;
   }> = [
-    { id: "home", label: "首页", active: isHomeActive },
-    { id: "recommend", label: "发现", active: isDiscoverActive },
-    { id: "playlists", label: "歌单", active: isPlaylistsActive },
-    { id: "downloads", label: "下载", active: isDownloadsActive },
+    { id: "home", label: t.nav.home, active: isHomeActive },
+    { id: "recommend", label: t.nav.discover, active: isDiscoverActive },
+    { id: "playlists", label: t.nav.playlists, active: isPlaylistsActive },
+    { id: "downloads", label: t.nav.downloads, active: isDownloadsActive },
   ];
 
   const trimmed = searchKeywords.trim();

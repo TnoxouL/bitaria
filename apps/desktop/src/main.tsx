@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import { App } from "./App";
 import { DesktopLyricsWindow } from "./components/DesktopLyricsWindow";
+import { I18nProvider } from "./i18n";
 
 const isLyricsWindow = new URLSearchParams(window.location.search).get("window") === "lyrics";
 if (isLyricsWindow) {
@@ -13,7 +14,7 @@ const rootEl = document.getElementById("root");
 if (rootEl !== null) {
   createRoot(rootEl).render(
     <StrictMode>
-      {isLyricsWindow ? <DesktopLyricsWindow /> : <App />}
+      <I18nProvider>{isLyricsWindow ? <DesktopLyricsWindow /> : <App />}</I18nProvider>
     </StrictMode>,
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { RotateCcw, X } from "lucide-react";
 import { bitariaApi } from "../api";
+import { useI18n, type UiLanguagePref } from "../i18n";
 import { PluginSettingsSection } from "../skins/PluginSettingsSection";
 import { AboutCreditsSection } from "../ui/AboutCreditsSection";
 import { DownloadDirSection } from "../ui/DownloadDirSection";
@@ -116,6 +117,7 @@ export function SettingsView({
   onAuthUpdated,
   onNotice,
 }: SettingsViewProps) {
+  const { pref: langPref, setPref: setLangPref, t } = useI18n();
   const [section, setSection] = useState<SettingsSection>("general");
   const [folderInput, setFolderInput] = useState<string>("");
   const [storageInfo, setStorageInfo] = useState<StoragePathsInfo | null>(null);
@@ -224,7 +226,7 @@ export function SettingsView({
           <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-zinc-500">
             SETTINGS &amp; PLUGINS
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">设置</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">{t.settings.title}</h1>
         </div>
 
         <nav className="flex flex-wrap items-center gap-1 border-b border-white/8 pb-2">
@@ -241,7 +243,7 @@ export function SettingsView({
                     : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
                 }`}
               >
-                {tab.label}
+                {t.settings.sections[tab.id]}
               </button>
             );
           })}
@@ -251,7 +253,7 @@ export function SettingsView({
           <div className="space-y-5">
             <AuthPanel auth={auth} onAuthUpdated={onAuthUpdated} onNotice={onNotice} />
             <section className="surface-card space-y-3 rounded-2xl p-5">
-              <h3 className="text-sm font-semibold text-zinc-100">常规与显示</h3>
+              <h3 className="text-sm font-semibold text-zinc-100">{t.settings.generalCardTitle}</h3>
               <div
                 className={
                   "flex flex-wrap items-center justify-between gap-4 rounded-xl " +
@@ -259,10 +261,28 @@ export function SettingsView({
                 }
               >
                 <div>
-                  <div className="text-xs font-medium text-zinc-100">界面字体选择</div>
-                  <div className="mt-0.5 text-[11px] text-zinc-400">
-                    修改全局文字渲染字体族，切换后立即生效并保存到本地配置
-                  </div>
+                  <div className="text-xs font-medium text-zinc-100">{t.settings.languageTitle}</div>
+                  <div className="mt-0.5 text-[11px] text-zinc-400">{t.settings.languageDesc}</div>
+                </div>
+                <CustomSelect
+                  value={langPref}
+                  options={[
+                    { value: "auto", label: t.settings.languageAuto },
+                    { value: "zh-CN", label: t.settings.languageZh },
+                    { value: "en-US", label: t.settings.languageEn },
+                  ]}
+                  onChange={(val) => setLangPref(val as UiLanguagePref)}
+                />
+              </div>
+              <div
+                className={
+                  "flex flex-wrap items-center justify-between gap-4 rounded-xl " +
+                  "border border-white/6 bg-zinc-900/45 px-4 py-3"
+                }
+              >
+                <div>
+                  <div className="text-xs font-medium text-zinc-100">{t.settings.fontTitle}</div>
+                  <div className="mt-0.5 text-[11px] text-zinc-400">{t.settings.fontDesc}</div>
                 </div>
                 <CustomSelect
                   value={settings.ui_font_family}
@@ -271,8 +291,8 @@ export function SettingsView({
                 />
               </div>
               {renderToggleRow(
-                "禁用界面过渡与动效",
-                "减少页面切换、黑胶旋转与光效动画，降低低功耗设备的图形资源占用",
+                t.settings.reduceMotionTitle,
+                t.settings.reduceMotionDesc,
                 settings.reduce_motion,
                 (v) => updateGeneral({ reduceMotion: v }),
               )}
