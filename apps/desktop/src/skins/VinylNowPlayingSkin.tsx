@@ -89,20 +89,21 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
       : item.source_type === "provider_track"
         ? `p:${item.track.id}`
         : `l:${item.path}`;
-  const [discAnim, setDiscAnim] = useState<"idle" | "eject" | "pop">("idle");
+  const [discAnim, setDiscAnim] = useState<"idle" | "retract" | "emerge">("idle");
   const prevTrackRef = useRef<string>(trackKey);
   useEffect(() => {
     if (prevTrackRef.current === trackKey) return undefined;
     prevTrackRef.current = trackKey;
-    setDiscAnim("eject");
-    const t1 = window.setTimeout(() => setDiscAnim("pop"), 210);
+    setDiscAnim("retract");
+    const t1 = window.setTimeout(() => setDiscAnim("emerge"), 280);
     const t2 = window.setTimeout(() => setDiscAnim("idle"), 820);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
   }, [trackKey]);
-  const discAnimCls = discAnim === "eject" ? "ba-vinyl-eject" : discAnim === "pop" ? "ba-vinyl-pop" : "";
+  const discSlideCls =
+    discAnim === "retract" ? "ba-vinyl-retract" : discAnim === "emerge" ? "ba-vinyl-emerge" : "";
 
   return (
     <div
@@ -206,33 +207,35 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
               className="absolute -top-7 left-[342px] z-20"
             />
 
-            <div className={`relative flex items-center ${discAnimCls}`}>
-            <div
-              className={
-                "vinyl-spin absolute left-[45%] flex h-[284px] w-[284px] items-center justify-center " +
-                "rounded-full bg-[radial-gradient(circle,#22201d_0%,#0c0b0a_42%,#1a1816_58%,#0a0908_100%)] " +
-                "shadow-2xl ring-1 ring-white/10 " +
-                (isPlaying ? "" : "[animation-play-state:paused]")
-              }
-            >
+            <div className="relative flex items-center">
+              <div className={`absolute left-[45%] z-0 ${discSlideCls}`}>
+                <div
+                  className={
+                    "vinyl-spin flex h-[284px] w-[284px] items-center justify-center " +
+                    "rounded-full bg-[radial-gradient(circle,#22201d_0%,#0c0b0a_42%,#1a1816_58%,#0a0908_100%)] " +
+                    "shadow-2xl ring-1 ring-white/10 " +
+                    (isPlaying && discAnim === "idle" ? "" : "[animation-play-state:paused]")
+                  }
+                >
+                  <div
+                    className={
+                      "flex h-24 w-24 items-center justify-center overflow-hidden " +
+                      "rounded-full bg-amber-300/20 ring-1 ring-amber-200/35"
+                    }
+                  >
+                    {coverUrl ? (
+                      <img src={coverUrl} alt="" className="h-full w-full object-cover opacity-80" />
+                    ) : (
+                      <Disc3 className="h-8 w-8 text-amber-200/70" />
+                    )}
+                    <div className="absolute h-3.5 w-3.5 rounded-full bg-stone-950 ring-2 ring-amber-100/80" />
+                  </div>
+                </div>
+              </div>
+
               <div
                 className={
-                  "flex h-24 w-24 items-center justify-center overflow-hidden " +
-                  "rounded-full bg-amber-300/20 ring-1 ring-amber-200/35"
-                }
-              >
-                {coverUrl ? (
-                  <img src={coverUrl} alt="" className="h-full w-full object-cover opacity-80" />
-                ) : (
-                  <Disc3 className="h-8 w-8 text-amber-200/70" />
-                )}
-                <div className="absolute h-3.5 w-3.5 rounded-full bg-stone-950 ring-2 ring-amber-100/80" />
-              </div>
-            </div>
-
-            <div
-              className={
-                "relative z-10 h-[304px] w-[304px] overflow-hidden rounded-xl " +
+                  "relative z-10 h-[304px] w-[304px] overflow-hidden rounded-xl " +
                 "bg-stone-900 shadow-[0_32px_80px_rgba(0,0,0,0.8)] ring-1 ring-white/12"
               }
             >

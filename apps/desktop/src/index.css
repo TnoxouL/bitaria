@@ -619,3 +619,35 @@
 .ba-vinyl-pop {
   animation: vinylPopRight 0.58s cubic-bezier(0.34, 1.48, 0.64, 1) forwards;
 }
+
+@keyframes vinylRetractIntoSleeve {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    transform: translateX(-46%) scale(0.96);
+  }
+}
+
+@keyframes vinylEmergeFromSleeve {
+  0% {
+    transform: translateX(-46%) scale(0.96);
+  }
+  62% {
+    transform: translateX(4.5%) scale(1.012);
+  }
+  84% {
+    transform: translateX(-1.2%) scale(0.998);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+.ba-vinyl-retract {
+  animation: vinylRetractIntoSleeve 260ms cubic-bezier(0.4, 0, 0.85, 0.45) forwards;
+}
+
+.ba-vinyl-emerge {
+  animation: vinylEmergeFromSleeve 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
