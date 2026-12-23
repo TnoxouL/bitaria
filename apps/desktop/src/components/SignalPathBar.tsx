@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   History,
@@ -173,6 +173,35 @@ export function SignalPathBar({
     { id: "downloads", label: t.nav.downloads, active: isDownloadsActive },
   ];
 
+  const activeNavId = navItems.find((item) => item.active)?.id ?? null;
+  const navBtnRefs = useRef<Partial<Record<Exclude<NavView, "playlist_detail">, HTMLButtonElement | null>>>({});
+  const [navPill, setNavPill] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
+  useLayoutEffect(() => {
+    const syncNavPill = () => {
+      if (nowPlayingOpen || activeNavId === null) {
+        setNavPill((prev) => (prev.width === 0 ? prev : { ...prev, width: 0 }));
+        return;
+      }
+      const btn = navBtnRefs.current[activeNavId];
+      if (!btn) return;
+      const nextLeft = btn.offsetLeft;
+      const nextWidth = btn.offsetWidth;
+      setNavPill((prev) =>
+        prev.left === nextLeft && prev.width === nextWidth && prev.ready
+          ? prev
+          : { left: nextLeft, width: nextWidth, ready: true },
+      );
+    };
+    syncNavPill();
+    window.addEventListener("resize", syncNavPill);
+    return () => window.removeEventListener("resize", syncNavPill);
+  }, [activeNavId, nowPlayingOpen, t.nav.home, t.nav.discover, t.nav.playlists, t.nav.downloads]);
+
   const trimmed = searchKeywords.trim();
   const filteredHot =
     trimmed === ""
@@ -240,17 +269,41 @@ export function SignalPathBar({
               <ChevronLeft className="h-4 w-4" />
             </button>
 
-            <nav className="flex items-center gap-1">
+            <nav className="relative flex items-center gap-1">
+              {navPill.width > 0 && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    transform: `translate3d(${navPill.left}px, 0, 0)`,
+                    width: `${navPill.width}px`,
+                  }}
+                  className={
+                    "pointer-events-none absolute inset-y-0 left-0 rounded-full " +
+                    (isLight ? "bg-black/[0.09]" : "bg-white/14") +
+                    (navPill.ready
+                      ? " transition-[transform,width] duration-300 " +
+                        "[transition-timing-function:cubic-bezier(0.22,1,0.36,1)]"
+                      : "")
+                  }
+                />
+              )}
               {navItems.map((item) => (
                 <button
                   key={item.id}
+                  ref={(el) => {
+                    navBtnRefs.current[item.id] = el;
+                  }}
                   type="button"
                   onClick={() => onSelectView(item.id)}
-                  className={`ba-btn whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium lg:px-3.5 ${
-                    item.active
-                      ? "bg-white/14 text-white"
-                      : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
-                  }`}
+                  className={
+                    "ba-btn relative z-10 whitespace-nowrap rounded-full px-2.5 py-1.5 " +
+                    "text-xs font-medium lg:px-3.5 " +
+                    (item.active
+                      ? isLight
+                        ? "text-zinc-950"
+                        : "text-white"
+                      : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100")
+                  }
                 >
                   {item.label}
                 </button>

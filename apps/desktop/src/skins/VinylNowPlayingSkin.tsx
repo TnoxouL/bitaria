@@ -153,7 +153,8 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
       <div
         className={
           "absolute right-8 top-[100px] z-30 flex items-center gap-1.5 " +
-          "opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100"
+          "transition-opacity duration-300 hover:opacity-100 " +
+          (lyricMenuOpen ? "opacity-100" : "opacity-30")
         }
       >
         <div ref={lyricMenuRef} className="relative">
@@ -309,16 +310,26 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
               {providerTrack && (
                 <div
                   className={
-                    "mt-4 flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-300 " +
-                    "group-hover/stage:opacity-100 focus-within:opacity-100"
+                    "mt-4 flex shrink-0 items-center gap-1 transition-opacity duration-300 " +
+                    (ctx.heartbeatActive
+                      ? "opacity-100"
+                      : "opacity-0 group-hover/stage:opacity-100 focus-within:opacity-100")
                   }
                 >
-                  <TactileLikeButton
-                    isLiked={isLiked}
-                    onClick={() => actions.toggleLike(providerTrack)}
-                    size="md"
-                    isLight={isLight}
-                  />
+                  <button
+                    type="button"
+                    onClick={() => actions.startIntelligence(providerTrack)}
+                    className={
+                      "ba-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-full " +
+                      (ctx.heartbeatActive
+                        ? "bg-rose-500/20 text-rose-500 ring-1 ring-rose-500/40 " +
+                          "shadow-[0_0_14px_rgba(244,63,94,0.35)]"
+                        : `${ghostIconTone} hover:text-rose-500`)
+                    }
+                    title={ctx.heartbeatActive ? "心动模式已开启（点击退出）" : "开启心动模式"}
+                  >
+                    <HeartPulse className="h-4 w-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => actions.openComments(providerTrack)}
@@ -355,9 +366,8 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   type="button"
                   onClick={() => actions.cyclePlayMode(nextPlayMode(settings.play_mode))}
                   className={
-                    `ba-btn flex h-10 w-10 cursor-pointer items-center justify-center rounded-full ` +
-                    `${ghostIconTone} opacity-0 transition-opacity duration-300 ` +
-                    `group-hover/controls:opacity-100 focus-visible:opacity-100`
+                    `ba-btn flex h-10 w-10 cursor-pointer items-center justify-center ` +
+                    `rounded-full ${ghostIconTone}`
                   }
                   title={
                     settings.play_mode === "shuffle"
@@ -404,20 +414,16 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   title="下一首"
                 />
 
-                <button
-                  type="button"
-                  onClick={() => providerTrack && actions.startIntelligence(providerTrack)}
-                  disabled={!providerTrack}
-                  className={
-                    `ba-btn flex h-10 w-10 cursor-pointer items-center justify-center rounded-full ` +
-                    `${ghostIconTone} opacity-0 transition-opacity duration-300 ` +
-                    `hover:text-rose-500 disabled:opacity-0 ` +
-                    `group-hover/controls:opacity-100 group-hover/controls:disabled:opacity-30`
-                  }
-                  title="心动模式"
-                >
-                  <HeartPulse className="h-4 w-4" />
-                </button>
+                {providerTrack ? (
+                  <TactileLikeButton
+                    isLiked={isLiked}
+                    onClick={() => actions.toggleLike(providerTrack)}
+                    size="md"
+                    isLight={isLight}
+                  />
+                ) : (
+                  <div className="h-10 w-10" />
+                )}
               </div>
 
               <div

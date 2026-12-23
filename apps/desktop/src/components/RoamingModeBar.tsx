@@ -26,11 +26,6 @@ const ROAMING_SCENES: Array<{ subMode: string; label: string }> = [
 ];
 
 export function RoamingModeBar({ mode, subMode, loading, onSelectMode }: RoamingModeBarProps) {
-  const currentLabel =
-    subMode !== null
-      ? `场景 · ${ROAMING_SCENES.find((s) => s.subMode === subMode)?.label ?? subMode}`
-      : (ROAMING_MODES.find((m) => m.mode === mode)?.label ?? mode);
-
   return (
     <div className="space-y-2 border-b border-white/8 bg-[#0c0c10] px-6 py-3 text-xs">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -53,17 +48,6 @@ export function RoamingModeBar({ mode, subMode, loading, onSelectMode }: Roaming
             </button>
           );
         })}
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => onSelectMode(mode, subMode, currentLabel)}
-          className={
-            "ml-auto rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 " +
-            "text-[11px] text-sky-300 hover:bg-sky-500/20"
-          }
-        >
-          换一批
-        </button>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="mr-1 text-[11px] text-zinc-500">场景模式</span>

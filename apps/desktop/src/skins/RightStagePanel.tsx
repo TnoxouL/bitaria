@@ -197,21 +197,31 @@ export function RightStagePanel({
         <div
           className={
             "flex items-center justify-between gap-2 transition-all duration-300 " +
-            "pointer-events-none translate-y-1 opacity-0 " +
-            "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
-            "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
-            "focus-within:translate-y-0 focus-within:opacity-100"
+            (ctx.heartbeatActive
+              ? "pointer-events-auto translate-y-0 opacity-100"
+              : "pointer-events-none translate-y-1 opacity-0 " +
+                "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
+                "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
+                "focus-within:translate-y-0 focus-within:opacity-100")
           }
         >
           <div className="flex items-center gap-0.5">
             {providerTrack && (
               <>
-                <TactileLikeButton
-                  isLiked={isLiked}
-                  onClick={() => actions.toggleLike(providerTrack)}
-                  size="sm"
-                  isLight={isLight}
-                />
+                <button
+                  type="button"
+                  onClick={() => actions.startIntelligence(providerTrack)}
+                  className={
+                    "ba-btn flex h-7 w-7 cursor-pointer items-center justify-center rounded-full " +
+                    (ctx.heartbeatActive
+                      ? "bg-rose-500/20 text-rose-500 ring-1 ring-rose-500/40 " +
+                        "shadow-[0_0_12px_rgba(244,63,94,0.35)]"
+                      : `${ghostIconTone} hover:text-rose-500`)
+                  }
+                  title={ctx.heartbeatActive ? "心动模式已开启（点击退出）" : "开启心动模式"}
+                >
+                  <HeartPulse className="h-3.5 w-3.5" />
+                </button>
                 <button
                   type="button"
                   onClick={() => actions.openComments(providerTrack)}
@@ -223,17 +233,6 @@ export function RightStagePanel({
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => actions.startIntelligence(providerTrack)}
-                  className={
-                    `ba-btn flex h-7 w-7 cursor-pointer items-center justify-center ` +
-                    `rounded-full ${ghostIconTone} hover:text-rose-500`
-                  }
-                  title="心动模式"
-                >
-                  <HeartPulse className="h-3.5 w-3.5" />
-                </button>
               </>
             )}
             <button
@@ -243,6 +242,21 @@ export function RightStagePanel({
               title="一起听"
             >
               <Users className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleQueueDrawer}
+              className={
+                `ba-btn flex h-7 w-7 cursor-pointer items-center justify-center rounded-full ` +
+                (drawerOpen
+                  ? isLight
+                    ? "bg-black/[0.08] text-zinc-950"
+                    : "bg-white/15 text-white"
+                  : ghostIconTone)
+              }
+              title={`当前播放队列 (${queue.items.length})`}
+            >
+              <ListMusic className="h-3.5 w-3.5" />
             </button>
           </div>
           <div className="flex items-center gap-1">
@@ -286,9 +300,8 @@ export function RightStagePanel({
             type="button"
             onClick={() => actions.cyclePlayMode(nextPlayMode(settings.play_mode))}
             className={
-              `ba-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-full ` +
-              `${ghostIconTone} opacity-0 transition-opacity duration-300 ` +
-              `group-hover/controls:opacity-100 focus-visible:opacity-100`
+              `ba-btn flex h-9 w-9 cursor-pointer items-center justify-center ` +
+              `rounded-full ${ghostIconTone}`
             }
             title={playModeTitle(settings.play_mode)}
           >
@@ -328,22 +341,16 @@ export function RightStagePanel({
             title="下一首 (Alt+→)"
           />
 
-          <button
-            type="button"
-            onClick={onToggleQueueDrawer}
-            className={
-              `ba-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-full ` +
-              `transition-opacity duration-300 ` +
-              (drawerOpen
-                ? isLight
-                  ? "bg-black/[0.08] text-zinc-950 opacity-100"
-                  : "bg-white/15 text-white opacity-100"
-                : `${ghostIconTone} opacity-0 group-hover/controls:opacity-100 focus-visible:opacity-100`)
-            }
-            title={`当前播放队列 (${queue.items.length})`}
-          >
-            <ListMusic className="h-4 w-4" />
-          </button>
+          {providerTrack ? (
+            <TactileLikeButton
+              isLiked={isLiked}
+              onClick={() => actions.toggleLike(providerTrack)}
+              size="sm"
+              isLight={isLight}
+            />
+          ) : (
+            <div className="h-9 w-9" />
+          )}
         </div>
       </div>
     </aside>

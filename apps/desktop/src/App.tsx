@@ -60,6 +60,7 @@ export function App() {
   const [playlistRefreshSeq, setPlaylistRefreshSeq] = useState<number>(0);
   const [searchKeywords, setSearchKeywords] = useState<string>("");
   const [nowPlayingOpen, setNowPlayingOpen] = useState<boolean>(false);
+  const [heartbeatActive, setHeartbeatActive] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [desktopLyricsVisible, setDesktopLyricsVisible] = useState<boolean>(false);
   const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
@@ -452,6 +453,11 @@ export function App() {
   }
 
   async function handleStartIntelligenceFromTrack(track?: TrackSummary) {
+    if (heartbeatActive) {
+      setHeartbeatActive(false);
+      setStatusMessage("已退出心动模式");
+      return;
+    }
     const likedPlaylist = userPlaylists[0];
     if (likedPlaylist === undefined) {
       setStatusMessage("请先登录账号后再开启心动模式");
@@ -466,6 +472,7 @@ export function App() {
         return;
       }
       handlePlayTracks(list, 0);
+      setHeartbeatActive(true);
       setStatusMessage(`已开启心动模式，已替换播放队列 (${list.length} 首)`);
     } catch (err: unknown) {
       setStatusMessage(`开启心动模式失败: ${String(err)}`);
@@ -474,6 +481,7 @@ export function App() {
 
   const handlePlayTracks = useCallback(
     (tracks: TrackSummary[], startIndex: number, roamingMeta?: RoamingSession) => {
+      setHeartbeatActive(false);
       roamingSessionRef.current = roamingMeta ?? null;
       const items: PlayableItem[] = tracks.map((track) => ({
         source_type: "provider_track",
@@ -619,6 +627,7 @@ export function App() {
 
   const pluginContextValue: BitAriaPluginContextValue = {
     progress, queue, settings, lyric, availableQualities, localTrackMap, likedIds, nowPlayingOpen,
+    heartbeatActive,
     actions: {
       togglePlay: () => {
         if (progress.phase.state === "playing") runTransport(bitariaApi.pausePlayback(), "暂停播放");

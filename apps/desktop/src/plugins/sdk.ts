@@ -100,6 +100,7 @@ export interface BitAriaPluginContextValue {
   localTrackMap: Map<string, LocalTrackEntry>;
   likedIds: Set<string>;
   nowPlayingOpen: boolean;
+  heartbeatActive?: boolean;
   actions: BitAriaPluginActions;
 }
 

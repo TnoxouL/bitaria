@@ -1,4 +1,5 @@
 import { DiscIcon } from "../components/Icons";
+import { usePluginManager } from "../plugins/registry";
 import type { PlaylistSummary } from "../types";
 
 interface SearchCardGridProps {
@@ -8,6 +9,9 @@ interface SearchCardGridProps {
 }
 
 export function SearchCardGrid({ playlists, isArtistGrid, onOpenCard }: SearchCardGridProps) {
+  const { activeTheme } = usePluginManager();
+  const isLight = activeTheme.colorScheme === "light";
+
   if (playlists.length === 0) return null;
 
   return (
@@ -56,14 +60,25 @@ export function SearchCardGrid({ playlists, isArtistGrid, onOpenCard }: SearchCa
             onClick={() => onOpenCard(pl)}
             className="group flex flex-col rounded-2xl p-2 text-left transition hover:bg-white/[0.06]"
           >
-            <div className="relative mb-2.5 pr-4">
+            <div className="relative mb-2.5 pr-5">
               <div
                 className={
-                  "pointer-events-none absolute right-0 top-1/2 aspect-square w-[76%] -translate-y-1/2 " +
-                  "rounded-full bg-[radial-gradient(circle,#262422_0%,#0b0a09_45%,#1c1a18_65%,#090909_100%)] " +
-                  "shadow-lg ring-1 ring-white/10 transition duration-500 group-hover:translate-x-1"
+                  "pointer-events-none absolute right-0 top-1/2 aspect-square w-[78%] -translate-y-1/2 " +
+                  "rounded-full transition duration-500 group-hover:translate-x-2 " +
+                  (isLight
+                    ? "bg-[radial-gradient(circle,#262422_0%,#0b0a09_45%,#1c1a18_65%,#090909_100%)] " +
+                      "shadow-xl ring-1 ring-black/15"
+                    : "bg-[radial-gradient(circle,#ffffff_0%,#e4e4e7_38%,#f4f4f5_60%,#d4d4d8_82%,#a1a1aa_100%)] " +
+                      "shadow-[0_10px_28px_rgba(255,255,255,0.16)] ring-1 ring-white/45")
                 }
-              />
+              >
+                <div
+                  className={
+                    "absolute left-1/2 top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full " +
+                    (isLight ? "bg-amber-300/35 ring-2 ring-zinc-950" : "bg-zinc-900/80 ring-2 ring-white/80")
+                  }
+                />
+              </div>
               <div
                 className={
                   "relative z-10 aspect-square w-full overflow-hidden rounded-2xl " +
