@@ -29,11 +29,15 @@ echo "[1/4] Building macOS Go sidecar (${GOARCH})..."
     ./cmd/bitaria-ncm-bridge
 )
 
-echo "[2/4] Building desktop frontend bundle..."
-(
-  cd "${ROOT_DIR}/apps/desktop"
-  pnpm build
-)
+if [[ "${SKIP_FRONTEND_BUILD:-0}" != "1" ]]; then
+  echo "[2/4] Building desktop frontend bundle..."
+  (
+    cd "${ROOT_DIR}/apps/desktop"
+    pnpm build
+  )
+else
+  echo "[2/4] Reusing existing desktop frontend bundle..."
+fi
 
 echo "[3/4] Building macOS Tauri release binary (${RUST_TARGET})..."
 (
