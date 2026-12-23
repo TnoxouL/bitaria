@@ -542,6 +542,12 @@ fn qr_authorized_saves_vault_and_killed_sidecar_auto_restarts_with_cookie_reinje
         .host()
         .active_pid()
         .expect("active sidecar pid before kill");
+    #[cfg(windows)]
+    let kill_status = Command::new("taskkill")
+        .args(["/F", "/PID", &first_pid.to_string()])
+        .status()
+        .expect("invoke taskkill on sidecar");
+    #[cfg(not(windows))]
     let kill_status = Command::new("kill")
         .args(["-9", &first_pid.to_string()])
         .status()
