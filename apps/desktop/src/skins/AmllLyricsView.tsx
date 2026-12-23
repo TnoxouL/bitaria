@@ -278,7 +278,7 @@ export function AmllLyricsView({
                         return (
                           <span
                             key={`${word.startMs}-${wIdx}`}
-                            className="inline-block transition-all duration-150"
+                            className="inline-block whitespace-pre-wrap transition-all duration-150"
                             style={{
                               opacity: lit ? 1 : 0.4,
                               transform: activeWord ? "translateY(-1.5px)" : "translateY(0)",
