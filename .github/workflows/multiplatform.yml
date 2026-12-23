@@ -60,7 +60,7 @@ jobs:
             dist/release/*.AppImage
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -180,7 +180,7 @@ jobs:
             dist/release/*.zip
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.linux.result == 'success' && needs.windows.result == 'success'
     needs: [linux, macos, windows]
     runs-on: ubuntu-24.04
     steps:
@@ -195,6 +195,12 @@ jobs:
           BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           cd release-assets
           sha256sum * > SHA256SUMS.txt
+          MACOS_SECTION=""
+          if [[ -f "BitAria-${VERSION}-macos-arm64.dmg" && -f "BitAria-${VERSION}-macos-x86_64.dmg" ]]; then
+            MACOS_SECTION=$'\n### macOS\n- [Apple M芯片]('"${BASE}"'/BitAria-'"${VERSION}"'-macos-arm64.dmg) | [Intel芯片]('"${BASE}"'/BitAria-'"${VERSION}"'-macos-x86_64.dmg)\n'
+          elif [[ -f "BitAria-${VERSION}-macos-arm64.dmg" ]]; then
+            MACOS_SECTION=$'\n### macOS\n- [Apple M芯片]('"${BASE}"'/BitAria-'"${VERSION}"'-macos-arm64.dmg)\n'
+          fi
           cat > ../RELEASE_NOTES.md <<EOF
           ## ${TAG}
 
@@ -203,10 +209,7 @@ jobs:
           ### Windows (Win10 / Win11)
           #### 安装版(推荐)
           - [64位(常用)](${BASE}/BitAria-${VERSION}-windows-x64-setup.exe) | [便携版](${BASE}/BitAria-${VERSION}-windows-x64-portable.zip)
-
-          ### macOS
-          - [Apple M芯片](${BASE}/BitAria-${VERSION}-macos-arm64.dmg) | [Intel芯片](${BASE}/BitAria-${VERSION}-macos-x86_64.dmg)
-
+          ${MACOS_SECTION}
           ### Linux
           #### DEB包(Debian / Ubuntu系) 使用 \`sudo apt install ./文件名.deb\` 安装
           - [64位](${BASE}/bitaria_${VERSION}_amd64.deb)
