@@ -342,10 +342,8 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
               {providerTrack && (
                 <div
                   className={
-                    "mt-4 flex shrink-0 items-center gap-1 transition-opacity duration-300 " +
-                    (ctx.heartbeatActive
-                      ? "opacity-100"
-                      : "opacity-0 group-hover/stage:opacity-100 focus-within:opacity-100")
+                    "mt-4 flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-300 " +
+                    "group-hover/stage:opacity-100"
                   }
                 >
                   <button

@@ -197,12 +197,9 @@ export function RightStagePanel({
         <div
           className={
             "flex items-center justify-between gap-2 transition-all duration-300 " +
-            (ctx.heartbeatActive
-              ? "pointer-events-auto translate-y-0 opacity-100"
-              : "pointer-events-none translate-y-1 opacity-0 " +
-                "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
-                "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
-                "focus-within:translate-y-0 focus-within:opacity-100")
+            "pointer-events-none translate-y-1 opacity-0 " +
+            "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
+            "group-hover/controls:opacity-100"
           }
         >
           <div className="flex items-center gap-0.5">
