@@ -274,15 +274,21 @@ export function AmllLyricsView({
                       {line.words.map((word, wIdx) => {
                         const passed = wIdx < cursor.wordIndex;
                         const activeWord = wIdx === cursor.wordIndex;
-                        const lit = passed || (activeWord && cursor.wordProgress > 0.05);
+                        const progressRatio = passed ? 1 : activeWord ? cursor.wordProgress : 0;
+                        const wordOpacity = 0.36 + 0.64 * progressRatio;
+                        const liftPx = activeWord ? -2 * Math.sin(progressRatio * Math.PI) : 0;
+                        const lit = progressRatio > 0.15;
                         return (
                           <span
                             key={`${word.startMs}-${wIdx}`}
-                            className="inline-block whitespace-pre-wrap transition-all duration-150"
+                            className={
+                              "inline-block whitespace-pre-wrap " +
+                              "transition-[opacity,transform,text-shadow] duration-150"
+                            }
                             style={{
-                              opacity: lit ? 1 : 0.4,
-                              transform: activeWord ? "translateY(-1.5px)" : "translateY(0)",
-                              textShadow: lit ? `0 0 22px ${accentGlow}55` : "none",
+                              opacity: wordOpacity,
+                              transform: `translateY(${liftPx.toFixed(2)}px)`,
+                              textShadow: lit ? `0 0 22px ${accentGlow}66` : "none",
                             }}
                           >
                             {word.text}

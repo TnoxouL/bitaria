@@ -651,3 +651,167 @@
 .ba-vinyl-emerge {
   animation: vinylEmergeFromSleeve 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+@keyframes routeEnterForward {
+  0% {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes routeEnterBack {
+  0% {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes routeEnterSurface {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ba-route-forward {
+  animation: routeEnterForward 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ba-route-back {
+  animation: routeEnterBack 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ba-route-surface {
+  animation: routeEnterSurface 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes nowPlayingEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nowPlayingExit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.988);
+  }
+}
+
+.ba-nowplaying-enter {
+  animation: nowPlayingEnter 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ba-nowplaying-exit {
+  animation: nowPlayingExit 200ms cubic-bezier(0.4, 0, 0.9, 0.45) both;
+  pointer-events: none;
+}
+
+@keyframes drawerEnterRight {
+  0% {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes drawerExitRight {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+.ba-drawer-enter {
+  animation: drawerEnterRight 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ba-drawer-exit {
+  animation: drawerExitRight 180ms cubic-bezier(0.4, 0, 0.9, 0.45) both;
+  pointer-events: none;
+}
+
+@keyframes backdropFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes backdropFadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.ba-backdrop-enter {
+  animation: backdropFadeIn 180ms ease-out both;
+}
+
+.ba-backdrop-exit {
+  animation: backdropFadeOut 160ms ease-in both;
+  pointer-events: none;
+}
+
+@keyframes popoverUpEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes popoverDownEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ba-popover-up {
+  animation: popoverUpEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ba-popover-down {
+  animation: popoverDownEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

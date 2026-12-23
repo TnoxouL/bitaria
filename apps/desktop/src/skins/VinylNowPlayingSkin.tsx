@@ -10,6 +10,7 @@ import {
   Repeat,
   Repeat1,
   Shuffle,
+  SlidersHorizontal,
   Subtitles,
   Users,
 } from "lucide-react";
@@ -36,13 +37,62 @@ function nextPlayMode(mode: PlayMode): PlayMode {
   return MODE_ORDER[(MODE_ORDER.indexOf(mode) + 1) % MODE_ORDER.length];
 }
 
+const LYRIC_PREFS_KEY = "bitaria:lyric-prefs:v1";
+
+interface LyricDisplayPrefs {
+  centered: boolean;
+  scale: "compact" | "standard" | "large";
+  blur: boolean;
+}
+
+function loadLyricPrefs(): LyricDisplayPrefs {
+  try {
+    const raw = window.localStorage.getItem(LYRIC_PREFS_KEY);
+    if (!raw) return { centered: false, scale: "standard", blur: true };
+    const parsed = JSON.parse(raw) as Partial<LyricDisplayPrefs>;
+    return {
+      centered: Boolean(parsed.centered),
+      scale: parsed.scale === "compact" || parsed.scale === "large" ? parsed.scale : "standard",
+      blur: parsed.blur !== false,
+    };
+  } catch {
+    return { centered: false, scale: "standard", blur: true };
+  }
+}
+
 export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const [showTranslation, setShowTranslation] = useState(true);
   const [showRomanization, setShowRomanization] = useState(false);
   const [copyMode, setCopyMode] = useState(false);
   const [desktopLyricsVisible, setDesktopLyricsVisible] = useState(false);
+  const [lyricPrefs, setLyricPrefs] = useState<LyricDisplayPrefs>(() => loadLyricPrefs());
+  const [lyricMenuOpen, setLyricMenuOpen] = useState(false);
+  const lyricMenuRef = useRef<HTMLDivElement | null>(null);
   const { activeTheme } = usePluginManager();
   const isLight = activeTheme.colorScheme === "light";
+
+  function updateLyricPrefs(patch: Partial<LyricDisplayPrefs>) {
+    setLyricPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        window.localStorage.setItem(LYRIC_PREFS_KEY, JSON.stringify(next));
+      } catch {
+        return next;
+      }
+      return next;
+    });
+  }
+
+  useEffect(() => {
+    if (!lyricMenuOpen) return undefined;
+    const onDown = (e: MouseEvent) => {
+      if (lyricMenuRef.current !== null && !lyricMenuRef.current.contains(e.target as Node)) {
+        setLyricMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [lyricMenuOpen]);
 
   useEffect(() => {
     void bitariaApi
@@ -132,6 +182,94 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
           "opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100"
         }
       >
+        <div ref={lyricMenuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setLyricMenuOpen((v) => !v)}
+            className={`ba-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ${
+              lyricMenuOpen
+                ? isLight
+                  ? "bg-black/[0.09] text-zinc-950"
+                  : "bg-white/15 text-white"
+                : ghostIconTone
+            }`}
+            title="歌词样式设置"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+          </button>
+          {lyricMenuOpen && (
+            <div
+              className={
+                `ba-popover-down liquid-glass absolute right-0 top-full z-50 mt-2 w-56 ` +
+                `space-y-3 rounded-2xl p-3.5 text-xs text-zinc-100`
+              }
+            >
+              <div>
+                <div className="mb-1.5 text-[10px] text-zinc-400">排版对齐</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { id: false, label: "左对齐" },
+                      { id: true, label: "居中" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={String(opt.id)}
+                      type="button"
+                      onClick={() => updateLyricPrefs({ centered: opt.id })}
+                      className={`ba-btn cursor-pointer rounded-full py-1 text-[11px] ${
+                        lyricPrefs.centered === opt.id
+                          ? "bg-amber-200/25 font-medium text-amber-100"
+                          : "bg-white/[0.06] text-zinc-300 hover:bg-white/12"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="mb-1.5 text-[10px] text-zinc-400">歌词字号</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: "compact", label: "紧凑" },
+                      { id: "standard", label: "标准" },
+                      { id: "large", label: "大字" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateLyricPrefs({ scale: opt.id })}
+                      className={`ba-btn cursor-pointer rounded-full py-1 text-[11px] ${
+                        lyricPrefs.scale === opt.id
+                          ? "bg-amber-200/25 font-medium text-amber-100"
+                          : "bg-white/[0.06] text-zinc-300 hover:bg-white/12"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-0.5">
+                <span className="text-[11px] text-zinc-300">非当前行景深模糊</span>
+                <button
+                  type="button"
+                  onClick={() => updateLyricPrefs({ blur: !lyricPrefs.blur })}
+                  className={`ba-btn cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] ${
+                    lyricPrefs.blur
+                      ? "bg-amber-200/25 text-amber-100"
+                      : "bg-white/[0.08] text-zinc-400"
+                  }`}
+                >
+                  {lyricPrefs.blur ? "开启" : "关闭"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
         <button
           type="button"
           onClick={() => setCopyMode((v) => !v)}
@@ -459,6 +597,9 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
             showTranslation={showTranslation}
             showRomanization={showRomanization}
             copyMode={copyMode}
+            centered={lyricPrefs.centered}
+            lyricScale={lyricPrefs.scale}
+            disableBlur={!lyricPrefs.blur}
             isLoading={progress.phase.state === "loading"}
             accentGlow="#fde68a"
             onSeek={actions.seek}

@@ -126,7 +126,7 @@ export function SignalPathPopover({
         <div
           className={
             `liquid-glass absolute z-50 w-72 rounded-2xl p-4 text-zinc-100 ` +
-            `${direction === "up" ? "bottom-full mb-2.5" : "top-full mt-2.5"} ` +
+            `${direction === "up" ? "ba-popover-up bottom-full mb-2.5" : "ba-popover-down top-full mt-2.5"} ` +
             `${align === "right" ? "right-0" : "left-0"}`
           }
         >
@@ -250,7 +250,7 @@ export function QualityPopover({
         <div
           className={
             `liquid-glass absolute z-50 w-80 rounded-2xl p-3.5 text-zinc-100 ` +
-            `${direction === "up" ? "bottom-full mb-2.5" : "top-full mt-2.5"} ` +
+            `${direction === "up" ? "ba-popover-up bottom-full mb-2.5" : "ba-popover-down top-full mt-2.5"} ` +
             `${align === "right" ? "right-0" : "left-0"}`
           }
         >

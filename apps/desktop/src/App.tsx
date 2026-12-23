@@ -38,6 +38,7 @@ import { localTrackToPlayableItem } from "./utils/format";
 import { resolveItemLyrics } from "./utils/lyricFallback";
 import { extendRoamingQueue, fetchIntelligenceTracks, type RoamingSession } from "./utils/roamingExtend";
 import { useAppPreferences } from "./utils/useAppPreferences";
+import { useRouteMotionClass, usePresenceExit } from "./utils/useViewMotion";
 import { useAppShortcuts } from "./utils/useAppShortcuts";
 
 export function App() {
@@ -587,6 +588,13 @@ export function App() {
     ? [{ id: "recommend", label: "推荐歌单" }, { id: "toplists", label: "官方排行榜" }, { id: "podcast", label: "播客电台" }]
     : [{ id: "downloads", label: "本地与已下载" }, { id: "cloud", label: "我的音乐云盘" }];
 
+  const routeMotionCls = useRouteMotionClass(activeView, navHistory.length);
+  const { mounted: nowPlayingMounted, exiting: nowPlayingExiting } = usePresenceExit(
+    nowPlayingOpen,
+    210,
+  );
+  const routeKey = `${activeView}:${navRequest.seq}`;
+
   return (
     <BitAriaPluginProvider
       value={pluginContextValue}
@@ -648,7 +656,8 @@ export function App() {
               </div>
             )}
 
-            {activeView === "home" ? (
+            <div key={routeKey} className={`flex min-h-0 min-w-0 flex-1 flex-col ${routeMotionCls}`}>
+              {activeView === "home" ? (
               <HomeGalleryView
                 auth={auth}
                 playlists={userPlaylists}
@@ -738,6 +747,7 @@ export function App() {
                 onNotice={setStatusMessage}
               />
             )}
+            </div>
           </div>
 
           <RightStagePanel
@@ -754,8 +764,14 @@ export function App() {
           />
         </div>
 
-        {nowPlayingOpen && (
-          <PluginSlot slot="nowPlaying" fallback={<VinylNowPlayingSkin ctx={pluginContextValue} />} />
+        {nowPlayingMounted && (
+          <div
+            className={`fixed inset-0 z-40 ${
+              nowPlayingExiting ? "ba-nowplaying-exit" : "ba-nowplaying-enter"
+            }`}
+          >
+            <PluginSlot slot="nowPlaying" fallback={<VinylNowPlayingSkin ctx={pluginContextValue} />} />
+          </div>
         )}
         <RightOverlayDrawer
           open={drawerOpen}
