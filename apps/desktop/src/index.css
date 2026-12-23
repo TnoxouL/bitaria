@@ -10,8 +10,10 @@
   --ba-text-muted: #71717a;
   --ba-accent: #38bdf8;
   --ba-accent-contrast: #09090b;
-  --ba-font-sans: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --ba-font-editorial: "Noto Serif SC", "Songti SC", Georgia, "Times New Roman", serif;
+  --ba-font-sans:
+    "Inter", "PingFang SC", "Segoe UI", "Microsoft YaHei UI", "Noto Sans CJK SC",
+    "Source Han Sans SC", system-ui, -apple-system, sans-serif;
+  --ba-font-editorial: "Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, "Times New Roman", serif;
   --ba-radius-card: 18px;
   --ba-ease-s: cubic-bezier(0.4, 0, 0.2, 1);
   --ba-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -29,8 +31,12 @@
     background-color: var(--ba-bg-base);
     color: var(--ba-text-primary);
     font-family: var(--ba-font-sans);
+    -webkit-font-smoothing: antialiased;
     transition: background-color 0.35s ease, color 0.35s ease;
     user-select: none;
+    -webkit-user-select: none;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(161, 161, 170, 0.28) transparent;
   }
 
   button:not(:disabled),
