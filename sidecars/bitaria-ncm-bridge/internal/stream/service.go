@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -121,11 +122,24 @@ func NewService(jar *gateway.SessionCookieJar, opts ...Option) *Service {
 	if targetJar == nil {
 		targetJar = globalJar
 	}
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   4 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSHandshakeTimeout:   4 * time.Second,
+		ResponseHeaderTimeout: 6 * time.Second,
+		IdleConnTimeout:       30 * time.Second,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   8,
+	}
 	svc := &Service{
 		jar: targetJar,
 		httpClient: &http.Client{
-			Jar:     targetJar,
-			Timeout: 15 * time.Second,
+			Jar:       targetJar,
+			Transport: transport,
+			Timeout:   8 * time.Second,
 		},
 		nowFunc:        time.Now,
 		defaultHeaders: defaultStreamHeaders(),
@@ -163,7 +177,9 @@ func (s *Service) HandleResolveStream(ctx context.Context, rawParams json.RawMes
 	if err != nil {
 		return nil, err
 	}
-	return s.ResolveStream(ctx, params)
+	reqCtx, cancel := context.WithTimeout(ctx, 11*time.Second)
+	defer cancel()
+	return s.ResolveStream(reqCtx, params)
 }
 
 func (s *Service) ResolveStream(

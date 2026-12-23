@@ -43,6 +43,9 @@ function sanitizeToastMessage(raw: string): string {
   if (/http 403|403 forbidden/i.test(clean)) {
     return "音频直链已过期或无权限（403），正在尝试重新获取";
   }
+  if (/timed out after \d+ms/i.test(clean)) {
+    return "音源服务响应超时（上游网络波动），请重试或切换下一首";
+  }
   if (/decoder error:\s*ffmpeg exited/i.test(clean)) {
     const stripped = clean.replace(/https?:\/\/\S+/g, "[音频地址]").slice(0, 110);
     return `音频解码异常：${stripped}`;
