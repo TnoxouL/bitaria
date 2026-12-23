@@ -706,9 +706,11 @@ fn local_library_scans_real_audio_formats_handles_cycles_and_aggregates_albums()
 
     let pref_path = dir.file("preferences.json");
     let cache_path = dir.file("local_library.json");
-    let cfg = isolated_core_config()
+    let dl_dir = dir.file("downloads");
+    let mut cfg = isolated_core_config()
         .with_preferences_path(&pref_path)
         .with_local_library_cache_path(&cache_path);
+    cfg.settings.download_dir = dl_dir.to_string_lossy().into_owned();
     let core = BitAriaCore::with_sink(
         cfg,
         Box::new(RecordingSink::new(Arc::new(Mutex::new(
@@ -724,7 +726,7 @@ fn local_library_scans_real_audio_formats_handles_cycles_and_aggregates_albums()
         .add_local_folder(music_root.to_str().unwrap())
         .expect("add real music folder");
 
-    assert_eq!(snap.folders.len(), 2);
+    assert_eq!(snap.folders.len(), 3);
     assert_eq!(
         snap.tracks.len(),
         8,
@@ -835,7 +837,7 @@ fn local_library_scans_real_audio_formats_handles_cycles_and_aggregates_albums()
     let after_remove = core2
         .remove_local_folder(music_root.to_str().unwrap())
         .expect("remove music root");
-    assert_eq!(after_remove.folders.len(), 1);
+    assert_eq!(after_remove.folders.len(), 2);
     assert!(after_remove.tracks.is_empty());
     core2.shutdown();
 }
