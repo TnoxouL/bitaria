@@ -84,6 +84,7 @@ dependencies = [
  "raw-window-handle",
  "serde",
  "serde_repr",
+ "tokio",
  "url",
  "wayland-backend",
  "wayland-client",
@@ -296,7 +297,7 @@ checksum = "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0"
 
 [[package]]
 name = "bitaria-core"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 dependencies = [
  "bitaria-decoder",
  "bitaria-ncm",
@@ -313,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-decoder"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 dependencies = [
  "bitaria-protocol",
  "thiserror 2.0.21",
@@ -321,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-desktop"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 dependencies = [
  "bitaria-core",
  "rfd",
@@ -337,7 +338,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-ncm"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -352,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-output"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 dependencies = [
  "alsa",
  "bitaria-protocol",
@@ -366,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-protocol"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -375,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-provider"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 dependencies = [
  "base64 0.22.1",
  "bitaria-protocol",
@@ -388,7 +389,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-session"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 dependencies = [
  "bitaria-decoder",
  "bitaria-ncm",

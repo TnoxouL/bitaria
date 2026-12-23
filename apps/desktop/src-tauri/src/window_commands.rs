@@ -2,16 +2,21 @@ use std::sync::atomic::Ordering;
 
 use bitaria_core::LyricBundle;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use crate::AppState;
 
 pub const LYRICS_WINDOW_LABEL: &str = "desktop-lyrics";
+pub const DESKTOP_LYRICS_STATE_EVENT: &str = "bitaria://desktop-lyrics-state";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DesktopLyricsState {
     pub visible: bool,
     pub locked: bool,
+}
+
+fn emit_lyrics_state(app: &AppHandle, state: &DesktopLyricsState) {
+    let _ = app.emit(DESKTOP_LYRICS_STATE_EVENT, state);
 }
 
 #[tauri::command]
@@ -76,16 +81,20 @@ pub async fn toggle_desktop_lyrics(
         let visible = win.is_visible().unwrap_or(false);
         if visible {
             win.hide().map_err(|e| e.to_string())?;
-            return Ok(DesktopLyricsState {
+            let next = DesktopLyricsState {
                 visible: false,
                 locked: state.lyrics_locked.load(Ordering::Acquire),
-            });
+            };
+            emit_lyrics_state(&app, &next);
+            return Ok(next);
         }
         win.show().map_err(|e| e.to_string())?;
-        return Ok(DesktopLyricsState {
+        let next = DesktopLyricsState {
             visible: true,
             locked: state.lyrics_locked.load(Ordering::Acquire),
-        });
+        };
+        emit_lyrics_state(&app, &next);
+        return Ok(next);
     }
 
     let builder = WebviewWindowBuilder::new(
@@ -106,10 +115,23 @@ pub async fn toggle_desktop_lyrics(
     let win = builder.build().map_err(|e| e.to_string())?;
     let locked = state.lyrics_locked.load(Ordering::Acquire);
     let _ = win.set_ignore_cursor_events(locked);
-    Ok(DesktopLyricsState {
+    let app_for_evt = app.clone();
+    let locked_for_evt = std::sync::Arc::clone(&state.lyrics_locked);
+    win.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed | WindowEvent::CloseRequested { .. }) {
+            let next = DesktopLyricsState {
+                visible: false,
+                locked: locked_for_evt.load(Ordering::Acquire),
+            };
+            emit_lyrics_state(&app_for_evt, &next);
+        }
+    });
+    let next = DesktopLyricsState {
         visible: true,
         locked,
-    })
+    };
+    emit_lyrics_state(&app, &next);
+    Ok(next)
 }
 
 #[tauri::command]
@@ -125,7 +147,9 @@ pub async fn set_desktop_lyrics_locked(
             .map_err(|e| e.to_string())?;
         visible = win.is_visible().unwrap_or(false);
     }
-    Ok(DesktopLyricsState { visible, locked })
+    let next = DesktopLyricsState { visible, locked };
+    emit_lyrics_state(&app, &next);
+    Ok(next)
 }
 
 #[tauri::command]

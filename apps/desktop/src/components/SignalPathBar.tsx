@@ -193,11 +193,6 @@ export function SignalPathBar({
   return (
     <header
       data-tauri-drag-region
-      onMouseDown={(e) => {
-        if (e.button === 0 && (e.target as HTMLElement).closest("button, input, a") === null) {
-          void bitariaApi.windowStartDragging("main");
-        }
-      }}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).closest("button, input, a") === null) {
           void bitariaApi.windowToggleMaximize().then(setIsMaximized).catch(() => {});

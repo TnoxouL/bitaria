@@ -47,6 +47,14 @@ export function subscribeLyricUpdates(handler: (lyric: LyricBundle) => void): Pr
   });
 }
 
+export function subscribeDesktopLyricsState(
+  handler: (state: DesktopLyricsState) => void,
+): Promise<UnlistenFn> {
+  return listen<DesktopLyricsState>("bitaria://desktop-lyrics-state", (ev) => {
+    handler(ev.payload);
+  });
+}
+
 export const bitariaApi = {
   getInitialState: (): Promise<InitialWorkbenchState> => invoke("get_initial_state"),
   qrCreate: (): Promise<QrLoginTicket> => invoke("qr_create"),

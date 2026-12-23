@@ -14,7 +14,7 @@ import {
   Subtitles,
   Users,
 } from "lucide-react";
-import { bitariaApi } from "../api";
+import { bitariaApi, subscribeDesktopLyricsState } from "../api";
 import type { SlotComponentProps } from "../plugins/sdk";
 import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
@@ -122,10 +122,17 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   }, [lyricMenuOpen]);
 
   useEffect(() => {
+    let unlisten: (() => void) | null = null;
     void bitariaApi
       .getDesktopLyricsState()
       .then((st) => setDesktopLyricsVisible(st.visible))
       .catch(() => {});
+    void subscribeDesktopLyricsState((st) => setDesktopLyricsVisible(st.visible)).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten !== null) unlisten();
+    };
   }, []);
 
   const { progress, settings, lyric, availableQualities, localTrackMap, likedIds, actions } = ctx;

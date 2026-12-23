@@ -7,6 +7,8 @@ mod now_playing;
 mod smtc;
 mod storage_commands;
 mod tray;
+#[cfg(windows)]
+mod win_frame;
 mod window_commands;
 
 use std::fs;
@@ -146,6 +148,7 @@ pub fn run() {
                 }
                 #[cfg(windows)]
                 if let Ok(hwnd) = main_win.hwnd() {
+                    win_frame::enable_fancyzones_compatible_frame(hwnd.0 as isize);
                     let ctrl = SmtcController::new(hwnd.0 as isize, setup_core.clone());
                     *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
                 }

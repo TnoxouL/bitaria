@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { bitariaApi, subscribeCoreEvents } from "./api";
+import { bitariaApi, subscribeCoreEvents, subscribeDesktopLyricsState } from "./api";
 import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
 import { GlobalContextMenu } from "./ui/GlobalContextMenu";
 import { ToastStack, pushToast } from "./ui/ToastStack";
@@ -70,6 +70,20 @@ export function App() {
   const extendingRef = useRef<boolean>(false);
   const queueRef = useRef<QueueSnapshot>(queue);
   queueRef.current = queue;
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    void bitariaApi
+      .getDesktopLyricsState()
+      .then((st) => setDesktopLyricsVisible(st.visible))
+      .catch(() => {});
+    void subscribeDesktopLyricsState((st) => setDesktopLyricsVisible(st.visible)).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten !== null) unlisten();
+    };
+  }, []);
 
   useEffect(() => {
     if (activeView !== "downloads" && activeView !== "local") return;
