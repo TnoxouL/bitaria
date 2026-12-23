@@ -3,6 +3,7 @@ import { Check, ChevronDown, Speaker, Sparkles } from "lucide-react";
 import { usePluginManager } from "../plugins/registry";
 import type {
   AudioQualityTier,
+  AuthoritativeStreamFormat,
   PlayableItem,
   PlaybackPhase,
   SignalPathSnapshot,
@@ -178,6 +179,7 @@ export function SignalPathPopover({
 
 interface QualityPopoverProps {
   currentTier: AudioQualityTier;
+  authoritativeFormat?: AuthoritativeStreamFormat | null;
   availableQualities: TrackQualityOption[] | null;
   showAiQualities: boolean;
   onSelectTier: (tier: AudioQualityTier) => void;
@@ -186,8 +188,36 @@ interface QualityPopoverProps {
   align?: "left" | "right";
 }
 
+function resolveActualPlayingTier(
+  fmt: AuthoritativeStreamFormat | null | undefined,
+  preferredTier: AudioQualityTier,
+  fallbackTier: AudioQualityTier,
+): AudioQualityTier {
+  if (!fmt) return fallbackTier;
+  if (isLossyCodec(fmt.codec_name)) {
+    if (preferredTier === "standard" || preferredTier === "higher" || preferredTier === "exhigh") {
+      return preferredTier;
+    }
+    return "exhigh";
+  }
+  const highRate = fmt.sample_rate_hz > 48_000;
+  const highBits = fmt.valid_bits >= 24;
+  if (fmt.sample_rate_hz >= 192_000) {
+    return preferredTier === "jymaster" ? "jymaster" : "hires";
+  }
+  if (highRate || highBits) {
+    if (preferredTier === "jymaster" && fmt.sample_rate_hz >= 96_000) return "jymaster";
+    if (preferredTier === "sky" || preferredTier === "jyeffect" || preferredTier === "vivid") {
+      return preferredTier;
+    }
+    return "hires";
+  }
+  return "lossless";
+}
+
 export function QualityPopover({
   currentTier,
+  authoritativeFormat,
   availableQualities,
   showAiQualities,
   onSelectTier,
@@ -228,11 +258,19 @@ export function QualityPopover({
     availableQualities === null ||
     availableQualities.length === 0 ||
     availableQualities.some((o) => o.tier === currentTier);
-  const effectiveTier: AudioQualityTier = hasCurrent
+  const catalogTier: AudioQualityTier = hasCurrent
     ? currentTier
     : (nativeOrder.find((t) => availableQualities.some((o) => o.tier === t)) ??
         availableQualities[0]?.tier ??
         currentTier);
+  const effectiveTier: AudioQualityTier = resolveActualPlayingTier(
+    authoritativeFormat,
+    currentTier,
+    catalogTier,
+  );
+  const isDowngraded = effectiveTier !== currentTier;
+  const actualLabel = TIER_LABELS[effectiveTier] ?? effectiveTier;
+  const prefLabel = TIER_LABELS[currentTier] ?? currentTier;
 
   return (
     <div ref={boxRef} className="relative">
@@ -251,9 +289,9 @@ export function QualityPopover({
               : "bg-transparent text-zinc-300 hover:bg-white/[0.10] hover:text-white")
         }
         title={
-          hasCurrent
-            ? `当前音质：${TIER_LABELS[currentTier] ?? currentTier}`
-            : `偏好 ${TIER_LABELS[currentTier] ?? currentTier}（此曲最高支持 ${TIER_LABELS[effectiveTier]}，已自动回退）`
+          isDowngraded
+            ? `当前实际音质：${actualLabel}（目标偏好：${prefLabel}）`
+            : `当前音质：${actualLabel}`
         }
       >
         <span>{TIER_SHORT_LABELS[effectiveTier] ?? TIER_LABELS[effectiveTier] ?? effectiveTier}</span>

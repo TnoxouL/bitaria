@@ -682,6 +682,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   />
                   <QualityPopover
                     currentTier={settings.quality_tier}
+                    authoritativeFormat={progress.signal_path.authoritative_format}
                     availableQualities={availableQualities}
                     showAiQualities={settings.show_ai_qualities}
                     onSelectTier={actions.setQuality}
