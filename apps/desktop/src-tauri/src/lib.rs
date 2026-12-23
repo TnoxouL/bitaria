@@ -9,15 +9,92 @@ mod storage_commands;
 mod tray;
 mod window_commands;
 
+use std::fs;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
 use bitaria_core::{BitAriaCore, CoreConfig, CoreEvent, LyricBundle};
-use tauri::{Emitter, Manager};
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use media_keys::MediaKeyController;
 use smtc::SmtcController;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistedWindowState {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    maximized: bool,
+}
+
+fn window_state_file(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|dir| dir.join("window-state.json"))
+}
+
+fn load_window_state(app: &tauri::AppHandle) -> Option<PersistedWindowState> {
+    let path = window_state_file(app)?;
+    let raw = fs::read_to_string(path).ok()?;
+    let parsed: PersistedWindowState = serde_json::from_str(&raw).ok()?;
+    if parsed.width < 600 || parsed.height < 480 || parsed.x < -10_000 || parsed.y < -10_000 {
+        return None;
+    }
+    Some(parsed)
+}
+
+fn save_window_state(app: &tauri::AppHandle, state: &PersistedWindowState) {
+    let Some(path) = window_state_file(app) else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(state) {
+        let _ = fs::write(path, json);
+    }
+}
+
+fn capture_window_state(win: &WebviewWindow, slot: &Mutex<Option<PersistedWindowState>>) {
+    if win.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let maximized = win.is_maximized().unwrap_or(false);
+    let mut guard = slot.lock().unwrap_or_else(|p| p.into_inner());
+    if maximized {
+        if let Some(existing) = guard.as_mut() {
+            existing.maximized = true;
+        } else if let (Ok(pos), Ok(size)) = (win.outer_position(), win.inner_size()) {
+            *guard = Some(PersistedWindowState {
+                x: pos.x,
+                y: pos.y,
+                width: size.width,
+                height: size.height,
+                maximized: true,
+            });
+        }
+        return;
+    }
+    if let (Ok(pos), Ok(size)) = (win.outer_position(), win.inner_size())
+        && size.width >= 600
+        && size.height >= 480
+        && pos.x > -10_000
+        && pos.y > -10_000
+    {
+        *guard = Some(PersistedWindowState {
+            x: pos.x,
+            y: pos.y,
+            width: size.width,
+            height: size.height,
+            maximized: false,
+        });
+    }
+}
 
 pub struct AppState {
     pub core: BitAriaCore,
@@ -26,6 +103,7 @@ pub struct AppState {
     pub lyrics_locked: Arc<AtomicBool>,
     pub latest_lyric: Arc<Mutex<Option<LyricBundle>>>,
     pub smtc: Arc<Mutex<Option<SmtcController>>>,
+    window_state: Arc<Mutex<Option<PersistedWindowState>>>,
 }
 
 pub fn run() {
@@ -36,9 +114,11 @@ pub fn run() {
     let lyrics_locked = Arc::new(AtomicBool::new(false));
     let latest_lyric: Arc<Mutex<Option<LyricBundle>>> = Arc::new(Mutex::new(None));
     let smtc: Arc<Mutex<Option<SmtcController>>> = Arc::new(Mutex::new(None));
+    let window_state: Arc<Mutex<Option<PersistedWindowState>>> = Arc::new(Mutex::new(None));
     let event_rx = core.subscribe_events();
     let setup_core = core.clone();
     let setup_smtc = Arc::clone(&smtc);
+    let setup_win_state = Arc::clone(&window_state);
 
     let app = tauri::Builder::default()
         .manage(AppState {
@@ -48,10 +128,19 @@ pub fn run() {
             lyrics_locked,
             latest_lyric,
             smtc,
+            window_state,
         })
         .setup(move |app| {
             tray::init_tray(app.handle())?;
             if let Some(main_win) = app.get_webview_window("main") {
+                if let Some(saved) = load_window_state(app.handle()) {
+                    let _ = main_win.set_size(PhysicalSize::new(saved.width, saved.height));
+                    let _ = main_win.set_position(PhysicalPosition::new(saved.x, saved.y));
+                    if saved.maximized {
+                        let _ = main_win.maximize();
+                    }
+                    *setup_win_state.lock().unwrap_or_else(|p| p.into_inner()) = Some(saved);
+                }
                 if let Some(icon) = app.default_window_icon().cloned() {
                     let _ = main_win.set_icon(icon);
                 }
@@ -190,10 +279,31 @@ pub fn run() {
     app.run(|app, event| match event {
         tauri::RunEvent::WindowEvent {
             label,
+            event: tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_),
+            ..
+        } if label == "main" => {
+            if let Some(window) = app.get_webview_window("main") {
+                let state = app.state::<AppState>();
+                capture_window_state(&window, &state.window_state);
+            }
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
             event: tauri::WindowEvent::CloseRequested { api, .. },
             ..
         } if label == "main" => {
             let state = app.state::<AppState>();
+            if let Some(window) = app.get_webview_window("main") {
+                capture_window_state(&window, &state.window_state);
+                if let Some(snapshot) = state
+                    .window_state
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone()
+                {
+                    save_window_state(app, &snapshot);
+                }
+            }
             let is_quitting = state.quitting.load(Ordering::Acquire);
             let close_to_tray = state.core.playback_settings().close_to_tray;
             if close_to_tray && !is_quitting {
@@ -205,6 +315,14 @@ pub fn run() {
         }
         tauri::RunEvent::Exit => {
             let state = app.state::<AppState>();
+            if let Some(snapshot) = state
+                .window_state
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .clone()
+            {
+                save_window_state(app, &snapshot);
+            }
             state.quitting.store(true, Ordering::Release);
             if let Some(mut ctrl) = state.smtc.lock().unwrap_or_else(|p| p.into_inner()).take() {
                 ctrl.shutdown();
