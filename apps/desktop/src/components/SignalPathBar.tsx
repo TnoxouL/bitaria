@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
-  Disc3,
   History,
   Minus,
   Search,
@@ -11,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { bitariaApi } from "../api";
+import { BitAriaLogo } from "../ui/BitAriaLogo";
 import type {
   AuthSessionStatus,
   NavView,
@@ -217,7 +217,7 @@ export function SignalPathBar({
             nowPlayingOpen ? "pointer-events-none opacity-0" : "opacity-100"
           }`}
         >
-          <Disc3 className="h-4 w-4 shrink-0 text-[var(--ba-accent)]" />
+          <BitAriaLogo className="h-5 w-5 shrink-0" />
           <span className="hidden text-sm font-semibold tracking-wide text-[var(--ba-text-primary)] lg:inline">
             BitAria
           </span>

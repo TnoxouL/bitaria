@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="24" y1="16" x2="232" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#172033"/>
+      <stop offset="55%" stop-color="#0b101b"/>
+      <stop offset="100%" stop-color="#05070c"/>
+    </linearGradient>
+    <linearGradient id="ringA" x1="48" y1="48" x2="208" y2="208" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="116" y1="68" x2="204" y2="188" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="55%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <radialGradient id="disc" cx="42%" cy="38%" r="65%">
+      <stop offset="0%" stop-color="#273145"/>
+      <stop offset="55%" stop-color="#111622"/>
+      <stop offset="100%" stop-color="#07090f"/>
+    </radialGradient>
+  </defs>
+
+  <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#bg)" stroke="url(#ringA)" stroke-opacity="0.35" stroke-width="3"/>
+
+  <circle cx="122" cy="128" r="76" fill="url(#disc)" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2"/>
+  <circle cx="122" cy="128" r="59" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1.6"/>
+  <circle cx="122" cy="128" r="44" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1.4"/>
+
+  <path d="M122 52 A76 76 0 0 1 198 128 A76 76 0 0 1 122 204" stroke="url(#ringA)" stroke-width="8" stroke-linecap="round"/>
+  <path d="M168 86 A56 56 0 0 1 168 170" stroke="url(#wave)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M192 66 A84 84 0 0 1 192 190" stroke="url(#wave)" stroke-opacity="0.5" stroke-width="5.5" stroke-linecap="round"/>
+
+  <circle cx="122" cy="128" r="24" fill="url(#ringA)"/>
+  <circle cx="122" cy="128" r="11" fill="#090d16"/>
+  <circle cx="122" cy="128" r="4.5" fill="#f8fafc"/>
+</svg>
