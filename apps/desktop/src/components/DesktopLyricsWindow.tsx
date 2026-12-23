@@ -13,58 +13,37 @@ import {
 } from "lucide-react";
 import { bitariaApi, subscribeCoreEvents, subscribeLyricUpdates } from "../api";
 import type { LyricBundle, PlaybackProgressSnapshot } from "../types";
+import {
+  updateDesktopLyricSettings,
+  useDesktopLyricSettings,
+  type DesktopLyricSettings,
+} from "../utils/lyricSettingsStore";
 import { findActiveLyricCursor, parseLyricBundle } from "../utils/lyrics";
 
-const DESKTOP_LYRIC_PREFS_KEY = "bitaria:desktop-lyric-prefs:v1";
-
-interface DesktopLyricPrefs {
-  fontSize: number;
-  showTranslation: boolean;
-  accent: "amber" | "sky" | "white";
-}
-
-function loadDesktopLyricPrefs(): DesktopLyricPrefs {
-  try {
-    const raw = window.localStorage.getItem(DESKTOP_LYRIC_PREFS_KEY);
-    if (!raw) return { fontSize: 28, showTranslation: true, accent: "amber" };
-    const p = JSON.parse(raw) as Partial<DesktopLyricPrefs>;
-    return {
-      fontSize: typeof p.fontSize === "number" ? Math.min(44, Math.max(18, p.fontSize)) : 28,
-      showTranslation: p.showTranslation !== false,
-      accent: p.accent === "sky" || p.accent === "white" ? p.accent : "amber",
-    };
-  } catch {
-    return { fontSize: 28, showTranslation: true, accent: "amber" };
-  }
-}
-
-const ACCENT_HEX: Record<DesktopLyricPrefs["accent"], string> = {
+const ACCENT_HEX: Record<DesktopLyricSettings["accent"], string> = {
   amber: "#fde68a",
   sky: "#7dd3fc",
   white: "#ffffff",
+  rose: "#fda4af",
+  emerald: "#6ee7b7",
 };
 
-const TEXT_STROKE_STYLE = {
-  textShadow:
+const STROKE_SHADOW: Record<DesktopLyricSettings["strokeStrength"], string> = {
+  soft: "0 1px 6px rgba(0,0,0,0.72), 0 0 2px rgba(0,0,0,0.78)",
+  medium:
     "0 2px 12px rgba(0,0,0,0.92), 0 0 4px rgba(0,0,0,0.96), 0 1px 2px rgba(0,0,0,0.98)",
+  strong:
+    "0 2px 14px rgba(0,0,0,1), 0 0 6px rgba(0,0,0,1), 1px 1px 0 rgba(0,0,0,0.98), -1px -1px 0 rgba(0,0,0,0.98)",
 };
 
 export function DesktopLyricsWindow() {
   const [progress, setProgress] = useState<PlaybackProgressSnapshot | null>(null);
   const [lyric, setLyric] = useState<LyricBundle | null>(null);
   const [hovered, setHovered] = useState<boolean>(false);
-  const [prefs, setPrefs] = useState<DesktopLyricPrefs>(() => loadDesktopLyricPrefs());
+  const prefs = useDesktopLyricSettings();
 
-  function patchPrefs(patch: Partial<DesktopLyricPrefs>) {
-    setPrefs((prev) => {
-      const next = { ...prev, ...patch };
-      try {
-        window.localStorage.setItem(DESKTOP_LYRIC_PREFS_KEY, JSON.stringify(next));
-      } catch {
-        return next;
-      }
-      return next;
-    });
+  function patchPrefs(patch: Partial<DesktopLyricSettings>) {
+    updateDesktopLyricSettings(patch);
   }
 
   useEffect(() => {
@@ -119,6 +98,8 @@ export function DesktopLyricsWindow() {
   const activeLine = cursor.lineIndex >= 0 ? parsed.lines[cursor.lineIndex] : null;
   const isPlaying = progress?.phase.state === "playing";
   const accentHex = ACCENT_HEX[prefs.accent];
+  const strokeStyle = { textShadow: STROKE_SHADOW[prefs.strokeStrength] };
+  const fontFamily = prefs.fontFamily.trim().length > 0 ? prefs.fontFamily : undefined;
   const fallbackTitle =
     progress?.current_item?.source_type === "provider_track"
       ? `${progress.current_item.track.title} — ${progress.current_item.track.artists.join(" / ")}`
@@ -127,7 +108,7 @@ export function DesktopLyricsWindow() {
         : "BitAria 桌面歌词";
 
   function cycleAccent() {
-    const order: DesktopLyricPrefs["accent"][] = ["amber", "sky", "white"];
+    const order: DesktopLyricSettings["accent"][] = ["amber", "sky", "white", "rose", "emerald"];
     const next = order[(order.indexOf(prefs.accent) + 1) % order.length];
     patchPrefs({ accent: next });
   }
@@ -272,13 +253,18 @@ export function DesktopLyricsWindow() {
 
       <div
         onMouseDown={() => void bitariaApi.windowStartDragging("desktop-lyrics")}
+        style={{ fontFamily }}
         className="w-full cursor-move text-center"
       >
         {activeLine !== null ? (
           <>
             <div
-              style={{ ...TEXT_STROKE_STYLE, fontSize: `${prefs.fontSize}px` }}
-              className="truncate font-bold leading-snug tracking-wide text-white"
+              style={{
+                ...strokeStyle,
+                fontSize: `${prefs.fontSize}px`,
+                fontWeight: prefs.fontWeight,
+              }}
+              className="truncate leading-snug tracking-wide text-white"
             >
               {activeLine.words !== null && activeLine.words.length > 0 ? (
                 activeLine.words.map((word, idx) => {
@@ -308,7 +294,7 @@ export function DesktopLyricsWindow() {
               activeLine.translation.trim() !== "" && (
                 <div
                   style={{
-                    ...TEXT_STROKE_STYLE,
+                    ...strokeStyle,
                     fontSize: `${Math.max(13, Math.round(prefs.fontSize * 0.52))}px`,
                   }}
                   className="mt-1 truncate font-medium text-white/90"
@@ -319,7 +305,7 @@ export function DesktopLyricsWindow() {
           </>
         ) : (
           <div
-            style={{ ...TEXT_STROKE_STYLE, fontSize: `${Math.max(18, prefs.fontSize - 4)}px` }}
+            style={{ ...strokeStyle, fontSize: `${Math.max(18, prefs.fontSize - 4)}px` }}
             className="truncate font-semibold text-white/90"
           >
             {fallbackTitle}

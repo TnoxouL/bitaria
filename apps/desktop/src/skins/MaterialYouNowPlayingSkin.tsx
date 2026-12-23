@@ -466,7 +466,10 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
       centered={centered}
       compact={compact}
       disableBlur={!lyricBlur}
-      lyricScale={lyricScale}
+      overrideSettings={{
+        fontSizePx:
+          lyricScale === "compact" ? 22 : lyricScale === "large" ? 34 : undefined,
+      }}
       accentGlow={accentColor}
       onSeek={actions.seek}
     />

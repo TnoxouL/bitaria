@@ -5,6 +5,7 @@ import { useI18n, type UiLanguagePref } from "../i18n";
 import { PluginSettingsSection } from "../skins/PluginSettingsSection";
 import { AboutCreditsSection } from "../ui/AboutCreditsSection";
 import { DownloadDirSection } from "../ui/DownloadDirSection";
+import { LyricSettingsSection } from "./settings/LyricSettingsSection";
 import type {
   AudioQualityTier,
   AuthSessionStatus,
@@ -740,29 +741,11 @@ export function SettingsView({
         )}
 
         {section === "lyrics" && (
-          <section className="surface-card space-y-3 rounded-2xl p-5">
-            <h3 className="text-sm font-semibold text-zinc-100">桌面悬浮歌词</h3>
-            {renderToggleRow(
-              "启用桌面悬浮歌词窗口",
-              "在桌面顶层显示无边框悬浮歌词，随时同步当前播放进度与译文",
-              lyricsState.visible,
-              () =>
-                void bitariaApi
-                  .toggleDesktopLyrics()
-                  .then(setLyricsState)
-                  .catch((err: unknown) => onNotice(`切换桌面歌词失败: ${String(err)}`)),
-            )}
-            {renderToggleRow(
-              "锁定桌面歌词（鼠标穿透防误触）",
-              "开启后歌词窗口忽略鼠标点击，不再遮挡下方窗口交互",
-              lyricsState.locked,
-              (locked) =>
-                void bitariaApi
-                  .setDesktopLyricsLocked(locked)
-                  .then(setLyricsState)
-                  .catch((err: unknown) => onNotice(`设置歌词锁定失败: ${String(err)}`)),
-            )}
-          </section>
+          <LyricSettingsSection
+            lyricsState={lyricsState}
+            onLyricsStateChange={setLyricsState}
+            onNotice={onNotice}
+          />
         )}
 
         {section === "plugins" && <PluginSettingsSection onNotice={onNotice} />}
