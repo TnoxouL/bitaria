@@ -24,7 +24,7 @@ export function TonearmSvg({ playing, light = false, className = "" }: TonearmSv
       className={
         "pointer-events-none select-none drop-shadow-[0_12px_20px_rgba(0,0,0,0.45)] " +
         "transition-transform duration-700 [transition-timing-function:var(--ba-ease-s)] " +
-        (playing ? "rotate-[18deg]" : "-rotate-[6deg]") +
+        (playing ? "rotate-[16deg]" : "-rotate-[28deg]") +
         ` ${className}`
       }
     >

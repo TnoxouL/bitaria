@@ -47,11 +47,9 @@ export function VinylDisc({
     >
       <div className="relative h-full w-full overflow-hidden rounded-full bg-[#09090b]">
         <div
-          className={
-            "vinyl-spin relative flex h-full w-full items-center justify-center rounded-full " +
-            (spinning ? "" : "[animation-play-state:paused]")
-          }
+          className="vinyl-spin relative flex h-full w-full items-center justify-center rounded-full"
           style={{
+            animationPlayState: spinning ? "running" : "paused",
             background:
               "radial-gradient(circle at center, #050507 0%, #111114 48%, #0a0a0c 74%, #151519 94%, #060608 100%)",
           }}
