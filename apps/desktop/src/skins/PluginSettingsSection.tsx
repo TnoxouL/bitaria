@@ -432,7 +432,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
               className="squircle-card surface-card flex flex-col overflow-hidden transition hover:bg-white/[0.04]"
             >
               <div
-                className="relative flex h-[78px] items-end justify-between px-4 pb-2.5"
+                className="preserve-light-text relative flex h-[78px] items-end justify-between px-4 pb-2.5"
                 style={{ background: card.gradient }}
               >
                 <span

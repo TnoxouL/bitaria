@@ -41,22 +41,49 @@ const LYRIC_PREFS_KEY = "bitaria:lyric-prefs:v1";
 
 interface LyricDisplayPrefs {
   centered: boolean;
-  scale: "compact" | "standard" | "large";
+  scale: "compact" | "standard" | "large" | "xlarge";
+  weight: "normal" | "semibold" | "bold";
+  spacing: "tight" | "normal" | "relaxed";
   blur: boolean;
+  glow: boolean;
 }
 
 function loadLyricPrefs(): LyricDisplayPrefs {
   try {
     const raw = window.localStorage.getItem(LYRIC_PREFS_KEY);
-    if (!raw) return { centered: false, scale: "standard", blur: true };
+    if (!raw) {
+      return {
+        centered: false,
+        scale: "standard",
+        weight: "semibold",
+        spacing: "normal",
+        blur: true,
+        glow: true,
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<LyricDisplayPrefs>;
     return {
       centered: Boolean(parsed.centered),
-      scale: parsed.scale === "compact" || parsed.scale === "large" ? parsed.scale : "standard",
+      scale:
+        parsed.scale === "compact" || parsed.scale === "large" || parsed.scale === "xlarge"
+          ? parsed.scale
+          : "standard",
+      weight:
+        parsed.weight === "normal" || parsed.weight === "bold" ? parsed.weight : "semibold",
+      spacing:
+        parsed.spacing === "tight" || parsed.spacing === "relaxed" ? parsed.spacing : "normal",
       blur: parsed.blur !== false,
+      glow: parsed.glow !== false,
     };
   } catch {
-    return { centered: false, scale: "standard", blur: true };
+    return {
+      centered: false,
+      scale: "standard",
+      weight: "semibold",
+      spacing: "normal",
+      blur: true,
+      glow: true,
+    };
   }
 }
 
@@ -200,12 +227,17 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
           {lyricMenuOpen && (
             <div
               className={
-                `ba-popover-down liquid-glass absolute right-0 top-full z-50 mt-2 w-56 ` +
-                `space-y-3 rounded-2xl p-3.5 text-xs text-zinc-100`
+                `ba-popover-down absolute right-0 top-full z-50 mt-2 w-64 space-y-3 ` +
+                `rounded-2xl p-4 text-xs shadow-2xl backdrop-blur-xl ` +
+                (isLight
+                  ? "border border-black/10 bg-white/95 text-zinc-800 shadow-black/15"
+                  : "border border-white/12 bg-zinc-900/95 text-zinc-100 shadow-black/70")
               }
             >
               <div>
-                <div className="mb-1.5 text-[10px] text-zinc-400">排版对齐</div>
+                <div className={`mb-1.5 text-[11px] font-medium ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
+                  排版对齐
+                </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(
                     [
@@ -217,10 +249,14 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                       key={String(opt.id)}
                       type="button"
                       onClick={() => updateLyricPrefs({ centered: opt.id })}
-                      className={`ba-btn cursor-pointer rounded-full py-1 text-[11px] ${
+                      className={`ba-btn cursor-pointer rounded-full py-1 text-[11px] font-medium ${
                         lyricPrefs.centered === opt.id
-                          ? "bg-amber-200/25 font-medium text-amber-100"
-                          : "bg-white/[0.06] text-zinc-300 hover:bg-white/12"
+                          ? isLight
+                            ? "bg-zinc-900 text-white"
+                            : "bg-amber-200/25 text-amber-100"
+                          : isLight
+                            ? "bg-black/[0.05] text-zinc-700 hover:bg-black/[0.10]"
+                            : "bg-white/[0.07] text-zinc-300 hover:bg-white/14"
                       }`}
                     >
                       {opt.label}
@@ -228,24 +264,32 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   ))}
                 </div>
               </div>
+
               <div>
-                <div className="mb-1.5 text-[10px] text-zinc-400">歌词字号</div>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className={`mb-1.5 text-[11px] font-medium ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
+                  歌词字号
+                </div>
+                <div className="grid grid-cols-4 gap-1">
                   {(
                     [
                       { id: "compact", label: "紧凑" },
                       { id: "standard", label: "标准" },
                       { id: "large", label: "大字" },
+                      { id: "xlarge", label: "超大" },
                     ] as const
                   ).map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
                       onClick={() => updateLyricPrefs({ scale: opt.id })}
-                      className={`ba-btn cursor-pointer rounded-full py-1 text-[11px] ${
+                      className={`ba-btn cursor-pointer rounded-full py-1 text-[11px] font-medium ${
                         lyricPrefs.scale === opt.id
-                          ? "bg-amber-200/25 font-medium text-amber-100"
-                          : "bg-white/[0.06] text-zinc-300 hover:bg-white/12"
+                          ? isLight
+                            ? "bg-zinc-900 text-white"
+                            : "bg-amber-200/25 text-amber-100"
+                          : isLight
+                            ? "bg-black/[0.05] text-zinc-700 hover:bg-black/[0.10]"
+                            : "bg-white/[0.07] text-zinc-300 hover:bg-white/14"
                       }`}
                     >
                       {opt.label}
@@ -253,19 +297,112 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   ))}
                 </div>
               </div>
-              <div className="flex items-center justify-between pt-0.5">
-                <span className="text-[11px] text-zinc-300">非当前行景深模糊</span>
-                <button
-                  type="button"
-                  onClick={() => updateLyricPrefs({ blur: !lyricPrefs.blur })}
-                  className={`ba-btn cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] ${
-                    lyricPrefs.blur
-                      ? "bg-amber-200/25 text-amber-100"
-                      : "bg-white/[0.08] text-zinc-400"
-                  }`}
-                >
-                  {lyricPrefs.blur ? "开启" : "关闭"}
-                </button>
+
+              <div>
+                <div className={`mb-1.5 text-[11px] font-medium ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
+                  字体字重
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: "normal", label: "常规" },
+                      { id: "semibold", label: "半粗" },
+                      { id: "bold", label: "粗体" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateLyricPrefs({ weight: opt.id })}
+                      className={`ba-btn cursor-pointer rounded-full py-1 text-[11px] font-medium ${
+                        lyricPrefs.weight === opt.id
+                          ? isLight
+                            ? "bg-zinc-900 text-white"
+                            : "bg-amber-200/25 text-amber-100"
+                          : isLight
+                            ? "bg-black/[0.05] text-zinc-700 hover:bg-black/[0.10]"
+                            : "bg-white/[0.07] text-zinc-300 hover:bg-white/14"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className={`mb-1.5 text-[11px] font-medium ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
+                  歌词行距
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: "tight", label: "紧凑" },
+                      { id: "normal", label: "适中" },
+                      { id: "relaxed", label: "宽松" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateLyricPrefs({ spacing: opt.id })}
+                      className={`ba-btn cursor-pointer rounded-full py-1 text-[11px] font-medium ${
+                        lyricPrefs.spacing === opt.id
+                          ? isLight
+                            ? "bg-zinc-900 text-white"
+                            : "bg-amber-200/25 text-amber-100"
+                          : isLight
+                            ? "bg-black/[0.05] text-zinc-700 hover:bg-black/[0.10]"
+                            : "bg-white/[0.07] text-zinc-300 hover:bg-white/14"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-black/[0.06] pt-2.5">
+                <div className="flex items-center justify-between">
+                  <span className={`text-[11px] ${isLight ? "text-zinc-700" : "text-zinc-300"}`}>
+                    非当前行景深模糊
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateLyricPrefs({ blur: !lyricPrefs.blur })}
+                    className={`ba-btn cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                      lyricPrefs.blur
+                        ? isLight
+                          ? "bg-zinc-900 text-white"
+                          : "bg-amber-200/25 text-amber-100"
+                        : isLight
+                          ? "bg-black/[0.06] text-zinc-500"
+                          : "bg-white/[0.08] text-zinc-400"
+                    }`}
+                  >
+                    {lyricPrefs.blur ? "开启" : "关闭"}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className={`text-[11px] ${isLight ? "text-zinc-700" : "text-zinc-300"}`}>
+                    逐字高亮光晕
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateLyricPrefs({ glow: !lyricPrefs.glow })}
+                    className={`ba-btn cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                      lyricPrefs.glow
+                        ? isLight
+                          ? "bg-zinc-900 text-white"
+                          : "bg-amber-200/25 text-amber-100"
+                        : isLight
+                          ? "bg-black/[0.06] text-zinc-500"
+                          : "bg-white/[0.08] text-zinc-400"
+                    }`}
+                  >
+                    {lyricPrefs.glow ? "开启" : "关闭"}
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -599,7 +736,10 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
             copyMode={copyMode}
             centered={lyricPrefs.centered}
             lyricScale={lyricPrefs.scale}
+            lyricWeight={lyricPrefs.weight}
+            lyricSpacing={lyricPrefs.spacing}
             disableBlur={!lyricPrefs.blur}
+            disableGlow={!lyricPrefs.glow}
             isLoading={progress.phase.state === "loading"}
             accentGlow="#fde68a"
             onSeek={actions.seek}

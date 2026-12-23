@@ -16,7 +16,10 @@ interface AmllLyricsViewProps {
   accentGlow?: string;
   isLoading?: boolean;
   disableBlur?: boolean;
-  lyricScale?: "compact" | "standard" | "large";
+  disableGlow?: boolean;
+  lyricScale?: "compact" | "standard" | "large" | "xlarge";
+  lyricWeight?: "normal" | "semibold" | "bold";
+  lyricSpacing?: "tight" | "normal" | "relaxed";
   onSeek: (ms: number) => void;
 }
 
@@ -67,7 +70,10 @@ export function AmllLyricsView({
   accentGlow = "#fcd34d",
   isLoading = false,
   disableBlur = false,
+  disableGlow = false,
   lyricScale = "standard",
+  lyricWeight = "semibold",
+  lyricSpacing = "normal",
   onSeek,
 }: AmllLyricsViewProps) {
   const timeline = useMemo(() => parseLyricBundle(lyric), [lyric]);
@@ -236,6 +242,12 @@ export function AmllLyricsView({
           const blurPx =
             isActive || disableBlur ? 0 : Math.min(compact ? 1.2 : 2.4, dist * (compact ? 0.4 : 0.8));
           const opacity = isActive ? 1 : Math.max(0.26, 0.58 - dist * 0.11);
+          const weightCls =
+            lyricWeight === "normal"
+              ? "font-normal"
+              : lyricWeight === "bold"
+                ? "font-bold"
+                : "font-semibold";
           const lineSizeCls = compact
             ? isActive
               ? "text-base"
@@ -248,12 +260,23 @@ export function AmllLyricsView({
                 ? isActive
                   ? "text-3xl md:text-4xl"
                   : "text-xl md:text-2xl"
-                : isActive
-                  ? "text-2xl md:text-3xl"
-                  : "text-lg md:text-xl";
+                : lyricScale === "xlarge"
+                  ? isActive
+                    ? "text-4xl md:text-[42px]"
+                    : "text-2xl md:text-3xl"
+                  : isActive
+                    ? "text-2xl md:text-3xl"
+                    : "text-lg md:text-xl";
+
+          const spacingCls =
+            lyricSpacing === "tight"
+              ? "space-y-1.5"
+              : lyricSpacing === "relaxed"
+                ? "space-y-5"
+                : "space-y-3";
 
           return (
-            <div key={lineKey} className="space-y-3">
+            <div key={lineKey} className={spacingCls}>
               <button
                 ref={(el) => {
                   if (isFocusedEl) activeRef.current = el;
@@ -268,7 +291,7 @@ export function AmllLyricsView({
                   `${isActive ? "translate-x-1 scale-[1.02]" : "translate-x-0 scale-100"}`
                 }
               >
-                <div className={`font-semibold leading-snug tracking-tight text-white ${lineSizeCls}`}>
+                <div className={`${weightCls} leading-snug tracking-tight text-white ${lineSizeCls}`}>
                   {isActive && cursor.lineIndex >= 0 && line.words.length > 0 ? (
                     <span>
                       {line.words.map((word, wIdx) => {
@@ -277,7 +300,7 @@ export function AmllLyricsView({
                         const progressRatio = passed ? 1 : activeWord ? cursor.wordProgress : 0;
                         const wordOpacity = 0.36 + 0.64 * progressRatio;
                         const liftPx = activeWord ? -2 * Math.sin(progressRatio * Math.PI) : 0;
-                        const lit = progressRatio > 0.15;
+                        const lit = !disableGlow && progressRatio > 0.15;
                         return (
                           <span
                             key={`${word.startMs}-${wIdx}`}

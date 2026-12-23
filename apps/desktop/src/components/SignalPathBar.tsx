@@ -204,12 +204,12 @@ export function SignalPathBar({
         }
       }}
       className={
-        "z-50 flex h-14 shrink-0 select-none items-center justify-between gap-3 " +
+        "relative z-50 flex h-14 shrink-0 select-none items-center justify-between gap-3 " +
         `${isMacOs ? "pl-20 pr-3" : "pl-5 pr-2"} ` +
         "transition-colors duration-300 [transition-timing-function:var(--ba-ease-s)] " +
         (nowPlayingOpen
-          ? `${isLight ? "" : "preserve-light-text "}fixed inset-x-0 top-0 border-b border-transparent bg-transparent`
-          : "relative border-b border-[var(--ba-border-subtle)] bg-[var(--ba-bg-base)]/95 backdrop-blur-xl")
+          ? `${isLight ? "" : "preserve-light-text "}border-b border-transparent bg-transparent`
+          : "border-b border-[var(--ba-border-subtle)] bg-[var(--ba-bg-base)]/95 backdrop-blur-xl")
       }
     >
       <div className="flex min-w-0 items-center gap-4">
