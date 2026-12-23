@@ -6,6 +6,8 @@ pub mod wire;
 
 #[cfg(target_os = "linux")]
 pub mod linux_alsa;
+#[cfg(target_os = "macos")]
+pub mod macos_coreaudio;
 #[cfg(unix)]
 pub mod unix_ipc;
 #[cfg(windows)]
@@ -22,6 +24,10 @@ pub use error::OutputError;
 pub use linux_alsa::{
     LinuxAlsaDeviceEnumerator, LinuxNativeSharedSink, LinuxOutputPreference, pack_i32_to_s16_le,
     pack_i32_to_s24_3le, pack_i32_to_s24_le,
+};
+#[cfg(target_os = "macos")]
+pub use macos_coreaudio::{
+    MacOsCoreAudioDeviceEnumerator, MacOsCoreAudioSink, MacOsOutputPreference,
 };
 pub use ring::{
     ConsumerLine, MetaLine, PcmReadOutcome, PcmRingConsumer, PcmRingProducer, ProducerLine,
@@ -59,7 +65,9 @@ pub type PlatformExternalHostTransport = DisconnectedHostTransport;
 pub type PlatformFallbackSharedSink = WindowsWasapiSharedFallbackSink;
 #[cfg(target_os = "linux")]
 pub type PlatformFallbackSharedSink = LinuxNativeSharedSink;
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+pub type PlatformFallbackSharedSink = MacOsCoreAudioSink;
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub type PlatformFallbackSharedSink = SilentSharedFallbackSink;
 
 pub type PlatformDualModeAudioOutput =
