@@ -33,58 +33,58 @@ export function LyricDualTogglePill({
   isLight?: boolean;
   accent?: "default" | "amber";
 }) {
-  const activeCls = isLight
-    ? "bg-zinc-900 text-white shadow-sm"
+  function cycleMode() {
+    if (showTranslation && !showRomanization) {
+      onToggleRomanization();
+    } else if (showTranslation && showRomanization) {
+      onToggleTranslation();
+    } else if (!showTranslation && showRomanization) {
+      onToggleRomanization();
+    } else {
+      onToggleTranslation();
+    }
+  }
+
+  const anyActive = showTranslation || showRomanization;
+  const onText = isLight
+    ? "font-semibold text-zinc-950"
     : accent === "amber"
-      ? "bg-amber-200/25 text-amber-100 shadow-sm"
-      : "bg-white/20 text-white shadow-sm";
-  const idleCls = isLight
-    ? "text-zinc-600 hover:bg-black/[0.05] hover:text-zinc-950"
-    : "text-zinc-300 hover:bg-white/[0.08] hover:text-white";
+      ? "font-semibold text-amber-200"
+      : "font-semibold text-white";
+  const offText = isLight ? "text-zinc-400/75" : "text-zinc-500";
+  const slashText = isLight ? "text-zinc-400/50" : "text-zinc-600";
   const shellCls = isLight
-    ? "bg-black/[0.05] ring-1 ring-black/[0.06]"
-    : "bg-white/[0.07] ring-1 ring-white/[0.08]";
-  const dividerCls = isLight ? "bg-black/[0.10]" : "bg-white/[0.12]";
+    ? anyActive
+      ? "bg-black/[0.06] hover:bg-black/[0.10]"
+      : "bg-transparent hover:bg-black/[0.05]"
+    : anyActive
+      ? "bg-white/[0.10] hover:bg-white/[0.15]"
+      : "bg-transparent hover:bg-white/[0.08]";
+
+  const modeHint =
+    showTranslation && showRomanization
+      ? "当前：翻译 + 音译（点击切换为仅音译）"
+      : showTranslation
+        ? "当前：仅翻译（点击切换为翻译 + 音译）"
+        : showRomanization
+          ? "当前：仅音译（点击关闭）"
+          : "当前：已关闭（点击开启翻译）";
 
   return (
-    <div
+    <button
+      type="button"
+      onClick={cycleMode}
       className={
-        `inline-flex h-8 items-center rounded-full p-0.5 backdrop-blur-md ` +
-        `transition-colors duration-200 ${shellCls}`
+        `ba-btn inline-flex h-8 cursor-pointer items-center gap-0.5 rounded-full ` +
+        `px-2.5 text-[11px] tracking-tight ${shellCls}`
       }
-      role="group"
-      aria-label="翻译与音译开关"
+      title={modeHint}
+      aria-label={modeHint}
     >
-      <button
-        type="button"
-        onClick={onToggleTranslation}
-        className={
-          `ba-btn flex h-7 cursor-pointer items-center justify-center rounded-full ` +
-          `px-2.5 text-[11px] font-medium ${showTranslation ? activeCls : idleCls}`
-        }
-        title={showTranslation ? "隐藏双语翻译" : "显示双语翻译"}
-        aria-pressed={showTranslation}
-      >
-        译
-      </button>
-      <span
-        className={`mx-0.5 h-3 w-px transition-opacity duration-200 ${dividerCls} ${
-          showTranslation || showRomanization ? "opacity-0" : "opacity-100"
-        }`}
-      />
-      <button
-        type="button"
-        onClick={onToggleRomanization}
-        className={
-          `ba-btn flex h-7 cursor-pointer items-center justify-center rounded-full ` +
-          `px-2.5 text-[11px] font-medium ${showRomanization ? activeCls : idleCls}`
-        }
-        title={showRomanization ? "隐藏音译歌词" : "显示音译歌词"}
-        aria-pressed={showRomanization}
-      >
-        音
-      </button>
-    </div>
+      <span className={`transition-colors duration-200 ${showTranslation ? onText : offText}`}>译</span>
+      <span className={`text-[10px] ${slashText}`}>/</span>
+      <span className={`transition-colors duration-200 ${showRomanization ? onText : offText}`}>音</span>
+    </button>
   );
 }
 
@@ -132,6 +132,10 @@ export function MorphPlayPauseButton({
       <svg
         viewBox="0 0 24 24"
         fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+        strokeLinecap="round"
         className={`${iconDim} ba-play-morph-svg`}
         aria-hidden="true"
       >

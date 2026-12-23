@@ -21,7 +21,6 @@ import {
   MorphPlayPauseButton,
   TactileLikeButton,
   TactileSkipButton,
-  useTrackSpecFlash,
 } from "../ui/PlaybackMotionControls";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
@@ -63,15 +62,6 @@ export function RightStagePanel({
   const isLight = activeTheme.colorScheme === "light";
   const { progress, queue, settings, lyric, availableQualities, localTrackMap, likedIds, actions } = ctx;
   const item = progress.current_item;
-  const currentTrackKey =
-    item?.source_type === "provider_track"
-      ? item.track.id
-      : item?.source_type === "local_file"
-        ? item.path
-        : null;
-  const authFmt = progress.signal_path.authoritative_format;
-  const currentSpecKey = `${settings.quality_tier}-${authFmt?.sample_rate_hz ?? 0}-${authFmt?.valid_bits ?? 0}`;
-  const specFlashing = useTrackSpecFlash(currentTrackKey, currentSpecKey);
   const ghostIconTone = isLight
     ? "text-zinc-600 hover:bg-black/[0.06] hover:text-zinc-950"
     : "text-zinc-400 hover:bg-white/[0.10] hover:text-white";
@@ -207,20 +197,13 @@ export function RightStagePanel({
         <div
           className={
             "flex items-center justify-between gap-2 transition-all duration-300 " +
-            (specFlashing
-              ? "translate-y-0 opacity-100"
-              : "pointer-events-none translate-y-1 opacity-0 " +
-                "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
-                "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
-                "focus-within:translate-y-0 focus-within:opacity-100")
+            "pointer-events-none translate-y-1 opacity-0 " +
+            "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
+            "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
+            "focus-within:translate-y-0 focus-within:opacity-100"
           }
         >
-          <div
-            className={
-              "flex items-center gap-0.5 transition-opacity duration-300 " +
-              "opacity-0 group-hover/controls:opacity-100 focus-within:opacity-100"
-            }
-          >
+          <div className="flex items-center gap-0.5">
             {providerTrack && (
               <>
                 <TactileLikeButton

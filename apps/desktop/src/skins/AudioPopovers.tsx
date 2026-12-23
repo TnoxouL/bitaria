@@ -28,6 +28,19 @@ const TIER_LABELS: Record<AudioQualityTier, string> = {
   jymaster: "超清母带",
 };
 
+const TIER_SHORT_LABELS: Record<AudioQualityTier, string> = {
+  standard: "STD",
+  higher: "HQ",
+  exhigh: "HQ+",
+  lossless: "SQ",
+  hires: "HR",
+  jyeffect: "臻音",
+  sky: "环绕",
+  vivid: "全景",
+  dolby: "Dolby",
+  jymaster: "母带",
+};
+
 const TIER_BIT_HINT: Partial<Record<AudioQualityTier, string>> = {
   lossless: "16-bit",
   hires: "24-bit",
@@ -71,10 +84,14 @@ export function SignalPathPopover({
     : "bg-zinc-400";
   const specSummary =
     fmt !== null
-      ? formatStreamPrecisionSummary(fmt.sample_rate_hz, fmt.valid_bits, fmt.codec_name)
+      ? `${
+          fmt.sample_rate_hz % 1000 === 0
+            ? `${fmt.sample_rate_hz / 1000}k`
+            : `${(fmt.sample_rate_hz / 1000).toFixed(1)}k`
+        }/${fmt.valid_bits}b`
       : isDirect
-        ? "DacLock 直通"
-        : "系统默认输出";
+        ? "直通"
+        : "默认";
 
   return (
     <div ref={boxRef} className="relative">
@@ -82,14 +99,18 @@ export function SignalPathPopover({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={
-          "ba-btn flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full " +
-          "px-2 py-1 text-[11px] font-medium " +
+          "ba-btn flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full " +
+          "px-1.5 py-0.5 text-[10px] font-medium " +
           (open
             ? "bg-black/[0.07] text-zinc-900 dark:bg-white/[0.12] dark:text-zinc-100"
             : "bg-transparent text-zinc-500 hover:bg-black/[0.05] hover:text-zinc-900 " +
               "dark:text-zinc-400 dark:hover:bg-white/[0.09] dark:hover:text-zinc-100")
         }
-        title="查看音频输出状态"
+        title={
+          fmt !== null
+            ? formatStreamPrecisionSummary(fmt.sample_rate_hz, fmt.valid_bits, fmt.codec_name)
+            : "查看音频输出状态"
+        }
       >
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
         <span className="tabular-nums">{specSummary}</span>
@@ -197,17 +218,18 @@ export function QualityPopover({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={
-          "ba-btn group/q flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full " +
-          "px-2.5 py-1 text-xs font-medium " +
+          "ba-btn group/q flex cursor-pointer items-center gap-0.5 whitespace-nowrap rounded-full " +
+          "px-1.5 py-0.5 text-[10px] font-semibold tracking-wider " +
           (open
             ? "bg-black/[0.07] text-zinc-900 dark:bg-white/[0.13] dark:text-zinc-100"
             : "bg-transparent text-zinc-600 hover:bg-black/[0.05] hover:text-zinc-950 " +
               "dark:text-zinc-300 dark:hover:bg-white/[0.10] dark:hover:text-white")
         }
+        title={`当前音质：${TIER_LABELS[currentTier] ?? currentTier}`}
       >
-        <span>{TIER_LABELS[currentTier] ?? currentTier}</span>
+        <span>{TIER_SHORT_LABELS[currentTier] ?? TIER_LABELS[currentTier] ?? currentTier}</span>
         <ChevronDown
-          className={`h-3 w-3 transition-all duration-200 ${
+          className={`h-2.5 w-2.5 transition-all duration-200 ${
             open ? "rotate-180 opacity-85" : "opacity-45 group-hover/q:opacity-85"
           }`}
         />

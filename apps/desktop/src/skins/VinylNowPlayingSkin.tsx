@@ -23,7 +23,6 @@ import {
   MorphPlayPauseButton,
   TactileLikeButton,
   TactileSkipButton,
-  useTrackSpecFlash,
 } from "../ui/PlaybackMotionControls";
 import { TonearmSvg } from "../ui/TonearmSvg";
 import { AmllLyricsView } from "./AmllLyricsView";
@@ -54,15 +53,6 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
 
   const { progress, settings, lyric, availableQualities, localTrackMap, likedIds, actions } = ctx;
   const item = progress.current_item;
-  const currentTrackKey =
-    item?.source_type === "provider_track"
-      ? item.track.id
-      : item?.source_type === "local_file"
-        ? item.path
-        : null;
-  const authFmt = progress.signal_path.authoritative_format;
-  const currentSpecKey = `${settings.quality_tier}-${authFmt?.sample_rate_hz ?? 0}-${authFmt?.valid_bits ?? 0}`;
-  const specFlashing = useTrackSpecFlash(currentTrackKey, currentSpecKey);
   const ghostIconTone = isLight
     ? "text-zinc-600 hover:bg-black/[0.06] hover:text-zinc-950"
     : "text-stone-300 hover:bg-white/[0.10] hover:text-white";
@@ -406,15 +396,13 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
               <div
                 className={
                   "mt-4 flex items-center justify-between gap-2 pt-2 transition-all duration-300 " +
-                  (specFlashing
-                    ? "translate-y-0 opacity-100"
-                    : "pointer-events-none translate-y-1 opacity-0 " +
-                      "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
-                      "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
-                      "focus-within:translate-y-0 focus-within:opacity-100")
+                  "pointer-events-none translate-y-1 opacity-0 " +
+                  "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
+                  "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
+                  "focus-within:translate-y-0 focus-within:opacity-100"
                 }
               >
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   <SignalPathPopover
                     phase={progress.phase}
                     currentItem={item}
@@ -433,12 +421,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   />
                 </div>
 
-                <div
-                  className={
-                    "flex items-center gap-1 transition-opacity duration-300 " +
-                    "opacity-0 group-hover/controls:opacity-100 focus-within:opacity-100"
-                  }
-                >
+                <div className="flex items-center gap-1">
                   {providerTrack && (
                     <button
                       type="button"
