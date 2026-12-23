@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
+import { LogOut, QrCode, RefreshCw, X } from "lucide-react";
 import { bitariaApi } from "../api";
-import type { AuthSessionStatus, QrLoginTicket } from "../types";
-import { RefreshIcon, UserIcon } from "./Icons";
+import type { AudioProviderStatus, AuthSessionStatus, QrLoginTicket } from "../types";
+import { UserIcon } from "./Icons";
 
 interface AuthPanelProps {
   auth: AuthSessionStatus | null;
@@ -10,290 +11,392 @@ interface AuthPanelProps {
   onNotice: (msg: string) => void;
 }
 
+interface ProviderAccountCard {
+  provider: AudioProviderStatus;
+  status: AuthSessionStatus | null;
+}
+
+function providerAccentDot(providerId: string): string {
+  if (providerId === "netease") return "#e11d48";
+  if (providerId === "qqmusic") return "#16a34a";
+  return "var(--ba-accent)";
+}
+
+function providerScanHint(providerId: string): string {
+  if (providerId === "netease") return "请使用网易云音乐 App 扫描二维码";
+  if (providerId === "qqmusic") return "请使用手机 QQ 扫描二维码授权登录";
+  return "请使用对应平台 App 扫码登录";
+}
+
 export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
+  const [cards, setCards] = useState<ProviderAccountCard[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loginTargetId, setLoginTargetId] = useState<string | null>(null);
   const [ticket, setTicket] = useState<QrLoginTicket | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [pollHint, setPollHint] = useState<string>("");
   const [cookieInput, setCookieInput] = useState<string>("");
-  const [busy, setBusy] = useState<boolean>(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const onAuthUpdatedRef = useRef(onAuthUpdated);
   onAuthUpdatedRef.current = onAuthUpdated;
 
-  useEffect(() => {
-    if (ticket === null) {
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setInterval(() => {
-      void bitariaApi
-        .qrPoll(ticket.unikey)
-        .then((res) => {
-          if (cancelled) {
-            return;
+  const refreshAccounts = useCallback(async () => {
+    setLoading(true);
+    try {
+      const providers = await bitariaApi.listAudioProviders();
+      const enabled = providers.filter((p) => p.enabled);
+      const nextCards = await Promise.all(
+        enabled.map(async (provider) => {
+          try {
+            const st = await bitariaApi.providerAuthStatus(provider.provider_id);
+            return { provider, status: st };
+          } catch {
+            return { provider, status: null };
           }
+        }),
+      );
+      setCards(nextCards);
+      const neteaseCard = nextCards.find((c) => c.provider.provider_id === "netease");
+      if (neteaseCard?.status) {
+        onAuthUpdatedRef.current(neteaseCard.status);
+      }
+    } catch {
+      setCards([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshAccounts();
+    const onChanged = () => void refreshAccounts();
+    window.addEventListener("bitaria:providers-changed", onChanged);
+    return () => window.removeEventListener("bitaria:providers-changed", onChanged);
+  }, [refreshAccounts, auth?.logged_in, auth?.user_id]);
+
+  useEffect(() => {
+    if (loginTargetId === null || ticket === null) return undefined;
+    let cancelled = false;
+    let timerId: number | null = null;
+    const pid = loginTargetId;
+    const key = ticket.unikey;
+
+    const pollOnce = () => {
+      if (cancelled) return;
+      void bitariaApi
+        .providerQrPoll(pid, key)
+        .then((res) => {
+          if (cancelled) return;
           if (res.status === "waiting_scan") {
-            setPollHint("等待网易云音乐 App 扫码...");
+            setPollHint(providerScanHint(pid));
+            timerId = window.setTimeout(pollOnce, 1800);
           } else if (res.status === "waiting_confirm") {
-            setPollHint(`已扫码 (${res.nickname ?? "待确认"})，请在手机端确认`);
+            setPollHint(`已扫码${res.nickname ? ` (${res.nickname})` : ""}，请在手机端确认`);
+            timerId = window.setTimeout(pollOnce, 1500);
           } else if (res.status === "expired") {
             setPollHint("二维码已过期，请重新生成");
             setTicket(null);
             setQrDataUrl(null);
           } else if (res.status === "authorized") {
-            setPollHint("扫码授权成功，凭据已通过 DPAPI 加密持久化");
             setTicket(null);
             setQrDataUrl(null);
-            void bitariaApi
-              .authStatus()
-              .then((status) => {
-                if (!cancelled) {
-                  onAuthUpdatedRef.current(status);
-                }
-              })
-              .catch((err: unknown) => {
-                if (!cancelled) {
-                  setPollHint(`获取登录状态失败: ${String(err)}`);
-                }
-              });
+            setLoginTargetId(null);
+            setPollHint("");
+            onNotice("扫码登录成功");
+            window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+            void refreshAccounts();
           }
         })
         .catch((err: unknown) => {
           if (!cancelled) {
             setPollHint(`轮询失败: ${String(err)}`);
+            timerId = window.setTimeout(pollOnce, 2500);
           }
         });
-    }, 2000);
+    };
+
+    timerId = window.setTimeout(pollOnce, 1500);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [ticket]);
+  }, [loginTargetId, ticket, onNotice, refreshAccounts]);
 
-  async function handleCreateQr() {
-    setBusy(true);
+  async function startQrLogin(providerId: string) {
+    setBusyId(providerId);
+    setLoginTargetId(providerId);
+    setTicket(null);
+    setQrDataUrl(null);
+    setCookieInput("");
+    setPollHint("正在生成二维码...");
     try {
-      const created = await bitariaApi.qrCreate();
-      const dataUrl = await QRCode.toDataURL(created.qr_url, { width: 168, margin: 1 });
+      const created = await bitariaApi.providerQrCreate(providerId);
+      const dataUrl = created.qr_url.startsWith("data:image/")
+        ? created.qr_url
+        : await QRCode.toDataURL(created.qr_url, { width: 156, margin: 1 });
       setTicket(created);
       setQrDataUrl(dataUrl);
-      setPollHint("请使用网易云音乐 App 扫描二维码");
+      setPollHint(providerScanHint(providerId));
     } catch (err: unknown) {
+      setPollHint(`生成二维码失败: ${String(err)}`);
       onNotice(`生成二维码失败: ${String(err)}`);
     } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleRefreshStatus() {
-    setBusy(true);
-    try {
-      const status = await bitariaApi.authStatus();
-      onAuthUpdated(status);
-      onNotice(status.logged_in ? `当前已登录: ${status.nickname ?? status.user_id}` : "当前未登录");
-    } catch (err: unknown) {
-      onNotice(`查询账号状态失败: ${String(err)}`);
-    } finally {
-      setBusy(false);
+      setBusyId(null);
     }
   }
 
   async function handleImportCookie() {
-    if (cookieInput.trim() === "") {
-      return;
-    }
-    setBusy(true);
+    if (loginTargetId === null || cookieInput.trim() === "") return;
+    setBusyId(loginTargetId);
     try {
-      await bitariaApi.importCookies(cookieInput.trim());
+      await bitariaApi.providerImportCookies(loginTargetId, cookieInput.trim());
       setCookieInput("");
-      const status = await bitariaApi.authStatus();
-      onAuthUpdated(status);
-      onNotice("Cookie 快照已导入并加密落盘");
+      setLoginTargetId(null);
+      setTicket(null);
+      setQrDataUrl(null);
+      onNotice("Cookie 凭据已导入并加密保存");
+      window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+      await refreshAccounts();
     } catch (err: unknown) {
       onNotice(`导入 Cookie 失败: ${String(err)}`);
     } finally {
-      setBusy(false);
+      setBusyId(null);
     }
   }
 
-  async function handleLogout() {
-    setBusy(true);
+  async function handleLogout(providerId: string, label: string) {
+    setBusyId(providerId);
     try {
-      await bitariaApi.authLogout();
-      setTicket(null);
-      setQrDataUrl(null);
-      setPollHint("");
-      onAuthUpdated({
-        logged_in: false,
-        user_id: null,
-        nickname: null,
-        avatar_url: null,
-        vip_type: null,
-      });
-      onNotice("已退出登录并物理擦除本地凭据");
+      await bitariaApi.providerAuthLogout(providerId);
+      if (loginTargetId === providerId) {
+        setLoginTargetId(null);
+        setTicket(null);
+        setQrDataUrl(null);
+      }
+      onNotice(`已退出「${label}」并擦除本地凭据`);
+      window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+      await refreshAccounts();
     } catch (err: unknown) {
       onNotice(`退出登录失败: ${String(err)}`);
     } finally {
-      setBusy(false);
+      setBusyId(null);
     }
   }
 
+  const loginCard = cards.find((c) => c.provider.provider_id === loginTargetId) ?? null;
+
   return (
-    <section className="surface-card rounded-xl p-4 text-xs">
-      <div className="mb-3 flex items-center justify-between">
+    <section className="surface-card space-y-3 rounded-2xl p-5 text-xs">
+      <div className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-zinc-100">网易云账号会话</h3>
+          <h3 className="text-sm font-semibold text-zinc-100">音源平台账号</h3>
           <p className="mt-0.5 text-[11px] text-zinc-400">
-            凭据经本地加密保险库持久化，支持扫码登录或导入 Cookie 快照
+            各平台登录凭据均经本地加密保存，已启用的音源插件会自动出现在下方
           </p>
         </div>
         <button
           type="button"
-          disabled={busy}
-          onClick={() => void handleRefreshStatus()}
+          disabled={loading}
+          onClick={() => void refreshAccounts()}
           className={
-            "flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 " +
-            "px-2.5 py-1.5 text-zinc-300 transition hover:bg-zinc-800"
+            "ba-btn flex cursor-pointer items-center gap-1.5 rounded-full border border-white/10 " +
+            "bg-white/[0.06] px-3 py-1.5 text-[11px] text-zinc-300 hover:bg-white/[0.12] disabled:opacity-50"
           }
         >
-          <RefreshIcon size={13} />
-          <span>刷新状态</span>
+          <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
+          <span>刷新</span>
         </button>
       </div>
 
-      {auth?.logged_in ? (
+      {cards.length === 0 ? (
         <div
           className={
-            "flex flex-wrap items-center justify-between gap-3 rounded-lg " +
-            "border border-emerald-500/20 bg-emerald-500/5 p-3"
+            "rounded-xl border border-white/6 bg-zinc-900/40 px-4 py-4 " +
+            "text-center text-[11px] text-zinc-500"
           }
         >
-          <div className="flex items-center gap-3">
-            {auth.avatar_url ? (
-              <img
-                src={auth.avatar_url}
-                alt=""
-                className="h-11 w-11 rounded-full object-cover ring-1 ring-white/15"
-              />
-            ) : (
-              <div
-                className={
-                  "flex h-11 w-11 items-center justify-center rounded-full " +
-                  "bg-zinc-800 text-zinc-400"
-                }
-              >
-                <UserIcon size={20} />
-              </div>
-            )}
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-emerald-300">
-                  {auth.nickname ?? "已登录用户"}
-                </span>
-                <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                  UID {auth.user_id}
-                </span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-zinc-400">
-                VIP 等级代码: {auth.vip_type ?? 0}
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void bitariaApi
-                  .authRefresh()
-                  .then(() => onNotice("会话令牌已续期"))
-                  .catch((err: unknown) => onNotice(`续期失败: ${String(err)}`))
-              }
-              className={
-                "rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 " +
-                "text-zinc-200 transition hover:bg-zinc-800"
-              }
-            >
-              续期令牌
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleLogout()}
-              className={
-                "rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 " +
-                "text-rose-300 transition hover:bg-rose-500/20"
-              }
-            >
-              退出并擦除凭据
-            </button>
-          </div>
+          当前未启用在线音源插件，可在「插件与商店 → L3 音源」中启用
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          <div
-            className={
-              "flex flex-col items-center justify-center gap-2.5 rounded-lg " +
-              "border border-white/8 bg-zinc-900/60 p-3"
-            }
-          >
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleCreateQr()}
-              className={
-                "ba-accent-solid w-full cursor-pointer rounded-lg px-3 py-2 font-medium " +
-                "transition disabled:opacity-50"
-              }
-            >
-              生成网易云扫码登录二维码
-            </button>
-            {qrDataUrl !== null ? (
-              <div className="flex flex-col items-center gap-1.5">
-                <img src={qrDataUrl} alt="QR Login" className="h-36 w-36 rounded-lg bg-white p-1.5" />
-                <span className="text-center text-[11px] text-zinc-300">{pollHint}</span>
-              </div>
-            ) : (
-              <span className="text-center text-[11px] text-zinc-500">
-                点击按钮后使用网易云音乐 App 扫码授权
-              </span>
-            )}
-          </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {cards.map(({ provider, status }) => {
+            const loggedIn = status?.logged_in === true || provider.has_cookie;
+            const nickname = status?.nickname ?? (loggedIn ? "已登录" : "未登录");
+            const hasVip = status?.vip_type !== null && status?.vip_type !== undefined && status.vip_type > 0;
+            const isBusy = busyId === provider.provider_id;
+            const dotColor = providerAccentDot(provider.provider_id);
 
-          <div className="flex flex-col justify-between gap-2 rounded-lg border border-white/8 bg-zinc-900/60 p-3">
-            <div>
-              <div className="font-medium text-zinc-200">导入 Cookie 快照</div>
-              <p className="mt-1 text-[11px] text-zinc-500">
-                适用于已有桌面端或浏览器会话，粘贴包含 MUSIC_U 的 Cookie 字符串。
-              </p>
-            </div>
-            <div className="flex gap-1.5">
-              <input
-                type="password"
-                value={cookieInput}
-                onChange={(e) => setCookieInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    void handleImportCookie();
-                  }
-                }}
-                placeholder="MUSIC_U=..."
+            return (
+              <div
+                key={provider.provider_id}
                 className={
-                  "min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950 " +
-                  "px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none " +
-                  "focus:border-sky-500/50"
-                }
-              />
-              <button
-                type="button"
-                disabled={busy || cookieInput.trim() === ""}
-                onClick={() => void handleImportCookie()}
-                className={
-                  "rounded-lg border border-white/10 bg-zinc-800 px-3 py-1.5 " +
-                  "text-zinc-200 transition hover:bg-zinc-700 disabled:opacity-40"
+                  "flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition " +
+                  (loggedIn
+                    ? "border-white/10 bg-white/[0.04]"
+                    : "border-white/6 bg-zinc-900/40")
                 }
               >
-                导入
-              </button>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="relative h-9 w-9 shrink-0">
+                    {status?.avatar_url ? (
+                      <img
+                        src={status.avatar_url}
+                        alt=""
+                        className="h-9 w-9 rounded-full object-cover ring-1 ring-white/15"
+                      />
+                    ) : (
+                      <div
+                        className={
+                          "flex h-9 w-9 items-center justify-center rounded-full " +
+                          "bg-white/[0.07] text-zinc-400"
+                        }
+                      >
+                        <UserIcon size={16} />
+                      </div>
+                    )}
+                    <span
+                      className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-zinc-950"
+                      style={{ backgroundColor: dotColor }}
+                      title={provider.display_name}
+                    />
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-semibold text-zinc-100">
+                        {provider.display_name}
+                      </span>
+                      {provider.is_primary && (
+                        <span
+                          className={
+                            "ba-accent-soft shrink-0 rounded-full border px-1.5 py-0 " +
+                            "text-[9px] font-medium"
+                          }
+                        >
+                          主源
+                        </span>
+                      )}
+                      {hasVip && (
+                        <span
+                          className={
+                            "shrink-0 rounded bg-amber-500/20 px-1 py-0 " +
+                            "text-[9px] font-semibold text-amber-400"
+                          }
+                        >
+                          VIP
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                      {loggedIn ? nickname : "点击右侧扫码授权"}
+                    </div>
+                  </div>
+                </div>
+
+                {loggedIn ? (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleLogout(provider.provider_id, provider.display_name)}
+                    className={
+                      "ba-btn flex shrink-0 cursor-pointer items-center gap-1 rounded-full " +
+                      "border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] " +
+                      "text-zinc-300 hover:border-rose-500/35 hover:bg-rose-500/15 hover:text-rose-400"
+                    }
+                    title="退出登录并清除本地凭据"
+                  >
+                    <LogOut className="h-3 w-3" />
+                    <span>退出</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void startQrLogin(provider.provider_id)}
+                    className={
+                      "ba-btn ba-accent-solid flex shrink-0 cursor-pointer items-center gap-1 " +
+                      "rounded-full px-3 py-1 text-[11px] font-medium disabled:opacity-50"
+                    }
+                  >
+                    <QrCode className="h-3 w-3" />
+                    <span>登录</span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {loginCard !== null && (
+        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-xs font-semibold text-zinc-100">
+              登录「{loginCard.provider.display_name}」
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setLoginTargetId(null);
+                setTicket(null);
+                setQrDataUrl(null);
+              }}
+              className={
+                "flex h-6 w-6 cursor-pointer items-center justify-center rounded-full " +
+                "text-zinc-400 hover:bg-white/10"
+              }
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="flex flex-col items-center gap-4 sm:flex-row">
+            <div className="flex flex-col items-center gap-1.5">
+              {qrDataUrl ? (
+                <img src={qrDataUrl} alt="QR" className="h-32 w-32 rounded-xl bg-white p-1.5 shadow" />
+              ) : (
+                <div
+                  className={
+                    "flex h-32 w-32 items-center justify-center rounded-xl " +
+                    "bg-white/[0.05] text-[11px] text-zinc-500"
+                  }
+                >
+                  加载中...
+                </div>
+              )}
+              <span className="text-[11px] text-zinc-400">{pollHint}</span>
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="text-[11px] font-medium text-zinc-300">或直接导入 Cookie 凭据</div>
+              <div className="flex gap-1.5">
+                <input
+                  type="password"
+                  value={cookieInput}
+                  onChange={(e) => setCookieInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void handleImportCookie();
+                  }}
+                  placeholder={
+                    loginCard.provider.provider_id === "qqmusic"
+                      ? "uin=...; qm_keyst=..."
+                      : "MUSIC_U=..."
+                  }
+                  className={
+                    "min-w-0 flex-1 rounded-full border border-white/10 bg-white/[0.06] " +
+                    "px-3.5 py-1.5 font-mono text-xs text-zinc-100 outline-none"
+                  }
+                />
+                <button
+                  type="button"
+                  disabled={busyId !== null || cookieInput.trim() === ""}
+                  onClick={() => void handleImportCookie()}
+                  className={
+                    "ba-btn ba-accent-solid shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 " +
+                    "text-[11px] font-medium disabled:opacity-40"
+                  }
+                >
+                  导入
+                </button>
+              </div>
             </div>
           </div>
         </div>
