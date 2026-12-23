@@ -7,14 +7,15 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use bitaria_protocol::{
-    AudioQualityTier, LyricBundle, PlaylistDetail, PlaylistSummary, ProviderHandshake,
-    ResolvedAudioStream, SearchCategory, SearchPage,
+    AudioQualityTier, AuthSessionStatus, LyricBundle, PlaylistDetail, PlaylistSummary,
+    ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SearchCategory, SearchPage,
 };
 use hmac::{Hmac, Mac};
 use md5::{Digest as _, Md5};
 use rquickjs::{Context, Function, Object, Runtime};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha1::Sha1;
 use sha2::Sha256;
 use url::{Host, Url};
 
@@ -209,6 +210,10 @@ struct JsHttpRequest {
     headers: HashMap<String, String>,
     #[serde(default)]
     body: Option<String>,
+    #[serde(default)]
+    response_encoding: Option<String>,
+    #[serde(default)]
+    follow_redirects: Option<bool>,
 }
 
 fn default_method() -> String {
@@ -231,9 +236,11 @@ fn execute_sandbox_http(policy: &SandboxHttpPolicy, req_json: &str) -> Result<St
         }
     }
 
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_millis(policy.timeout_ms))
-        .build();
+    let mut builder = ureq::AgentBuilder::new().timeout(Duration::from_millis(policy.timeout_ms));
+    if req.follow_redirects == Some(false) {
+        builder = builder.redirects(0);
+    }
+    let agent = builder.build();
     let method = req.method.trim().to_ascii_uppercase();
     let mut call = agent.request(&method, valid_url.as_str());
     for (k, v) in &req.headers {
@@ -245,11 +252,24 @@ fn execute_sandbox_http(policy: &SandboxHttpPolicy, req_json: &str) -> Result<St
         _ => call.call(),
     };
 
-    let (status, reader) = match response {
-        Ok(resp) => (resp.status(), resp.into_reader()),
-        Err(ureq::Error::Status(code, resp)) => (code, resp.into_reader()),
+    let resp = match response {
+        Ok(resp) => resp,
+        Err(ureq::Error::Status(_, resp)) => resp,
         Err(ureq::Error::Transport(err)) => return Err(format!("http transport error: {err}")),
     };
+    let status = resp.status();
+    let mut resp_headers = HashMap::new();
+    for name in resp.headers_names() {
+        if let Some(val) = resp.header(&name) {
+            resp_headers.insert(name.to_ascii_lowercase(), val.to_string());
+        }
+    }
+    let set_cookies: Vec<String> = resp
+        .all("set-cookie")
+        .into_iter()
+        .map(ToOwned::to_owned)
+        .collect();
+    let reader = resp.into_reader();
 
     let mut bytes = Vec::new();
     let limit = (policy.max_body_bytes + 1) as u64;
@@ -263,8 +283,22 @@ fn execute_sandbox_http(policy: &SandboxHttpPolicy, req_json: &str) -> Result<St
             policy.max_body_bytes
         ));
     }
-    let body_text = String::from_utf8_lossy(&bytes).into_owned();
-    Ok(json!({ "status": status, "body": body_text }).to_string())
+    let body_text = if req
+        .response_encoding
+        .as_deref()
+        .is_some_and(|e| e.eq_ignore_ascii_case("base64"))
+    {
+        BASE64_STD.encode(&bytes)
+    } else {
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    Ok(json!({
+        "status": status,
+        "headers": resp_headers,
+        "set_cookies": set_cookies,
+        "body": body_text,
+    })
+    .to_string())
 }
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -373,6 +407,14 @@ impl JsProviderSandbox {
             host.set("cryptoMd5", md5_fn)
                 .map_err(|e| rpc_err(method, e.to_string()))?;
 
+            let sha1_fn = Function::new(ctx.clone(), |text: String| -> String {
+                let digest = Sha1::digest(text.as_bytes());
+                to_hex(&digest)
+            })
+            .map_err(|e| rpc_err(method, e.to_string()))?;
+            host.set("cryptoSha1", sha1_fn)
+                .map_err(|e| rpc_err(method, e.to_string()))?;
+
             let sha256_fn = Function::new(ctx.clone(), |text: String| -> String {
                 let digest = Sha256::digest(text.as_bytes());
                 to_hex(&digest)
@@ -428,7 +470,11 @@ impl JsProviderSandbox {
             let sec_set_vault = Arc::clone(&vault);
             let sec_set_pid = pid.clone();
             let sec_set = Function::new(ctx.clone(), move |val: String| -> bool {
-                sec_set_vault.save_secret(&sec_set_pid, &val).is_ok()
+                if val.trim().is_empty() {
+                    sec_set_vault.purge_secret(&sec_set_pid).is_ok()
+                } else {
+                    sec_set_vault.save_secret(&sec_set_pid, &val).is_ok()
+                }
             })
             .map_err(|e| rpc_err(method, e.to_string()))?;
             host.set("secretSet", sec_set)
@@ -592,5 +638,30 @@ impl AudioSourceProvider for JsProviderSandbox {
 
     fn playlist_detail(&self, playlist_id: &str) -> Result<PlaylistDetail, ProviderHostError> {
         self.call_method("playlistDetail", json!({ "playlist_id": playlist_id }))
+    }
+
+    fn qr_create(&self) -> Result<QrLoginTicket, ProviderHostError> {
+        self.call_method("qrCreate", json!({}))
+    }
+
+    fn qr_poll(&self, unikey: &str) -> Result<QrPollState, ProviderHostError> {
+        self.call_method("qrPoll", json!({ "unikey": unikey }))
+    }
+
+    fn auth_status(&self) -> Result<AuthSessionStatus, ProviderHostError> {
+        self.call_method("authStatus", json!({}))
+    }
+
+    fn auth_logout(&self) -> Result<(), ProviderHostError> {
+        let _: Value = self.call_method("authLogout", json!({}))?;
+        Ok(())
+    }
+
+    fn import_cookies(&self, cookie_snapshot: &str) -> Result<(), ProviderHostError> {
+        let _: Value = self.call_method(
+            "importCookies",
+            json!({ "cookie_snapshot": cookie_snapshot }),
+        )?;
+        Ok(())
     }
 }

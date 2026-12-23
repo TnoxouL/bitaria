@@ -2,6 +2,80 @@ const QQ_API_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg";
 const QQ_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
+const SIGN_PART1_IDX = [23, 14, 6, 36, 16, 40, 7, 19];
+const SIGN_PART2_IDX = [16, 1, 32, 12, 19, 27, 8, 5];
+const SIGN_SCRAMBLE = [89, 39, 179, 150, 218, 82, 58, 252, 177, 52, 186, 123, 120, 64, 242, 133, 143, 161, 121, 179];
+
+function zzcSign(payloadStr) {
+  const hash = host.cryptoSha1(payloadStr).toUpperCase();
+  let part1 = "";
+  for (const idx of SIGN_PART1_IDX) {
+    if (idx < hash.length) part1 += hash[idx];
+  }
+  let part2 = "";
+  for (const idx of SIGN_PART2_IDX) {
+    if (idx < hash.length) part2 += hash[idx];
+  }
+  let bin = "";
+  for (let i = 0; i < 20; i++) {
+    const byteVal = parseInt(hash.slice(i * 2, i * 2 + 2), 16) ^ SIGN_SCRAMBLE[i];
+    bin += String.fromCharCode(byteVal);
+  }
+  const b64 = host.base64Encode(bin).replace(/[+/=]/g, "");
+  return ("zzc" + part1 + b64 + part2).toLowerCase();
+}
+
+function hash33(str) {
+  let e = 0;
+  for (let i = 0; i < str.length; i++) {
+    e += (e << 5) + str.charCodeAt(i);
+  }
+  return 2147483647 & e;
+}
+
+function gtkHash(skey) {
+  let hash = 5381;
+  for (let i = 0; i < skey.length; i++) {
+    hash += (hash << 5) + skey.charCodeAt(i);
+  }
+  return hash & 2147483647;
+}
+
+function parseSetCookies(setCookies) {
+  const map = {};
+  const list = Array.isArray(setCookies) ? setCookies : [];
+  for (const raw of list) {
+    const first = String(raw || "").split(";")[0];
+    const eq = first.indexOf("=");
+    if (eq > 0) {
+      const k = first.slice(0, eq).trim();
+      const v = first.slice(eq + 1).trim();
+      if (k && v) map[k] = v;
+    }
+  }
+  return map;
+}
+
+function parseCookieString(raw) {
+  const map = {};
+  for (const seg of String(raw || "").split(";")) {
+    const eq = seg.indexOf("=");
+    if (eq > 0) {
+      const k = seg.slice(0, eq).trim();
+      const v = seg.slice(eq + 1).trim();
+      if (k && v) map[k] = v;
+    }
+  }
+  return map;
+}
+
+function formatCookieMap(map) {
+  return Object.keys(map)
+    .filter((k) => map[k])
+    .map((k) => k + "=" + map[k])
+    .join("; ");
+}
+
 function qqHeaders(extra) {
   const headers = {
     Referer: "https://y.qq.com/",
@@ -22,17 +96,19 @@ function qqHeaders(extra) {
 
 function extractUin(cookie) {
   if (!cookie) return "0";
-  const match = cookie.match(/(?:^|;\s*)(?:uin|o_cookie|wxuin)=o?(\d+)/i);
+  const match = cookie.match(/(?:^|;\s*)(?:uin|o_cookie|musicid|wxuin)=o?(\d+)/i);
   return match && match[1] ? match[1] : "0";
 }
 
-function postMusicu(payload) {
+function postMusicu(payload, withSign) {
+  const bodyStr = JSON.stringify(payload);
+  const url = withSign ? QQ_API_URL + "?sign=" + zzcSign(bodyStr) : QQ_API_URL;
   const raw = host.httpRequest(
     JSON.stringify({
-      url: QQ_API_URL,
+      url: url,
       method: "POST",
       headers: qqHeaders({ "Content-Type": "application/json;charset=utf-8" }),
-      body: JSON.stringify(payload),
+      body: bodyStr,
     }),
   );
   const resp = JSON.parse(raw);
@@ -68,14 +144,17 @@ function requestVkey(mid, uin, filename) {
   if (filename) {
     param.filename = [filename];
   }
-  const data = postMusicu({
-    comm: { uin: uin, format: "json", ct: 24, cv: 0 },
-    req_0: {
-      module: "vkey.GetVkeyServer",
-      method: "CgiGetVkey",
-      param: param,
+  const data = postMusicu(
+    {
+      comm: { uin: uin, format: "json", ct: 24, cv: 0 },
+      req_0: {
+        module: "vkey.GetVkeyServer",
+        method: "CgiGetVkey",
+        param: param,
+      },
     },
-  });
+    true,
+  );
   const body = data && data.req_0 && data.req_0.data ? data.req_0.data : null;
   const info = body && Array.isArray(body.midurlinfo) ? body.midurlinfo[0] : null;
   const purl = info && typeof info.purl === "string" ? info.purl.trim() : "";
@@ -88,14 +167,216 @@ function requestVkey(mid, uin, filename) {
   return { url: fullUrl, purl: purl };
 }
 
+function exchangeQqConnectSession(redirectUrl, nickname) {
+  const r1 = JSON.parse(
+    host.httpRequest(
+      JSON.stringify({
+        url: redirectUrl,
+        method: "GET",
+        headers: { Referer: "https://xui.ptlogin2.qq.com/", "User-Agent": QQ_UA },
+        follow_redirects: false,
+      }),
+    ),
+  );
+  if (r1.error) {
+    throw new Error("QQ 登录回调换取 Cookie 失败: " + r1.error);
+  }
+  const cookies = parseSetCookies(r1.set_cookies);
+  const pSkey = cookies.p_skey || cookies.skey || "";
+  if (pSkey) {
+    const gTk = String(gtkHash(pSkey));
+    const redirectUri = encodeURIComponent(
+      "https://y.qq.com/portal/wx_redirect.html?login_type=1&surl=https://y.qq.com/",
+    );
+    const authBody =
+      "response_type=code&client_id=100497308&redirect_uri=" +
+      redirectUri +
+      "&scope=get_user_info,get_app_friends&state=state&switch=&from_ptlogin=1&src=1" +
+      "&update_auth=1&openapi=1010_1030&g_tk=" +
+      gTk +
+      "&auth_time=" +
+      Date.now() +
+      "&ui=979D48F3-6CE2-4E9B-9714-DF8D619F5BF1";
+    const r2 = JSON.parse(
+      host.httpRequest(
+        JSON.stringify({
+          url: "https://graph.qq.com/oauth2.0/authorize",
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            Cookie: formatCookieMap(cookies),
+            Referer: "https://graph.qq.com/oauth2.0/show",
+            "User-Agent": QQ_UA,
+          },
+          body: authBody,
+          follow_redirects: false,
+        }),
+      ),
+    );
+    const loc = (r2.headers && r2.headers.location) || "";
+    const codeMatch = loc.match(/[?&]code=([^&]+)/);
+    if (codeMatch && codeMatch[1]) {
+      try {
+        const loginData = postMusicu(
+          {
+            comm: { g_tk: Number(gTk) || 5381, platform: "yqq", ct: 24, cv: 0 },
+            req: {
+              module: "QQConnectLogin.LoginServer",
+              method: "QQLogin",
+              param: { code: codeMatch[1] },
+            },
+          },
+          false,
+        );
+        const info = loginData && loginData.req && loginData.req.data ? loginData.req.data : null;
+        if (info && info.musicid && info.musickey) {
+          cookies.uin = String(info.musicid);
+          cookies.qm_keyst = String(info.musickey);
+          if (info.encryptUin) cookies.euin = String(info.encryptUin);
+        }
+      } catch (_e) {}
+    }
+  }
+  if (nickname) {
+    cookies.ba_nick = encodeURIComponent(nickname);
+  }
+  const snapshot = formatCookieMap(cookies);
+  if (!snapshot) {
+    throw new Error("QQ 扫码授权已完成，但未收到有效登录凭据");
+  }
+  host.secretSet(snapshot);
+  return snapshot;
+}
+
 globalThis.bitariaProvider = {
   handshake() {
     return {
       provider_id: "qqmusic",
       display_name: "QQ 音乐",
       protocol_version: 1,
-      capabilities: ["search", "lrc_lyric"],
+      capabilities: ["qr_login", "token_login", "search", "lrc_lyric"],
     };
+  },
+
+  qrCreate() {
+    const url =
+      "https://ssl.ptlogin2.qq.com/ptqrshow?appid=716027609&e=2&l=M&s=3&d=72&v=4&t=" +
+      Math.random() +
+      "&daid=383&pt_3rd_aid=100497308";
+    const resp = JSON.parse(
+      host.httpRequest(
+        JSON.stringify({
+          url: url,
+          method: "GET",
+          headers: { Referer: "https://xui.ptlogin2.qq.com/", "User-Agent": QQ_UA },
+          response_encoding: "base64",
+        }),
+      ),
+    );
+    if (resp.error || resp.status >= 400) {
+      throw new Error("获取 QQ 登录二维码失败: " + (resp.error || resp.status));
+    }
+    const cookies = parseSetCookies(resp.set_cookies);
+    const qrsig = cookies.qrsig || "";
+    if (!qrsig || !resp.body) {
+      throw new Error("QQ 二维码接口未返回有效 qrsig");
+    }
+    return {
+      unikey: qrsig,
+      qr_url: "data:image/png;base64," + resp.body,
+    };
+  },
+
+  qrPoll(req) {
+    const qrsig = String((req && req.unikey) || "").trim();
+    if (!qrsig) {
+      return { status: "expired" };
+    }
+    const token = hash33(qrsig);
+    const url =
+      "https://ssl.ptlogin2.qq.com/ptqrlogin?u1=" +
+      encodeURIComponent("https://graph.qq.com/oauth2.0/login_jump") +
+      "&ptqrtoken=" +
+      token +
+      "&ptredirect=0&h=1&t=1&g=1&from_ui=1&ptlang=2052&action=0-0-" +
+      Date.now() +
+      "&js_ver=20102616&js_type=1&pt_uistyle=40&aid=716027609&daid=383&pt_3rd_aid=100497308&";
+    const resp = JSON.parse(
+      host.httpRequest(
+        JSON.stringify({
+          url: url,
+          method: "GET",
+          headers: {
+            Referer: "https://xui.ptlogin2.qq.com/",
+            Cookie: "qrsig=" + qrsig,
+            "User-Agent": QQ_UA,
+          },
+        }),
+      ),
+    );
+    if (resp.error) {
+      throw new Error("轮询 QQ 扫码状态失败: " + resp.error);
+    }
+    const match = String(resp.body || "").match(
+      /ptuiCB\('([^']*)','([^']*)','([^']*)','([^']*)','([^']*)','([^']*)'\)/,
+    );
+    if (!match) {
+      return { status: "waiting_scan" };
+    }
+    const code = match[1];
+    const redirectUrl = match[3];
+    const nickname = match[6] || null;
+    if (code === "66") {
+      return { status: "waiting_scan" };
+    }
+    if (code === "67") {
+      return { status: "waiting_confirm", nickname: nickname };
+    }
+    if (code === "65") {
+      return { status: "expired" };
+    }
+    if (code === "0" && redirectUrl) {
+      const snapshot = exchangeQqConnectSession(redirectUrl, nickname);
+      return { status: "authorized", cookie_snapshot: snapshot };
+    }
+    return { status: "expired" };
+  },
+
+  authStatus() {
+    const raw = (host.secretGet() || "").trim();
+    if (!raw) {
+      return { logged_in: false, user_id: null, nickname: null, avatar_url: null, vip_type: null };
+    }
+    const map = parseCookieString(raw);
+    const uinStr = extractUin(raw);
+    const uinNum = uinStr !== "0" ? Number(uinStr) : null;
+    const hasKey = Boolean(map.qm_keyst || map.qqmusic_key || map.p_skey || map.skey || uinNum);
+    let nickname = null;
+    if (map.ba_nick) {
+      try {
+        nickname = decodeURIComponent(map.ba_nick);
+      } catch (_e) {
+        nickname = map.ba_nick;
+      }
+    }
+    return {
+      logged_in: hasKey,
+      user_id: Number.isFinite(uinNum) && uinNum > 0 ? uinNum : null,
+      nickname: nickname || (uinNum ? "QQ 用户 " + uinNum : "已登录 QQ 音乐"),
+      avatar_url: uinNum ? "https://q1.qlogo.cn/g?b=qq&nk=" + uinNum + "&s=100" : null,
+      vip_type: map.qm_keyst || map.qqmusic_key ? 1 : 0,
+    };
+  },
+
+  authLogout() {
+    host.secretSet("");
+    return { ok: true };
+  },
+
+  importCookies(req) {
+    const raw = String((req && req.cookie_snapshot) || "").trim();
+    host.secretSet(raw);
+    return { ok: true };
   },
 
   search(req) {
@@ -107,20 +388,23 @@ globalThis.bitariaProvider = {
     const pageNum = Math.floor(offset / limit) + 1;
     const cookie = (host.secretGet() || "").trim();
     const uin = extractUin(cookie);
-    const data = postMusicu({
-      comm: { ct: "19", cv: "1859", uin: uin },
-      req_1: {
-        module: "music.search.SearchCgiService",
-        method: "DoSearchForQQMusicDesktop",
-        param: {
-          grp: 1,
-          num_per_page: limit,
-          page_num: pageNum,
-          query: String(req.keywords || ""),
-          search_type: 0,
+    const data = postMusicu(
+      {
+        comm: { ct: "19", cv: "1859", uin: uin },
+        req_1: {
+          module: "music.search.SearchCgiService",
+          method: "DoSearchForQQMusicDesktop",
+          param: {
+            grp: 1,
+            num_per_page: limit,
+            page_num: pageNum,
+            query: String(req.keywords || ""),
+            search_type: 0,
+          },
         },
       },
-    });
+      false,
+    );
     const songBlock =
       data && data.req_1 && data.req_1.data && data.req_1.data.body && data.req_1.data.body.song
         ? data.req_1.data.body.song
@@ -220,7 +504,7 @@ globalThis.bitariaProvider = {
       if (resolved) break;
     }
     if (!resolved) {
-      throw new Error("QQ 音乐未返回可播直链（该曲目可能需要 VIP Cookie 或版权受限）");
+      throw new Error("QQ 音乐未返回可播直链（该曲目可能需要 VIP 登录或版权受限）");
     }
     const guessed = inferContainerAndBitrate(resolved.purl);
     return {

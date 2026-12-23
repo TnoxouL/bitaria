@@ -2,8 +2,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use bitaria_protocol::{
-    AudioQualityTier, DEFAULT_LEGACY_PROVIDER_ID, LyricBundle, PlaylistDetail, PlaylistSummary,
-    ProviderHandshake, ResolvedAudioStream, SearchCategory, SearchPage,
+    AudioQualityTier, AuthSessionStatus, DEFAULT_LEGACY_PROVIDER_ID, LyricBundle, PlaylistDetail,
+    PlaylistSummary, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
+    SearchCategory, SearchPage,
 };
 
 use crate::client::NeteaseProviderClient;
@@ -58,6 +59,41 @@ pub trait AudioSourceProvider: Send + Sync {
             capability: "playlist_detail",
         })
     }
+
+    fn qr_create(&self) -> Result<QrLoginTicket, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "qr_login",
+        })
+    }
+
+    fn qr_poll(&self, _unikey: &str) -> Result<QrPollState, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "qr_login",
+        })
+    }
+
+    fn auth_status(&self) -> Result<AuthSessionStatus, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "auth_status",
+        })
+    }
+
+    fn auth_logout(&self) -> Result<(), ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "auth_logout",
+        })
+    }
+
+    fn import_cookies(&self, _cookie_snapshot: &str) -> Result<(), ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "token_login",
+        })
+    }
 }
 
 impl AudioSourceProvider for NeteaseProviderClient {
@@ -103,6 +139,26 @@ impl AudioSourceProvider for NeteaseProviderClient {
 
     fn playlist_detail(&self, playlist_id: &str) -> Result<PlaylistDetail, ProviderHostError> {
         NeteaseProviderClient::playlist_detail(self, playlist_id)
+    }
+
+    fn qr_create(&self) -> Result<QrLoginTicket, ProviderHostError> {
+        NeteaseProviderClient::qr_create(self)
+    }
+
+    fn qr_poll(&self, unikey: &str) -> Result<QrPollState, ProviderHostError> {
+        NeteaseProviderClient::qr_poll(self, unikey)
+    }
+
+    fn auth_status(&self) -> Result<AuthSessionStatus, ProviderHostError> {
+        NeteaseProviderClient::auth_status(self)
+    }
+
+    fn auth_logout(&self) -> Result<(), ProviderHostError> {
+        NeteaseProviderClient::auth_logout(self)
+    }
+
+    fn import_cookies(&self, cookie_snapshot: &str) -> Result<(), ProviderHostError> {
+        NeteaseProviderClient::import_cookies(self, cookie_snapshot)
     }
 }
 
@@ -231,6 +287,34 @@ impl ProviderRegistry {
     ) -> Result<LyricBundle, ProviderHostError> {
         let provider = self.get(provider_id)?;
         provider.get_lyric(track_id, is_cloud)
+    }
+
+    pub fn qr_create(&self, provider_id: &str) -> Result<QrLoginTicket, ProviderHostError> {
+        self.get(provider_id)?.qr_create()
+    }
+
+    pub fn qr_poll(
+        &self,
+        provider_id: &str,
+        unikey: &str,
+    ) -> Result<QrPollState, ProviderHostError> {
+        self.get(provider_id)?.qr_poll(unikey)
+    }
+
+    pub fn auth_status(&self, provider_id: &str) -> Result<AuthSessionStatus, ProviderHostError> {
+        self.get(provider_id)?.auth_status()
+    }
+
+    pub fn auth_logout(&self, provider_id: &str) -> Result<(), ProviderHostError> {
+        self.get(provider_id)?.auth_logout()
+    }
+
+    pub fn import_cookies(
+        &self,
+        provider_id: &str,
+        cookie_snapshot: &str,
+    ) -> Result<(), ProviderHostError> {
+        self.get(provider_id)?.import_cookies(cookie_snapshot)
     }
 
     pub fn search_all(
