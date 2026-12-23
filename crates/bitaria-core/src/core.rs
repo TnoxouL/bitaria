@@ -634,6 +634,15 @@ impl BitAriaCore {
     }
 
     pub fn lyric(&self, id: &str, is_cloud: bool) -> Result<LyricBundle, CoreError> {
+        let is_numeric = !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit());
+        if !is_numeric
+            && let Ok(bundle) =
+                self.inner
+                    .registry
+                    .get_lyric(bitaria_provider::QQ_MUSIC_PROVIDER_ID, id, is_cloud)
+        {
+            return Ok(bundle);
+        }
         Ok(self.inner.provider.lyric(id, is_cloud)?)
     }
 

@@ -1,3 +1,4 @@
+pub mod builtin_qq;
 pub mod client;
 pub mod error;
 pub mod host;
@@ -7,6 +8,9 @@ pub mod registry;
 pub mod vault;
 
 pub use bitaria_protocol::ProviderHandshake;
+pub use builtin_qq::{
+    QQ_MUSIC_PLUGIN_SCRIPT, QQ_MUSIC_PROVIDER_ID, create_builtin_qq_provider, qq_music_manifest,
+};
 pub use client::{NETEASE_PROVIDER_ID, NeteaseProviderClient};
 pub use error::ProviderHostError;
 pub use host::StdioProviderHost;

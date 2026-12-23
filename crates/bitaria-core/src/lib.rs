@@ -22,8 +22,10 @@ pub use bitaria_protocol::{
     parse_resource_key,
 };
 pub use bitaria_provider::{
-    AudioSourceProvider, CredentialVault, MemoryCredentialVault, NETEASE_PROVIDER_ID,
-    PlatformCredentialVault, ProviderLaunchConfig, ProviderRegistry,
+    AudioSourceProvider, CredentialVault, JsProviderManifest, JsProviderSandbox,
+    MemoryCredentialVault, MemorySandboxStorage, NETEASE_PROVIDER_ID, PlatformCredentialVault,
+    ProviderLaunchConfig, ProviderRegistry, QQ_MUSIC_PROVIDER_ID, SandboxStorageBridge,
+    create_builtin_qq_provider, qq_music_manifest,
 };
 pub use config::{
     CoreConfig, DEFAULT_PROVIDER_TIMEOUT_SECS, DEFAULT_URL_EXPIRY_MARGIN_MS, PlaybackSettings,
