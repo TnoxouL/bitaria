@@ -58,11 +58,12 @@ cat > "${DEB_DIR}/usr/share/applications/bitaria.desktop" <<'EOF'
 [Desktop Entry]
 Name=BitAria
 Comment=Hi-Res Lossless Desktop Music Workstation
-Exec=/usr/bin/bitaria
+Exec=/usr/bin/bitaria %U
 Icon=bitaria
 Terminal=false
 Type=Application
 Categories=AudioVideo;Audio;Player;
+MimeType=audio/flac;audio/mpeg;audio/wav;audio/x-wav;audio/mp4;audio/ogg;audio/x-ape;
 StartupWMClass=bitaria
 EOF
 
@@ -101,11 +102,71 @@ exec "${HERE}/usr/bin/bitaria" "$@"
 EOF
 chmod +x "${APPDIR}/AppRun"
 
+if command -v nfpm >/dev/null 2>&1; then
+  PKG_VER="${APP_VERSION//-/_}"
+  NFPM_CFG="${STAGE_DIR}/nfpm.yaml"
+  cat > "${NFPM_CFG}" <<EOF
+name: bitaria
+arch: amd64
+platform: linux
+version: "${PKG_VER}"
+release: "1"
+section: sound
+priority: optional
+maintainer: BitAria Contributors <maintainers@bitaria.dev>
+description: Hi-Res Lossless Desktop Music Workstation
+homepage: https://github.com/TnoxouL/bitaria
+license: MIT
+contents:
+  - src: ${BIN_PATH}
+    dst: /usr/bin/bitaria
+    file_info:
+      mode: 0755
+  - src: ${STAGE_DIR}/bitaria-ncm-bridge
+    dst: /usr/bin/bitaria-ncm-bridge
+    file_info:
+      mode: 0755
+  - src: ${ICON_PNG}
+    dst: /usr/share/icons/hicolor/128x128/apps/bitaria.png
+    file_info:
+      mode: 0644
+  - src: ${DEB_DIR}/usr/share/applications/bitaria.desktop
+    dst: /usr/share/applications/bitaria.desktop
+    file_info:
+      mode: 0644
+  - src: ${ROOT_DIR}/LICENSE
+    dst: /usr/share/doc/bitaria/LICENSE
+    file_info:
+      mode: 0644
+  - src: ${ROOT_DIR}/docs/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt
+    dst: /usr/share/doc/bitaria/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt
+    file_info:
+      mode: 0644
+overrides:
+  rpm:
+    depends:
+      - alsa-lib
+      - webkit2gtk4.1
+      - gtk3
+  archlinux:
+    depends:
+      - alsa-lib
+      - webkit2gtk-4.1
+      - gtk3
+EOF
+  RPM_OUT="${RELEASE_DIR}/bitaria-${APP_VERSION}-x86_64.rpm"
+  ARCH_OUT="${RELEASE_DIR}/bitaria-${APP_VERSION}-x86_64.pkg.tar.zst"
+  nfpm pkg --config "${NFPM_CFG}" --packager rpm --target "${RPM_OUT}"
+  nfpm pkg --config "${NFPM_CFG}" --packager archlinux --target "${ARCH_OUT}"
+else
+  echo "INFO: nfpm not found; skipping .rpm and Arch .pkg.tar.zst packaging"
+fi
+
 if command -v appimagetool >/dev/null 2>&1; then
   APPIMAGE_OUT="${RELEASE_DIR}/BitAria-${APP_VERSION}-x86_64.AppImage"
-  ARCH=x86_64 appimagetool "${APPDIR}" "${APPIMAGE_OUT}"
-  ls -lh "${DEB_OUT}" "${APPIMAGE_OUT}"
+  APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 appimagetool "${APPDIR}" "${APPIMAGE_OUT}"
 else
   echo "INFO: appimagetool not found; AppDir prepared at ${APPDIR}"
-  ls -lh "${DEB_OUT}"
 fi
+
+ls -lh "${RELEASE_DIR}"

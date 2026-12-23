@@ -37,7 +37,15 @@ jobs:
         run: |
           (cd sidecars/bitaria-ncm-bridge && go test ./...)
           cargo test --workspace
-      - name: Build Linux desktop .deb package
+      - name: Install Linux packagers (nfpm and appimagetool)
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.2
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          curl -fSL -o /tmp/appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x /tmp/appimagetool
+          sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
+      - name: Build Linux packages (DEB, RPM, Arch, AppImage)
         run: |
           (cd apps/desktop && pnpm install --frozen-lockfile)
           VERSION="${GITHUB_REF_NAME#v}"
@@ -45,7 +53,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: bitaria-linux-artifacts
-          path: dist/release/*.deb
+          path: |
+            dist/release/*.deb
+            dist/release/*.rpm
+            dist/release/*.pkg.tar.zst
+            dist/release/*.AppImage
 
   macos:
     runs-on: macos-latest
@@ -149,8 +161,17 @@ jobs:
           - [Apple M芯片](${BASE}/BitAria-${VERSION}-macos-aarch64.dmg)
 
           ### Linux
-          #### DEB包(Debian系) 使用 \`sudo apt install ./文件名.deb\` 安装
+          #### DEB包(Debian / Ubuntu系) 使用 \`sudo apt install ./文件名.deb\` 安装
           - [64位](${BASE}/bitaria_${VERSION}_amd64.deb)
+
+          #### RPM包(Fedora / openSUSE系) 使用 \`sudo dnf install ./文件名.rpm\` 安装
+          - [64位](${BASE}/bitaria-${VERSION}-x86_64.rpm)
+
+          #### Arch包(Arch / Manjaro系) 使用 \`sudo pacman -U ./文件名.pkg.tar.zst\` 安装
+          - [64位](${BASE}/bitaria-${VERSION}-x86_64.pkg.tar.zst)
+
+          #### AppImage(通用免安装)
+          - [64位](${BASE}/BitAria-${VERSION}-x86_64.AppImage)
           EOF
       - name: Publish GitHub Release assets
         uses: softprops/action-gh-release@v2
