@@ -103,8 +103,15 @@ export interface TrackSummary {
   is_podcast: boolean;
 }
 
+export interface DisplayTrackItem {
+  primary: TrackSummary;
+  alternates: TrackSummary[];
+  badges: string[];
+}
+
 export interface PlaylistSummary {
   id: string;
+  provider_id?: string;
   title: string;
   cover_url: string | null;
   track_count: number;

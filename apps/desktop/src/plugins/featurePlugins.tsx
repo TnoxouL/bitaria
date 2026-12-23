@@ -1,5 +1,33 @@
 import { useEffect, useRef } from "react";
+import { writeSourceManagerPrefs } from "../utils/providerBadges";
 import type { FeaturePluginDefinition, FeaturePluginRuntimeProps } from "./sdk";
+
+function SourceManagerRuntime({ settings }: FeaturePluginRuntimeProps) {
+  const primaryProvider =
+    typeof settings.primaryProvider === "string" ? settings.primaryProvider : "netease";
+  const showSupplementBadge = settings.showSupplementBadge !== false;
+  const enableDedupHook = settings.enableDedupHook !== false;
+  const enableQualityFirstHook = settings.enableQualityFirstHook !== false;
+  const enableFallbackHook = settings.enableFallbackHook !== false;
+
+  useEffect(() => {
+    writeSourceManagerPrefs({
+      primaryProvider,
+      showSupplementBadge,
+      enableDedupHook,
+      enableQualityFirstHook,
+      enableFallbackHook,
+    });
+  }, [
+    primaryProvider,
+    showSupplementBadge,
+    enableDedupHook,
+    enableQualityFirstHook,
+    enableFallbackHook,
+  ]);
+
+  return null;
+}
 
 function PlaybackEnhancerRuntime({ ctx, settings, notify }: FeaturePluginRuntimeProps) {
   const autoSkipEnabled = settings.autoSkipEnabled !== false;
@@ -133,5 +161,58 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
       },
     ],
     runtimeComponent: PlaybackEnhancerRuntime,
+  },
+  {
+    id: "official.source-manager",
+    name: "音源管理（官方功能插件）",
+    author: "BitAria Official",
+    version: "1.0.0",
+    description:
+      "配置主音源与补充音源主次关系、补充源 10px 轻标显示（Variant E），以及跨平台去重、音质优选与灰歌换源钩子管线。",
+    builtin: true,
+    enabledByDefault: true,
+    settingsSchema: [
+      {
+        key: "primaryProvider",
+        label: "主音源提供方",
+        description: "决定首页推荐、私人漫游与默认主曲库；其余已启用音源静默作为补充源",
+        kind: "select",
+        options: [
+          { value: "netease", label: "网易云音乐（默认）" },
+          { value: "local", label: "本地无损曲库" },
+          { value: "subsonic", label: "Navidrome / OpenSubsonic" },
+        ],
+        defaultValue: "netease",
+      },
+      {
+        key: "showSupplementBadge",
+        label: "仅对补充源曲目展示极淡轻标",
+        description: "保持主界面极简观感：主音源曲目零标记，仅补充源曲目在标题旁展示 10px 轻标",
+        kind: "toggle",
+        defaultValue: true,
+      },
+      {
+        key: "enableDedupHook",
+        label: "启用跨源去重折叠钩子（onSearchResults / onPlaylistTracks）",
+        description: "将多平台同曲折叠为单行并保留全部备选版本于右键菜单",
+        kind: "toggle",
+        defaultValue: true,
+      },
+      {
+        key: "enableQualityFirstHook",
+        label: "启用播前音质优选钩子（onBeforePlayResolve）",
+        description: "同一首歌存在更高采样率本地或无损版本时自动优先选用",
+        kind: "toggle",
+        defaultValue: true,
+      },
+      {
+        key: "enableFallbackHook",
+        label: "启用灰歌/失败按需换源钩子（onPlayFallback）",
+        description: "主音源无版权或直链失效时自动尝试从补充音源续播",
+        kind: "toggle",
+        defaultValue: true,
+      },
+    ],
+    runtimeComponent: SourceManagerRuntime,
   },
 ];

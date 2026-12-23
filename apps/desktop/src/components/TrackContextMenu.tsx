@@ -1,12 +1,15 @@
 import { useEffect, useRef } from "react";
-import { Copy, Heart, HeartPulse, ListPlus, MessageSquare, Play, Plus } from "lucide-react";
+import { Copy, Disc3, Heart, HeartPulse, ListPlus, MessageSquare, Play, Plus } from "lucide-react";
+import { formatProviderLabel } from "../utils/providerBadges";
 import type { TrackSummary } from "../types";
 
 export interface TrackContextMenuState {
   x: number;
   y: number;
   track: TrackSummary;
+  alternates?: TrackSummary[];
   onPlay: () => void;
+  onPlayAlternate?: (alt: TrackSummary) => void;
 }
 
 interface TrackContextMenuProps {
@@ -134,6 +137,33 @@ export function TrackContextMenu({
           );
         })}
       </div>
+      {menu.alternates && menu.alternates.length > 0 && menu.onPlayAlternate && (
+        <div className="mt-1 border-t border-white/[0.08] pt-1">
+          <div className="px-3 py-1 text-[10px] font-medium text-zinc-500">
+            切换音源版本 ({menu.alternates.length + 1})
+          </div>
+          {menu.alternates.map((alt) => (
+            <button
+              key={`${alt.provider_id}:${alt.id}`}
+              type="button"
+              onClick={() => {
+                menu.onPlayAlternate?.(alt);
+                onClose();
+              }}
+              className={
+                "ba-btn flex w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 " +
+                "text-left text-zinc-200 hover:bg-white/[0.1] hover:text-white"
+              }
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Disc3 className="h-3 w-3 shrink-0 text-sky-400" />
+                <span className="truncate">{formatProviderLabel(alt.provider_id)}</span>
+              </span>
+              <span className="shrink-0 text-[10px] text-zinc-400">切换播放</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

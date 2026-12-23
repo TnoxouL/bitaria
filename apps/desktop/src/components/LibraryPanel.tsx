@@ -6,6 +6,7 @@ import type {
 } from "../types";
 import { formatDurationMs } from "../utils/format";
 import { ArtistTextLink } from "./ArtistTextLink";
+import { formatProviderLabel, isSupplementTrack } from "../utils/providerBadges";
 import { SearchCardGrid } from "../skins/SearchCardGrid";
 import { CompositeSearchView } from "../ui/CompositeSearchView";
 import { CloudUploadButton } from "../ui/CloudUploadButton";
@@ -667,6 +668,16 @@ export function LibraryPanel(props: LibraryPanelProps) {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 truncate text-sm font-medium text-zinc-100">
                           <span className="truncate">{track.title}</span>
+                          {isSupplementTrack(track.provider_id) && (
+                            <span
+                              className={
+                                "shrink-0 rounded border border-white/10 px-1 py-0.5 " +
+                                "text-[10px] text-zinc-400"
+                              }
+                            >
+                              {formatProviderLabel(track.provider_id)}
+                            </span>
+                          )}
                           {track.is_cloud && (
                             <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-400">
                               云盘
