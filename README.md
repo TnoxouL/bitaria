@@ -18,7 +18,7 @@
 
 ## 快速体验（Windows Beta）
 
-前往 [Releases](https://github.com/TnoxouL/bitaria/releases) 下载 `BitAria-v0.1.0-beta.1-windows-x64-portable.zip`，解压后直接双击运行 `bitaria.exe` 即可。
+前往 [Releases](https://github.com/TnoxouL/bitaria/releases) 下载 `BitAria-0.1.0-beta.2-windows-x64-setup.exe` 一键安装器（默认内置 BitAria 主程序、DacLock 后台音频直通引擎与 VB-Cable 虚拟声卡自动检测安装；卸载时支持可选保留 DacLock）。
 
 ## 文档与开源致谢
 
