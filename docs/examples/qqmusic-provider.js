@@ -28,7 +28,7 @@ function zzcSign(payloadStr) {
 function hash33(str) {
   let e = 0;
   for (let i = 0; i < str.length; i++) {
-    e += (e << 5) + str.charCodeAt(i);
+    e = (e + (e << 5) + str.charCodeAt(i)) | 0;
   }
   return 2147483647 & e;
 }
@@ -168,20 +168,37 @@ function requestVkey(mid, uin, filename) {
 }
 
 function exchangeQqConnectSession(redirectUrl, nickname) {
-  const r1 = JSON.parse(
-    host.httpRequest(
-      JSON.stringify({
-        url: redirectUrl,
-        method: "GET",
-        headers: { Referer: "https://xui.ptlogin2.qq.com/", "User-Agent": QQ_UA },
-        follow_redirects: false,
-      }),
-    ),
-  );
-  if (r1.error) {
-    throw new Error("QQ 登录回调换取 Cookie 失败: " + r1.error);
+  const cookies = {};
+  let nextUrl = redirectUrl;
+  for (let hop = 0; hop < 3 && nextUrl; hop++) {
+    const hopResp = JSON.parse(
+      host.httpRequest(
+        JSON.stringify({
+          url: nextUrl,
+          method: "GET",
+          headers: {
+            Referer: "https://xui.ptlogin2.qq.com/",
+            Cookie: formatCookieMap(cookies),
+            "User-Agent": QQ_UA,
+          },
+          follow_redirects: false,
+        }),
+      ),
+    );
+    if (hopResp.error) {
+      throw new Error("QQ 登录回调换取 Cookie 失败: " + hopResp.error);
+    }
+    const parsed = parseSetCookies(hopResp.set_cookies);
+    for (const k of Object.keys(parsed)) {
+      cookies[k] = parsed[k];
+    }
+    const loc = (hopResp.headers && hopResp.headers.location) || "";
+    if (hopResp.status >= 300 && hopResp.status < 400 && loc.startsWith("http")) {
+      nextUrl = loc;
+    } else {
+      nextUrl = "";
+    }
   }
-  const cookies = parseSetCookies(r1.set_cookies);
   const pSkey = cookies.p_skey || cookies.skey || "";
   if (pSkey) {
     const gTk = String(gtkHash(pSkey));
@@ -232,6 +249,7 @@ function exchangeQqConnectSession(redirectUrl, nickname) {
         if (info && info.musicid && info.musickey) {
           cookies.uin = String(info.musicid);
           cookies.qm_keyst = String(info.musickey);
+          cookies.qqmusic_key = String(info.musickey);
           if (info.encryptUin) cookies.euin = String(info.encryptUin);
         }
       } catch (_e) {}
@@ -318,7 +336,7 @@ globalThis.bitariaProvider = {
       throw new Error("轮询 QQ 扫码状态失败: " + resp.error);
     }
     const match = String(resp.body || "").match(
-      /ptuiCB\('([^']*)','([^']*)','([^']*)','([^']*)','([^']*)','([^']*)'\)/,
+      /ptuiCB\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\)/,
     );
     if (!match) {
       return { status: "waiting_scan" };
