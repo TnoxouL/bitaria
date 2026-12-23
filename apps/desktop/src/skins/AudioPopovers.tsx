@@ -14,6 +14,7 @@ import {
   formatSampleRate,
   formatStreamBitDepthDetail,
   formatStreamPrecisionSummary,
+  isLossyCodec,
 } from "../utils/format";
 
 const TIER_LABELS: Record<AudioQualityTier, string> = {
@@ -43,7 +44,6 @@ const TIER_SHORT_LABELS: Record<AudioQualityTier, string> = {
 };
 
 const TIER_BIT_HINT: Partial<Record<AudioQualityTier, string>> = {
-  lossless: "16-bit",
   hires: "24-bit",
   jyeffect: "24-bit",
   jymaster: "24-bit",
@@ -85,13 +85,17 @@ export function SignalPathPopover({
   const dotClass = isDirect
     ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]"
     : "bg-zinc-400";
+  const rateCompact =
+    fmt !== null
+      ? fmt.sample_rate_hz % 1000 === 0
+        ? `${fmt.sample_rate_hz / 1000}k`
+        : `${(fmt.sample_rate_hz / 1000).toFixed(1)}k`
+      : "";
   const specSummary =
     fmt !== null
-      ? `${
-          fmt.sample_rate_hz % 1000 === 0
-            ? `${fmt.sample_rate_hz / 1000}k`
-            : `${(fmt.sample_rate_hz / 1000).toFixed(1)}k`
-        }/${fmt.valid_bits}b`
+      ? isLossyCodec(fmt.codec_name)
+        ? `${rateCompact}·${fmt.codec_name.trim().toUpperCase()}`
+        : `${rateCompact}/${fmt.valid_bits}b`
       : isDirect
         ? "直通"
         : "默认";
@@ -219,6 +223,16 @@ export function QualityPopover({
 
   const rawList = availableQualities && availableQualities.length > 0 ? availableQualities : fallbackOptions;
   const visible = rawList.filter((opt) => showAiQualities || !opt.is_ai_remaster || opt.tier === currentTier);
+  const nativeOrder: AudioQualityTier[] = ["jymaster", "hires", "lossless", "exhigh", "higher", "standard"];
+  const hasCurrent =
+    availableQualities === null ||
+    availableQualities.length === 0 ||
+    availableQualities.some((o) => o.tier === currentTier);
+  const effectiveTier: AudioQualityTier = hasCurrent
+    ? currentTier
+    : (nativeOrder.find((t) => availableQualities.some((o) => o.tier === t)) ??
+        availableQualities[0]?.tier ??
+        currentTier);
 
   return (
     <div ref={boxRef} className="relative">
@@ -236,9 +250,13 @@ export function QualityPopover({
               ? "bg-transparent text-zinc-600 hover:bg-black/[0.06] hover:text-zinc-950"
               : "bg-transparent text-zinc-300 hover:bg-white/[0.10] hover:text-white")
         }
-        title={`当前音质：${TIER_LABELS[currentTier] ?? currentTier}`}
+        title={
+          hasCurrent
+            ? `当前音质：${TIER_LABELS[currentTier] ?? currentTier}`
+            : `偏好 ${TIER_LABELS[currentTier] ?? currentTier}（此曲最高支持 ${TIER_LABELS[effectiveTier]}，已自动回退）`
+        }
       >
-        <span>{TIER_SHORT_LABELS[currentTier] ?? TIER_LABELS[currentTier] ?? currentTier}</span>
+        <span>{TIER_SHORT_LABELS[effectiveTier] ?? TIER_LABELS[effectiveTier] ?? effectiveTier}</span>
         <ChevronDown
           className={`h-2.5 w-2.5 transition-all duration-200 ${
             open ? "rotate-180 opacity-85" : "opacity-45 group-hover/q:opacity-85"

@@ -102,7 +102,6 @@ const QUALITY_BASE_LABELS: Record<AudioQualityTier, string> = {
 };
 
 const QUALITY_BIT_DEPTH_HINT: Partial<Record<AudioQualityTier, string>> = {
-  lossless: "16-bit",
   hires: "24-bit",
   jyeffect: "24-bit",
   jymaster: "24-bit",
