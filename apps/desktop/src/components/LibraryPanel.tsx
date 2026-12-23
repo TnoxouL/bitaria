@@ -32,6 +32,7 @@ interface LibraryPanelProps {
   navRequest: LibraryNavigationRequest;
   playlistRefreshSeq: number;
   auth: AuthSessionStatus | null;
+  userPlaylists?: PlaylistSummary[];
   likedIds: Set<string>;
   downloadedKeys?: Set<string>;
   onToggleLike: (track: TrackSummary) => void;
@@ -79,7 +80,7 @@ function formatPublishDate(ms: number | null): string {
 
 export function LibraryPanel(props: LibraryPanelProps) {
   const {
-    navRequest, playlistRefreshSeq, auth, likedIds, onToggleLike, onOpenComments,
+    navRequest, playlistRefreshSeq, auth, userPlaylists = [], likedIds, onToggleLike, onOpenComments,
     onPlayTracks, onAddToPlaylist, onEditPlaylist, onDeletePlaylist,
     onPlaylistMutated, onNavigate, onNotice, downloadedKeys, onDownloadTrack,
   } = props;
@@ -212,7 +213,8 @@ export function LibraryPanel(props: LibraryPanelProps) {
   useEffect(() => {
     const { view, playlistId, searchKeywords, searchCategory } = navRequest;
     if (view === "playlist_detail" && playlistId !== undefined) {
-      void openPlaylistById(playlistId, true);
+      const isAlreadySaved = userPlaylists.some((p) => p.id === playlistId);
+      void openPlaylistById(playlistId, isAlreadySaved);
       return;
     }
     if (navRequest.artistId) { void openArtistDetail(navRequest.artistId); return; }
@@ -531,7 +533,12 @@ export function LibraryPanel(props: LibraryPanelProps) {
               )}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {renderPlayAllBtn()}
-                {tracks.length > 0 && (
+                {tracks.length > 0 &&
+                  (activePlaylist.id === "bitaria:merged-liked" ||
+                    activePlaylist.id === userPlaylists[0]?.id ||
+                    (isOwnedPlaylist &&
+                      (activePlaylist.title.includes("我喜欢") ||
+                        activePlaylist.title.includes("喜欢的音乐")))) && (
                   <button
                     type="button"
                     disabled={loading}
@@ -795,7 +802,9 @@ export function LibraryPanel(props: LibraryPanelProps) {
                           <ArrowDownCircle className="h-4 w-4" />
                         </button>
                       )}
-                      {activePlaylist !== null && (
+                      {activePlaylist !== null &&
+                        (activePlaylist.id === "bitaria:merged-liked" ||
+                          activePlaylist.id === userPlaylists[0]?.id) && (
                         <button
                           type="button"
                           title="心动模式"

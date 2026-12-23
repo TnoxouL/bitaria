@@ -809,6 +809,7 @@ export function App() {
                 navRequest={navRequest}
                 playlistRefreshSeq={playlistRefreshSeq}
                 auth={auth}
+                userPlaylists={userPlaylists}
                 likedIds={likedIds}
                 downloadedKeys={downloadedKeys}
                 onToggleLike={handleToggleLike}

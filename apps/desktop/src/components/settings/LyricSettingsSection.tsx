@@ -118,11 +118,14 @@ export function LyricSegmentedRow<T extends string | number>({
               key={String(opt.id)}
               type="button"
               onClick={() => onChange(opt.id)}
+              style={
+                active
+                  ? { backgroundColor: "var(--ba-accent)", color: "var(--ba-accent-contrast)" }
+                  : undefined
+              }
               className={`ba-btn flex-1 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium ${
                 active
-                  ? isLight
-                    ? "bg-zinc-900 text-white"
-                    : "bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/40"
+                  ? "shadow-sm"
                   : isLight
                     ? "bg-black/[0.05] text-zinc-700 hover:bg-black/[0.10]"
                     : "bg-white/[0.07] text-zinc-300 hover:bg-white/[0.14]"
@@ -591,15 +594,26 @@ export function LyricSettingsSection({
                   key={opt.id}
                   type="button"
                   onClick={() => updateLyricSettings({ vinylStyle: opt.id })}
+                  style={
+                    ls.vinylStyle === opt.id
+                      ? { backgroundColor: "var(--ba-accent)", color: "var(--ba-accent-contrast)" }
+                      : undefined
+                  }
                   className={
                     "ba-btn cursor-pointer rounded-xl border px-3 py-2 text-left " +
                     (ls.vinylStyle === opt.id
-                      ? "border-sky-400/45 bg-sky-500/20 text-sky-100"
+                      ? "border-transparent shadow-sm"
                       : "border-white/8 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.10]")
                   }
                 >
                   <div className="text-xs font-medium">{opt.label}</div>
-                  <div className="mt-0.5 truncate text-[10px] text-zinc-400">{opt.desc}</div>
+                  <div
+                    className={`mt-0.5 truncate text-[10px] ${
+                      ls.vinylStyle === opt.id ? "opacity-80" : "text-zinc-400"
+                    }`}
+                  >
+                    {opt.desc}
+                  </div>
                 </button>
               ))}
             </div>

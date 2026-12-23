@@ -48,11 +48,14 @@ export function LyricQuickPopover({ isLight }: { isLight: boolean }) {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
+              style={
+                tab === item.id
+                  ? { backgroundColor: "var(--ba-accent)", color: "var(--ba-accent-contrast)" }
+                  : undefined
+              }
               className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 tab === item.id
-                  ? isLight
-                    ? "bg-zinc-900 text-white"
-                    : "bg-amber-200/25 text-amber-100"
+                  ? "shadow-sm"
                   : isLight
                     ? "text-zinc-600 hover:text-zinc-900"
                     : "text-zinc-400 hover:text-zinc-100"
@@ -170,13 +173,16 @@ export function LyricQuickPopover({ isLight }: { isLight: boolean }) {
                   key={opt.id}
                   type="button"
                   onClick={() => updateLyricSettings({ accentMode: opt.id })}
+                  style={
+                    ls.accentMode === opt.id
+                      ? { backgroundColor: "var(--ba-accent)", color: "var(--ba-accent-contrast)" }
+                      : undefined
+                  }
                   className={
                     "ba-btn flex cursor-pointer items-center justify-center gap-1 rounded-full " +
-                    "py-1 text-[11px] " +
+                    "py-1 text-[11px] font-medium " +
                     (ls.accentMode === opt.id
-                      ? isLight
-                        ? "bg-zinc-900 text-white"
-                        : "bg-amber-200/25 text-amber-100"
+                      ? "shadow-sm"
                       : isLight
                         ? "bg-black/[0.05] text-zinc-700"
                         : "bg-white/[0.07] text-zinc-300")
@@ -361,21 +367,24 @@ export function LyricQuickPopover({ isLight }: { isLight: boolean }) {
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {VINYL_STYLE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => updateLyricSettings({ vinylStyle: opt.id })}
-                  className={
-                    "ba-btn cursor-pointer rounded-xl px-2.5 py-2 text-left " +
-                    (ls.vinylStyle === opt.id
-                      ? isLight
-                        ? "bg-zinc-900 text-white"
-                        : "bg-amber-200/25 text-amber-100 ring-1 ring-amber-200/40"
-                      : isLight
-                        ? "bg-black/[0.05] text-zinc-700 hover:bg-black/[0.10]"
-                        : "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]")
-                  }
-                >
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => updateLyricSettings({ vinylStyle: opt.id })}
+                    style={
+                      ls.vinylStyle === opt.id
+                        ? { backgroundColor: "var(--ba-accent)", color: "var(--ba-accent-contrast)" }
+                        : undefined
+                    }
+                    className={
+                      "ba-btn cursor-pointer rounded-xl px-2.5 py-2 text-left " +
+                      (ls.vinylStyle === opt.id
+                        ? "shadow-sm"
+                        : isLight
+                          ? "bg-black/[0.05] text-zinc-700 hover:bg-black/[0.10]"
+                          : "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]")
+                    }
+                  >
                   <div className="text-[11px] font-medium">{opt.label}</div>
                   <div className="mt-0.5 truncate text-[10px] opacity-65">{opt.desc}</div>
                 </button>

@@ -116,13 +116,16 @@ export function CustomSelect({
                   onChange(opt.value);
                   setOpen(false);
                 }}
+                style={
+                  active
+                    ? { backgroundColor: "var(--ba-accent)", color: "var(--ba-accent-contrast)" }
+                    : undefined
+                }
                 className={
                   "flex w-full items-center justify-between gap-3 rounded-full px-3 py-1.5 " +
                   "text-left transition " +
                   (active
-                    ? isLight
-                      ? "bg-zinc-900 font-medium text-white"
-                      : "bg-sky-500/20 font-medium text-sky-400"
+                    ? "font-medium"
                     : isLight
                       ? "text-zinc-700 hover:bg-black/[0.06]"
                       : "text-zinc-200 hover:bg-white/[0.08]")
@@ -266,21 +269,22 @@ export function CustomSlider({
           className="h-full rounded-full transition-[width] duration-75"
           style={{
             width: `${(ratio * 100).toFixed(2)}%`,
-            background: isLight
-              ? "linear-gradient(90deg, #27272a, #18181b)"
-              : "linear-gradient(90deg, #38bdf8, #7dd3fc)",
+            backgroundColor: "var(--ba-accent)",
           }}
         />
       </div>
       <span
-        style={{ left: `${(ratio * 100).toFixed(2)}%` }}
+        style={{
+          left: `${(ratio * 100).toFixed(2)}%`,
+          backgroundColor: "#ffffff",
+          border: "2px solid var(--ba-accent)",
+          boxShadow: isLight
+            ? "0 2px 6px rgba(0,0,0,0.16)"
+            : "0 2px 8px rgba(0,0,0,0.45)",
+        }}
         className={
           "pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 " +
-          "rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-transform duration-150 " +
-          "group-hover:scale-115 group-active:scale-125 " +
-          (isLight
-            ? "bg-zinc-900 ring-2 ring-white"
-            : "bg-white ring-2 ring-sky-400/50")
+          "rounded-full transition-transform duration-150 group-hover:scale-115 group-active:scale-125"
         }
       />
     </div>

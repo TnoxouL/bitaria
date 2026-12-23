@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Copy, FileAudio, FolderPlus, HardDriveDownload, ListPlus, Play, RefreshCw, Search, X } from "lucide-react";
 import { bitariaApi } from "../api";
+import { usePluginManager } from "../plugins/registry";
 import { openContextMenu } from "../ui/GlobalContextMenu";
 import type {
   LocalAlbumGroup,
@@ -49,6 +50,12 @@ export function LocalLibraryView({
   onEnqueueItem,
   onNotice,
 }: LocalLibraryViewProps) {
+  const { activeTheme } = usePluginManager();
+  const isLight = activeTheme.colorScheme === "light";
+  const accentStyle = {
+    backgroundColor: "var(--ba-accent)",
+    color: "var(--ba-accent-contrast)",
+  };
   const [subTab, setSubTab] = useState<LocalSubTab>("tracks");
   const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
   const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
@@ -225,8 +232,10 @@ export function LocalLibraryView({
         <div className="flex min-w-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-zinc-400">
           <span
             className={
-              "shrink-0 rounded-md border border-teal-500/30 bg-teal-500/12 " +
-              "px-1.5 py-0.5 font-semibold uppercase text-teal-400"
+              "shrink-0 rounded-md border px-1.5 py-0.5 font-semibold uppercase " +
+              (isLight
+                ? "border-black/10 bg-black/[0.05] text-zinc-700"
+                : "border-white/12 bg-white/[0.08] text-zinc-200")
             }
           >
             {track.format}
@@ -282,9 +291,10 @@ export function LocalLibraryView({
                 type="button"
                 disabled={busy}
                 onClick={() => void onScanLibrary()}
+                style={accentStyle}
                 className={
-                  "ba-btn flex items-center gap-1.5 rounded-full bg-sky-600 px-4 py-2 " +
-                  "text-xs font-medium text-white shadow-sm hover:bg-sky-500 disabled:opacity-40"
+                  "ba-btn flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 " +
+                  "text-xs font-medium shadow-sm hover:brightness-110 disabled:opacity-40"
                 }
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
@@ -311,9 +321,10 @@ export function LocalLibraryView({
                     if (item.id !== "albums") setSelectedAlbumKey(null);
                     if (item.id !== "artists") setSelectedArtistName(null);
                   }}
-                  className={`ba-btn rounded-full px-3.5 py-1.5 transition ${
+                  style={subTab === item.id ? accentStyle : undefined}
+                  className={`ba-btn cursor-pointer rounded-full px-3.5 py-1.5 transition ${
                     subTab === item.id
-                      ? "bg-sky-600 font-medium text-white shadow-sm"
+                      ? "font-medium shadow-sm"
                       : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
                   }`}
                 >
@@ -340,7 +351,7 @@ export function LocalLibraryView({
                 type="button"
                 onClick={() => void handlePickSingleFile()}
                 className={
-                  "ba-btn shrink-0 rounded-full bg-white/[0.08] px-2.5 py-1 " +
+                  "ba-btn shrink-0 cursor-pointer rounded-full bg-white/[0.08] px-2.5 py-1 " +
                   "text-[11px] text-zinc-300 hover:bg-white/[0.15]"
                 }
               >
@@ -350,9 +361,10 @@ export function LocalLibraryView({
                 type="button"
                 disabled={singleFilePath.trim() === ""}
                 onClick={() => onPlayLocalFilePath(singleFilePath.trim())}
+                style={accentStyle}
                 className={
-                  "ba-btn shrink-0 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-medium " +
-                  "text-white hover:bg-emerald-500 disabled:opacity-35"
+                  "ba-btn shrink-0 cursor-pointer rounded-full px-3 py-1 text-[11px] " +
+                  "font-medium hover:brightness-110 disabled:opacity-35"
                 }
               >
                 直放
@@ -396,9 +408,10 @@ export function LocalLibraryView({
                   <button
                     type="button"
                     onClick={() => onPlayLocalTracks(filteredTracks, 0)}
+                    style={accentStyle}
                     className={
-                      "ba-btn flex shrink-0 items-center gap-1.5 rounded-full bg-sky-600 px-4 py-2 " +
-                      "text-xs font-medium text-white hover:bg-sky-500"
+                      "ba-btn flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full " +
+                      "px-4 py-2 text-xs font-medium hover:brightness-110"
                     }
                   >
                     <PlayIcon size={12} />
