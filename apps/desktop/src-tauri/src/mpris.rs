@@ -298,7 +298,7 @@ impl LinuxMprisController {
         match item {
             PlayableItem::ProviderTrack { track } => {
                 let safe_id: String = track
-                    .track_id
+                    .id
                     .chars()
                     .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
                     .collect();
