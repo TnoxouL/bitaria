@@ -57,6 +57,51 @@ export interface AuthoritativeStreamFormat {
   duration_ms: number | null;
 }
 
+export type PeqFilterType = "peaking" | "low_shelf" | "high_shelf" | "low_pass" | "high_pass";
+
+export interface PeqBand {
+  enabled: boolean;
+  filter_type: PeqFilterType;
+  freq_hz: number;
+  gain_db: number;
+  q: number;
+}
+
+export type CrossfeedMode = "off" | "default" | "chu_moy" | "jan_meier";
+
+export interface DspConfig {
+  enabled: boolean;
+  active_preset_id: string | null;
+  preamp_db: number;
+  headroom_db: number;
+  balance: number;
+  limiter_enabled: boolean;
+  dither_enabled: boolean;
+  peq_enabled: boolean;
+  peq_bands: PeqBand[];
+  crossfeed_mode: CrossfeedMode;
+}
+
+export interface DspSignalSummary {
+  active: boolean;
+  internal_precision_bits: number;
+  active_nodes: string[];
+}
+
+export interface DspPreset {
+  id: string;
+  name: string;
+  category: string;
+  builtin: boolean;
+  config: DspConfig;
+}
+
+export interface AutoEqImportResult {
+  preamp_db: number;
+  bands: PeqBand[];
+  skipped_lines: number;
+}
+
 export interface SignalPathSnapshot {
   requested_quality: AudioQualityTier | null;
   source_origin: SourceOriginTag;
@@ -66,6 +111,7 @@ export interface SignalPathSnapshot {
   host_state: HostOperatingState;
   external_host_connected: boolean;
   stream_generation: number;
+  dsp?: DspSignalSummary;
 }
 
 export interface AuthSessionStatus {

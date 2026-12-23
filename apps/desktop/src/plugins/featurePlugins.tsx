@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { bitariaApi } from "../api";
+import { DspConfigPanel } from "../ui/dsp/DspConfigPanel";
 import { ProviderAuthConfigPanel } from "../ui/ProviderAuthConfigPanel";
 import { SourceManagerConfigPanel } from "../ui/SourceManagerConfigPanel";
 import { writeSourceManagerPrefs } from "../utils/providerBadges";
@@ -85,6 +86,27 @@ function SourceManagerRuntime({ settings }: FeaturePluginRuntimeProps) {
 
 function SourceManagerPluginConfig({ onNotice }: PluginCustomConfigProps) {
   return <SourceManagerConfigPanel onNotice={onNotice} />;
+}
+
+function DspEngineRuntime() {
+  useEffect(() => {
+    return () => {
+      void bitariaApi
+        .getDspConfig()
+        .then((cfg) => {
+          if (cfg.enabled) {
+            return bitariaApi.setDspConfig({ ...cfg, enabled: false });
+          }
+          return cfg;
+        })
+        .catch(() => {});
+    };
+  }, []);
+  return null;
+}
+
+function DspPluginConfig({ onNotice }: PluginCustomConfigProps) {
+  return <DspConfigPanel onNotice={onNotice} />;
 }
 
 function PlaybackEnhancerRuntime({ ctx, settings, notify }: FeaturePluginRuntimeProps) {
@@ -246,6 +268,19 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
       },
     ],
     runtimeComponent: SourceManagerRuntime,
+  },
+  {
+    id: "official.dsp-engine",
+    name: "64 位发烧级 DSP 音效引擎（官方功能插件）",
+    author: "BitAria Official",
+    version: "1.0.0",
+    description:
+      "纯 Rust 64 位双精度浮点 DSP 管线：支持 10 段参数均衡器（PEQ）与交互式频响曲线、AutoEQ 耳机曲线导入、BS2B 耳机声场交叉馈送、防削波限幅与 TPDF 抖动；关闭时零修改位精确直通。",
+    category: "feature",
+    builtin: true,
+    enabledByDefault: true,
+    configComponent: DspPluginConfig,
+    runtimeComponent: DspEngineRuntime,
   },
   {
     id: "official.playback-enhancer",

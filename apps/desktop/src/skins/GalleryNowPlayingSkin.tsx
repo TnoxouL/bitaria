@@ -13,6 +13,7 @@ import {
 import type { SlotComponentProps } from "../plugins/sdk";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
+import { DspQuickPopover } from "../ui/dsp/DspQuickPopover";
 import { SmoothScrubBar } from "./SmoothScrubBar";
 
 export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
@@ -165,6 +166,7 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
                 direction="up"
                 align="right"
               />
+              <DspQuickPopover direction="up" align="right" />
             </div>
           </div>
         </section>

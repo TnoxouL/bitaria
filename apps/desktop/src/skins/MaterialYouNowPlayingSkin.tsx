@@ -30,6 +30,7 @@ import { TonearmSvg } from "../ui/TonearmSvg";
 import { VinylDisc } from "../ui/VinylDisc";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
+import { DspQuickPopover } from "../ui/dsp/DspQuickPopover";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { SmoothScrubBar } from "./SmoothScrubBar";
 
@@ -432,6 +433,7 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
             direction="up"
             align="right"
           />
+          <DspQuickPopover direction="up" align="right" />
           {providerTrack && (
             <button
               type="button"

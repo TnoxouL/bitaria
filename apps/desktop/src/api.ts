@@ -7,6 +7,7 @@ import type {
   AudioProviderStatus,
   AudioQualityTier,
   AuthSessionStatus,
+  AutoEqImportResult,
   CommentFloorPage,
   CommentPage,
   CommentResourceType,
@@ -14,6 +15,8 @@ import type {
   CoreEvent,
   DesktopLyricsState,
   DownloadDirChangeResult,
+  DspConfig,
+  DspPreset,
   InitialWorkbenchState,
   ListenTogetherRoomInfo,
   ListenTogetherStatus,
@@ -315,4 +318,10 @@ export const bitariaApi = {
   logClientEvent: (level: string, category: string, message: string): Promise<void> =>
     invoke("log_client_event", { level, category, message }),
   openLogsDir: (): Promise<string> => invoke("open_logs_dir"),
+  getDspConfig: (): Promise<DspConfig> => invoke("get_dsp_config"),
+  setDspConfig: (config: DspConfig): Promise<DspConfig> => invoke("set_dsp_config", { config }),
+  getDspPresets: (): Promise<DspPreset[]> => invoke("get_dsp_presets"),
+  saveDspPreset: (preset: DspPreset): Promise<DspPreset[]> => invoke("save_dsp_preset", { preset }),
+  deleteDspPreset: (id: string): Promise<DspPreset[]> => invoke("delete_dsp_preset", { id }),
+  parseAutoeqText: (text: string): Promise<AutoEqImportResult> => invoke("parse_autoeq_text", { text }),
 };

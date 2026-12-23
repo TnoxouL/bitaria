@@ -33,6 +33,7 @@ import { VinylDisc } from "../ui/VinylDisc";
 import { LyricQuickPopover } from "../ui/LyricQuickPopover";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
+import { DspQuickPopover } from "../ui/dsp/DspQuickPopover";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { SmoothScrubBar } from "./SmoothScrubBar";
 
@@ -483,6 +484,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                     direction="up"
                     align="left"
                   />
+                  <DspQuickPopover direction="up" align="left" />
                 </div>
 
                 <div className="flex items-center gap-1">

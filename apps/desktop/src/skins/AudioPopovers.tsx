@@ -163,6 +163,37 @@ export function SignalPathPopover({
               </div>
             </div>
 
+            <div className="rounded-xl bg-white/[0.04] px-3 py-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] text-zinc-500">数字信号处理（DSP）</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                    signalPath.dsp?.active
+                      ? "ba-accent-soft"
+                      : "bg-emerald-500/15 text-emerald-300"
+                  }`}
+                >
+                  {signalPath.dsp?.active ? "64-bit 增强" : "位精确直通"}
+                </span>
+              </div>
+              {signalPath.dsp?.active && signalPath.dsp.active_nodes.length > 0 ? (
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {signalPath.dsp.active_nodes.map((node, idx) => (
+                    <span
+                      key={idx}
+                      className="rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[10px] text-zinc-200"
+                    >
+                      {node}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-0.5 text-[11px] text-zinc-400">
+                  已绕过 DSP，原始 PCM 样本零修改直达输出槽
+                </div>
+              )}
+            </div>
+
             <div className="px-1 text-[11px] leading-relaxed text-zinc-400">
               {isDirect
                 ? `已自动接管 DacLock 独占直通输出（硬件时钟 ${formatSampleRate(

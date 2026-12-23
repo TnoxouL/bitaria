@@ -24,6 +24,7 @@ import {
 } from "../ui/PlaybackMotionControls";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
+import { DspQuickPopover } from "../ui/dsp/DspQuickPopover";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { SmoothScrubBar } from "./SmoothScrubBar";
 
@@ -275,6 +276,7 @@ export function RightStagePanel({
               direction="up"
               align="right"
             />
+            <DspQuickPopover direction="up" align="right" />
           </div>
         </div>
 
