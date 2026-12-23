@@ -2,6 +2,7 @@ pub mod catalog_ext;
 pub mod config;
 pub mod core;
 pub mod error;
+pub mod hooks;
 pub mod library_store;
 pub mod local_library;
 mod playback_flow;
@@ -31,6 +32,10 @@ pub use config::{
 };
 pub use core::BitAriaCore;
 pub use error::CoreError;
+pub use hooks::{
+    DEFAULT_FALLBACK_HOOK_TIMEOUT_MS, DEFAULT_LIST_HOOK_TIMEOUT_MS, HookPipeline,
+    HookPluginDescriptor, TrackHookPlugin,
+};
 pub use library_store::{CrossSourcePlaylistRecord, LibraryStore, PluginTrackLink, ProviderRecord};
 pub use local_library::{LocalAlbumGroup, LocalArtistGroup, LocalLibrarySnapshot, LocalTrackEntry};
 pub use queue::{CoreEvent, MediaKeyAction, QueueSnapshot};

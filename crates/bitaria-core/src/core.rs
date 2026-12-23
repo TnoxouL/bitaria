@@ -15,6 +15,7 @@ use bitaria_session::PlaybackSessionController;
 
 use crate::config::{CoreConfig, PlaybackSettings};
 use crate::error::CoreError;
+use crate::hooks::HookPipeline;
 use crate::local_library::{LocalLibrarySnapshot, load_local_library_cache};
 use crate::playback_flow::{
     CoreEventHub, CoreInner, CoreState, current_unix_ms, load_index_into_session,
@@ -117,6 +118,7 @@ impl BitAriaCore {
         );
         let registry = Arc::new(ProviderRegistry::new());
         let _ = registry.register(Arc::clone(&provider) as Arc<dyn AudioSourceProvider>);
+        let hooks = Arc::new(HookPipeline::default());
         let state = Arc::new(Mutex::new(CoreState {
             queue: restored_queue,
             current_index: restored_index,
@@ -165,6 +167,7 @@ impl BitAriaCore {
             inner: Arc::new(CoreInner {
                 provider,
                 registry,
+                hooks,
                 session,
                 state,
                 hub,

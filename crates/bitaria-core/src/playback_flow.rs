@@ -14,6 +14,7 @@ use bitaria_session::{
 
 use crate::config::PlaybackSettings;
 use crate::error::CoreError;
+use crate::hooks::HookPipeline;
 use crate::local_library::LocalLibrarySnapshot;
 use crate::preferences::{PersistedPlaybackSession, save_playback_session};
 use crate::queue::{CoreEvent, resolve_auto_next_index};
@@ -84,6 +85,7 @@ impl CoreEventHub {
 pub(crate) struct CoreInner {
     pub(crate) provider: Arc<NeteaseProviderClient>,
     pub(crate) registry: Arc<ProviderRegistry>,
+    pub(crate) hooks: Arc<HookPipeline>,
     pub(crate) session: PlaybackSessionController,
     pub(crate) state: Arc<Mutex<CoreState>>,
     pub(crate) hub: Arc<CoreEventHub>,

@@ -1,14 +1,33 @@
 use std::sync::Arc;
 
-use bitaria_protocol::{SearchCategory, SearchPage};
+use bitaria_protocol::{DisplayTrackItem, SearchCategory, SearchPage};
 use bitaria_provider::{AudioSourceProvider, ProviderRegistry};
 
 use crate::core::BitAriaCore;
 use crate::error::CoreError;
+use crate::hooks::HookPipeline;
 
 impl BitAriaCore {
     pub fn provider_registry(&self) -> &Arc<ProviderRegistry> {
         &self.inner.registry
+    }
+
+    pub fn hook_pipeline(&self) -> &Arc<HookPipeline> {
+        &self.inner.hooks
+    }
+
+    pub fn search_display_tracks(
+        &self,
+        keywords: &str,
+        category: SearchCategory,
+        limit: u32,
+        offset: u32,
+    ) -> (Vec<DisplayTrackItem>, Vec<String>) {
+        let page = self
+            .inner
+            .registry
+            .search_all(keywords, category, limit, offset);
+        self.inner.hooks.run_search_results(keywords, page.tracks)
     }
 
     pub fn register_provider(
