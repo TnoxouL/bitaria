@@ -2,26 +2,29 @@ import { useEffect, useRef, useState } from "react";
 import {
   Copy,
   Disc3,
-  Heart,
   HeartPulse,
-  Languages,
   ListOrdered,
   ListPlus,
   MessageSquare,
   Minimize2,
-  Pause,
-  Play,
   Repeat,
   Repeat1,
   Shuffle,
-  SkipBack,
-  SkipForward,
+  Subtitles,
   Users,
 } from "lucide-react";
+import { bitariaApi } from "../api";
 import type { SlotComponentProps } from "../plugins/sdk";
 import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
 import { ArtistTextLink } from "../components/ArtistTextLink";
+import {
+  LyricDualTogglePill,
+  MorphPlayPauseButton,
+  TactileLikeButton,
+  TactileSkipButton,
+  useTrackSpecFlash,
+} from "../ui/PlaybackMotionControls";
 import { TonearmSvg } from "../ui/TonearmSvg";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
@@ -38,11 +41,31 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const [showTranslation, setShowTranslation] = useState(true);
   const [showRomanization, setShowRomanization] = useState(false);
   const [copyMode, setCopyMode] = useState(false);
+  const [desktopLyricsVisible, setDesktopLyricsVisible] = useState(false);
   const { activeTheme } = usePluginManager();
   const isLight = activeTheme.colorScheme === "light";
 
+  useEffect(() => {
+    void bitariaApi
+      .getDesktopLyricsState()
+      .then((st) => setDesktopLyricsVisible(st.visible))
+      .catch(() => {});
+  }, []);
+
   const { progress, settings, lyric, availableQualities, localTrackMap, likedIds, actions } = ctx;
   const item = progress.current_item;
+  const currentTrackKey =
+    item?.source_type === "provider_track"
+      ? item.track.id
+      : item?.source_type === "local_file"
+        ? item.path
+        : null;
+  const authFmt = progress.signal_path.authoritative_format;
+  const currentSpecKey = `${settings.quality_tier}-${authFmt?.sample_rate_hz ?? 0}-${authFmt?.valid_bits ?? 0}`;
+  const specFlashing = useTrackSpecFlash(currentTrackKey, currentSpecKey);
+  const ghostIconTone = isLight
+    ? "text-zinc-600 hover:bg-black/[0.06] hover:text-zinc-950"
+    : "text-stone-300 hover:bg-white/[0.10] hover:text-white";
   const providerTrack = item?.source_type === "provider_track" ? item.track : null;
   const localEntry = item?.source_type === "local_file" ? localTrackMap.get(item.path) ?? null : null;
 
@@ -112,63 +135,57 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
         </>
       )}
 
-      <div className="absolute right-8 top-[100px] z-30 flex items-center gap-2">
+      <div
+        className={
+          "absolute right-8 top-[100px] z-30 flex items-center gap-1.5 " +
+          "opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100"
+        }
+      >
         <button
           type="button"
           onClick={() => setCopyMode((v) => !v)}
-          className={`ba-btn flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] ${
+          className={`ba-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ${
             copyMode
               ? isLight
                 ? "bg-zinc-900 text-white"
                 : "bg-amber-200/20 text-amber-200"
-              : isLight
-                ? "bg-zinc-900/[0.07] text-zinc-700 hover:bg-zinc-900/14"
-                : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
+              : ghostIconTone
           }`}
-          title="切换自由划词复制模式"
+          title={copyMode ? "退出划词复制模式" : "切换自由划词复制模式"}
         >
           <Copy className="h-3.5 w-3.5" />
-          <span>{copyMode ? "完成" : "选词"}</span>
         </button>
+        <LyricDualTogglePill
+          showTranslation={showTranslation}
+          showRomanization={showRomanization}
+          onToggleTranslation={() => setShowTranslation((v) => !v)}
+          onToggleRomanization={() => setShowRomanization((v) => !v)}
+          isLight={isLight}
+          accent="amber"
+        />
         <button
           type="button"
-          onClick={() => setShowTranslation((v) => !v)}
-          className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition ${
-            showTranslation
+          onClick={() =>
+            void bitariaApi
+              .toggleDesktopLyrics()
+              .then((st) => setDesktopLyricsVisible(st.visible))
+              .catch(() => {})
+          }
+          className={`ba-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ${
+            desktopLyricsVisible
               ? isLight
-                ? "bg-zinc-900 text-white"
-                : "bg-amber-200/20 text-amber-200"
-              : isLight
-                ? "bg-zinc-900/[0.07] text-zinc-600 hover:bg-zinc-900/14"
-                : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
+                ? "bg-sky-500/15 text-sky-600"
+                : "bg-sky-500/25 text-sky-300"
+              : ghostIconTone
           }`}
-          title="切换双语译文"
+          title="切换桌面悬浮歌词 (Ctrl+Shift+L)"
         >
-          <Languages className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowRomanization((v) => !v)}
-          className={`flex h-8 cursor-pointer items-center rounded-full px-2.5 text-[11px] transition ${
-            showRomanization
-              ? isLight
-                ? "bg-zinc-900 text-white"
-                : "bg-amber-200/20 text-amber-200"
-              : isLight
-                ? "bg-zinc-900/[0.07] text-zinc-600 hover:bg-zinc-900/14"
-                : "bg-white/[0.06] text-stone-400 hover:text-stone-100"
-          }`}
-        >
-          音译
+          <Subtitles className="h-3.5 w-3.5" />
         </button>
         <button
           type="button"
           onClick={actions.closeNowPlaying}
-          className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition ${
-            isLight
-              ? "bg-zinc-900/[0.09] text-zinc-800 hover:bg-zinc-900/18"
-              : "bg-white/[0.1] text-stone-100 hover:bg-white/[0.2]"
-          }`}
+          className={`ba-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ${ghostIconTone}`}
           title="缩小返回主窗口"
         >
           <Minimize2 className="h-3.5 w-3.5" />
@@ -181,7 +198,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
           "grid-cols-12 items-center gap-12 px-10 py-6"
         }
       >
-        <section className="col-span-6 flex flex-col items-start">
+        <section className="group/stage col-span-6 flex flex-col items-start">
           <div className="relative flex items-center pt-6">
             <TonearmSvg
               playing={isPlaying && discAnim === "idle"}
@@ -270,25 +287,24 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                 </div>
               </div>
               {providerTrack && (
-                <div className="mt-4 flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
+                <div
+                  className={
+                    "mt-4 flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-300 " +
+                    "group-hover/stage:opacity-100 focus-within:opacity-100"
+                  }
+                >
+                  <TactileLikeButton
+                    isLiked={isLiked}
                     onClick={() => actions.toggleLike(providerTrack)}
-                    className={`ba-btn flex h-9 w-9 items-center justify-center rounded-full ${
-                      isLiked
-                        ? "bg-rose-500/20 text-rose-400"
-                        : "bg-white/[0.06] text-stone-300 hover:bg-white/12 hover:text-white"
-                    }`}
-                    title={isLiked ? "取消红心" : "红心喜欢"}
-                  >
-                    <Heart className="h-4 w-4" fill={isLiked ? "currentColor" : "none"} />
-                  </button>
+                    size="md"
+                    isLight={isLight}
+                  />
                   <button
                     type="button"
                     onClick={() => actions.openComments(providerTrack)}
                     className={
-                      "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
-                      "bg-white/[0.06] text-stone-300 hover:bg-white/12 hover:text-white"
+                      `ba-btn flex h-9 w-9 cursor-pointer items-center justify-center ` +
+                      `rounded-full ${ghostIconTone}`
                     }
                     title="查看歌曲评论"
                   >
@@ -298,7 +314,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
               )}
             </div>
 
-            <div className="mt-5">
+            <div className="group/controls mt-5">
               <SmoothScrubBar
                 positionMs={progress.position_ms}
                 durationMs={durationMs}
@@ -313,139 +329,138 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                 accent="amber"
                 onSeek={actions.seek}
               />
-            </div>
 
-            <div className="mt-5 flex items-center justify-between px-2">
-              <button
-                type="button"
-                onClick={() => actions.cyclePlayMode(nextPlayMode(settings.play_mode))}
-                className={
-                  "ba-btn flex h-10 w-10 items-center justify-center rounded-full " +
-                  "text-stone-400 hover:bg-white/8 hover:text-stone-100"
-                }
-                title={
-                  settings.play_mode === "shuffle"
-                    ? "随机播放"
-                    : settings.play_mode === "repeat_one"
-                      ? "单曲循环"
-                      : settings.play_mode === "repeat_all"
-                        ? "列表循环"
-                        : "顺序播放"
-                }
-              >
-                {settings.play_mode === "shuffle" ? (
-                  <Shuffle className="h-4 w-4" />
-                ) : settings.play_mode === "repeat_one" ? (
-                  <Repeat1 className="h-4 w-4" />
-                ) : settings.play_mode === "repeat_all" ? (
-                  <Repeat className="h-4 w-4" />
-                ) : (
-                  <ListOrdered className="h-4 w-4" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={actions.prev}
-                className={
-                  "ba-btn flex h-10 w-10 items-center justify-center rounded-full " +
-                  "text-stone-300 hover:bg-white/8 hover:text-stone-50"
-                }
-                title="上一首"
-              >
-                <SkipBack className="h-5 w-5" fill="currentColor" />
-              </button>
-
-              <button
-                type="button"
-                onClick={actions.togglePlay}
-                className={
-                  "ba-btn flex h-14 w-14 cursor-pointer items-center justify-center rounded-full shadow-xl " +
-                  (isLight
-                    ? "bg-zinc-900 text-white hover:bg-zinc-800"
-                    : "bg-amber-200 text-stone-950 hover:bg-amber-100")
-                }
-                title={isPlaying ? "暂停" : "播放"}
-              >
-                {isPlaying ? (
-                  <Pause className="h-6 w-6" fill="currentColor" />
-                ) : (
-                  <Play className="ml-0.5 h-6 w-6" fill="currentColor" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={actions.next}
-                className={
-                  "ba-btn flex h-10 w-10 items-center justify-center rounded-full " +
-                  "text-stone-300 hover:bg-white/8 hover:text-stone-50"
-                }
-                title="下一首"
-              >
-                <SkipForward className="h-5 w-5" fill="currentColor" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => providerTrack && actions.startIntelligence(providerTrack)}
-                disabled={!providerTrack}
-                className={
-                  "ba-btn flex h-10 w-10 items-center justify-center rounded-full " +
-                  "text-stone-400 hover:bg-white/8 hover:text-rose-300 disabled:opacity-30"
-                }
-                title="以当前曲目开启心动模式"
-              >
-                <HeartPulse className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3.5">
-              <div className="flex items-center gap-2">
-                <SignalPathPopover
-                  phase={progress.phase}
-                  currentItem={item}
-                  signalPath={progress.signal_path}
-                  direction="up"
-                  align="left"
-                />
-                <QualityPopover
-                  currentTier={settings.quality_tier}
-                  availableQualities={availableQualities}
-                  showAiQualities={settings.show_ai_qualities}
-                  onSelectTier={actions.setQuality}
-                  onToggleAi={actions.setShowAiQualities}
-                  direction="up"
-                  align="left"
-                />
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {providerTrack && (
-                  <button
-                    type="button"
-                    onClick={() => actions.addToPlaylist(providerTrack)}
-                    className={
-                      "ba-btn flex h-8 w-8 items-center justify-center rounded-full " +
-                      "bg-white/[0.06] text-stone-300 hover:bg-white/12 hover:text-white"
-                    }
-                    title="收藏到歌单"
-                  >
-                    <ListPlus className="h-3.5 w-3.5" />
-                  </button>
-                )}
+              <div className="mt-5 flex items-center justify-between px-2">
                 <button
                   type="button"
-                  onClick={actions.openListenTogether}
+                  onClick={() => actions.cyclePlayMode(nextPlayMode(settings.play_mode))}
                   className={
-                    "ba-btn flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full " +
-                    "bg-white/[0.06] px-3 text-xs text-stone-300 hover:bg-white/12 hover:text-white"
+                    `ba-btn flex h-10 w-10 cursor-pointer items-center justify-center rounded-full ` +
+                    `${ghostIconTone} opacity-0 transition-opacity duration-300 ` +
+                    `group-hover/controls:opacity-100 focus-visible:opacity-100`
                   }
-                  title="一起听"
+                  title={
+                    settings.play_mode === "shuffle"
+                      ? "随机播放"
+                      : settings.play_mode === "repeat_one"
+                        ? "单曲循环"
+                        : settings.play_mode === "repeat_all"
+                          ? "列表循环"
+                          : "顺序播放"
+                  }
                 >
-                  <Users className="h-3.5 w-3.5" />
-                  <span>一起听</span>
+                  {settings.play_mode === "shuffle" ? (
+                    <Shuffle className="h-4 w-4" />
+                  ) : settings.play_mode === "repeat_one" ? (
+                    <Repeat1 className="h-4 w-4" />
+                  ) : settings.play_mode === "repeat_all" ? (
+                    <Repeat className="h-4 w-4" />
+                  ) : (
+                    <ListOrdered className="h-4 w-4" />
+                  )}
                 </button>
+
+                <TactileSkipButton
+                  direction="prev"
+                  onClick={actions.prev}
+                  size="lg"
+                  isLight={isLight}
+                  title="上一首"
+                />
+
+                <MorphPlayPauseButton
+                  isPlaying={isPlaying}
+                  onClick={actions.togglePlay}
+                  size="lg"
+                  variant="editorial"
+                  isLight={isLight}
+                />
+
+                <TactileSkipButton
+                  direction="next"
+                  onClick={actions.next}
+                  size="lg"
+                  isLight={isLight}
+                  title="下一首"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => providerTrack && actions.startIntelligence(providerTrack)}
+                  disabled={!providerTrack}
+                  className={
+                    `ba-btn flex h-10 w-10 cursor-pointer items-center justify-center rounded-full ` +
+                    `${ghostIconTone} opacity-0 transition-opacity duration-300 ` +
+                    `hover:text-rose-500 disabled:opacity-0 ` +
+                    `group-hover/controls:opacity-100 group-hover/controls:disabled:opacity-30`
+                  }
+                  title="心动模式"
+                >
+                  <HeartPulse className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div
+                className={
+                  "mt-4 flex items-center justify-between gap-2 pt-2 transition-all duration-300 " +
+                  (specFlashing
+                    ? "translate-y-0 opacity-100"
+                    : "pointer-events-none translate-y-1 opacity-0 " +
+                      "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
+                      "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
+                      "focus-within:translate-y-0 focus-within:opacity-100")
+                }
+              >
+                <div className="flex items-center gap-1.5">
+                  <SignalPathPopover
+                    phase={progress.phase}
+                    currentItem={item}
+                    signalPath={progress.signal_path}
+                    direction="up"
+                    align="left"
+                  />
+                  <QualityPopover
+                    currentTier={settings.quality_tier}
+                    availableQualities={availableQualities}
+                    showAiQualities={settings.show_ai_qualities}
+                    onSelectTier={actions.setQuality}
+                    onToggleAi={actions.setShowAiQualities}
+                    direction="up"
+                    align="left"
+                  />
+                </div>
+
+                <div
+                  className={
+                    "flex items-center gap-1 transition-opacity duration-300 " +
+                    "opacity-0 group-hover/controls:opacity-100 focus-within:opacity-100"
+                  }
+                >
+                  {providerTrack && (
+                    <button
+                      type="button"
+                      onClick={() => actions.addToPlaylist(providerTrack)}
+                      className={
+                        `ba-btn flex h-8 w-8 cursor-pointer items-center justify-center ` +
+                        `rounded-full ${ghostIconTone}`
+                      }
+                      title="收藏到歌单"
+                    >
+                      <ListPlus className="h-4 w-4" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={actions.openListenTogether}
+                    className={
+                      `ba-btn flex h-8 w-8 cursor-pointer items-center justify-center ` +
+                      `rounded-full ${ghostIconTone}`
+                    }
+                    title="一起听"
+                  >
+                    <Users className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>

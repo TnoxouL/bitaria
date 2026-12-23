@@ -236,6 +236,86 @@
   transform: scale(0.95);
 }
 
+.ba-play-morph-btn {
+  transition:
+    transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 240ms var(--ba-ease-s),
+    box-shadow 320ms var(--ba-ease-s);
+}
+
+.ba-play-morph-btn:hover {
+  transform: scale(1.06);
+}
+
+.ba-play-morph-btn:active {
+  transform: scale(0.92);
+}
+
+.ba-play-morph-svg {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ba-play-morph-btn[data-playing="false"] .ba-play-morph-svg {
+  transform: translateX(1px);
+}
+
+.ba-play-morph-btn[data-playing="true"] .ba-play-morph-svg {
+  transform: translateX(0);
+}
+
+.ba-morph-left,
+.ba-morph-right {
+  transition: d 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ba-play-morph-btn[data-playing="false"] .ba-morph-left {
+  d: path("M 7 5.2 L 13 8.6 L 13 15.4 L 7 18.8 Z");
+}
+
+.ba-play-morph-btn[data-playing="false"] .ba-morph-right {
+  d: path("M 13 8.6 L 19 12 L 19 12 L 13 15.4 Z");
+}
+
+.ba-play-morph-btn[data-playing="true"] .ba-morph-left {
+  d: path("M 6.5 5.5 L 10.2 5.5 L 10.2 18.5 L 6.5 18.5 Z");
+}
+
+.ba-play-morph-btn[data-playing="true"] .ba-morph-right {
+  d: path("M 13.8 5.5 L 17.5 5.5 L 17.5 18.5 L 13.8 18.5 Z");
+}
+
+.ba-skip-prev svg,
+.ba-skip-next svg {
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ba-skip-prev:active svg {
+  transform: translateX(-2.5px) scale(0.92);
+}
+
+.ba-skip-next:active svg {
+  transform: translateX(2.5px) scale(0.92);
+}
+
+@keyframes heartPop {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.36);
+  }
+  72% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.ba-heart-pop {
+  animation: heartPop 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 [data-ba-reduce-motion="true"] *,
 [data-ba-reduce-motion="true"] *::before,
 [data-ba-reduce-motion="true"] *::after {
@@ -312,12 +392,14 @@
   color: #ffffff;
 }
 
-[data-ba-scheme="light"] .text-white\/75 {
+[data-ba-scheme="light"] .text-white\/75,
+[data-ba-scheme="light"] .text-stone-300 {
   color: #3f3f46;
 }
 
 [data-ba-scheme="light"] .text-white\/50,
-[data-ba-scheme="light"] .text-white\/45 {
+[data-ba-scheme="light"] .text-white\/45,
+[data-ba-scheme="light"] .text-stone-400 {
   color: #71717a;
 }
 

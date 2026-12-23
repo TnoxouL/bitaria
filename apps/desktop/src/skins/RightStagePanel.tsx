@@ -1,20 +1,14 @@
 import { useState } from "react";
 import {
   Disc3,
-  Heart,
   HeartPulse,
-  Languages,
   ListMusic,
   ListOrdered,
   Maximize2,
   MessageSquare,
-  Pause,
-  Play,
   Repeat,
   Repeat1,
   Shuffle,
-  SkipBack,
-  SkipForward,
   Subtitles,
   Users,
 } from "lucide-react";
@@ -22,6 +16,13 @@ import type { BitAriaPluginContextValue } from "../plugins/sdk";
 import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
 import { ArtistTextLink } from "../components/ArtistTextLink";
+import {
+  LyricDualTogglePill,
+  MorphPlayPauseButton,
+  TactileLikeButton,
+  TactileSkipButton,
+  useTrackSpecFlash,
+} from "../ui/PlaybackMotionControls";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
@@ -57,10 +58,23 @@ export function RightStagePanel({
   onToggleDesktopLyrics,
 }: RightStagePanelProps) {
   const [showTranslation, setShowTranslation] = useState(true);
+  const [showRomanization, setShowRomanization] = useState(false);
   const { activeTheme } = usePluginManager();
   const isLight = activeTheme.colorScheme === "light";
   const { progress, queue, settings, lyric, availableQualities, localTrackMap, likedIds, actions } = ctx;
   const item = progress.current_item;
+  const currentTrackKey =
+    item?.source_type === "provider_track"
+      ? item.track.id
+      : item?.source_type === "local_file"
+        ? item.path
+        : null;
+  const authFmt = progress.signal_path.authoritative_format;
+  const currentSpecKey = `${settings.quality_tier}-${authFmt?.sample_rate_hz ?? 0}-${authFmt?.valid_bits ?? 0}`;
+  const specFlashing = useTrackSpecFlash(currentTrackKey, currentSpecKey);
+  const ghostIconTone = isLight
+    ? "text-zinc-600 hover:bg-black/[0.06] hover:text-zinc-950"
+    : "text-zinc-400 hover:bg-white/[0.10] hover:text-white";
   const providerTrack = item?.source_type === "provider_track" ? item.track : null;
   const localEntry = item?.source_type === "local_file" ? localTrackMap.get(item.path) ?? null : null;
 
@@ -89,7 +103,7 @@ export function RightStagePanel({
         <LiquidGlassCanvas imageUrl={coverUrl} cornerRadius={24} light={isLight} />
       </div>
 
-      <div className="relative z-10 flex items-center justify-between gap-3">
+      <div className="group/stage relative z-10 flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
             type="button"
@@ -139,27 +153,28 @@ export function RightStagePanel({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setShowTranslation((v) => !v)}
-            className={`ba-btn flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] ${
-              showTranslation
-                ? "bg-white/14 text-white"
-                : "bg-white/[0.06] text-zinc-400 hover:text-white"
-            }`}
-            title="切换双语译文"
-          >
-            <Languages className="h-3.5 w-3.5" />
-            <span>译</span>
-          </button>
+        <div
+          className={
+            "flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-300 " +
+            "group-hover/stage:opacity-100 focus-within:opacity-100"
+          }
+        >
+          <LyricDualTogglePill
+            showTranslation={showTranslation}
+            showRomanization={showRomanization}
+            onToggleTranslation={() => setShowTranslation((v) => !v)}
+            onToggleRomanization={() => setShowRomanization((v) => !v)}
+            isLight={isLight}
+          />
           <button
             type="button"
             onClick={onToggleDesktopLyrics}
-            className={`ba-btn flex h-8 w-8 items-center justify-center rounded-full ${
+            className={`ba-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ${
               desktopLyricsVisible
-                ? "bg-sky-500/25 text-sky-300"
-                : "bg-white/[0.06] text-zinc-400 hover:text-white"
+                ? isLight
+                  ? "bg-sky-500/15 text-sky-600"
+                  : "bg-sky-500/25 text-sky-300"
+                : ghostIconTone
             }`}
             title="切换桌面悬浮歌词 (Ctrl+Shift+L)"
           >
@@ -168,10 +183,7 @@ export function RightStagePanel({
           <button
             type="button"
             onClick={actions.openNowPlaying}
-            className={
-              "ba-btn flex h-8 w-8 items-center justify-center rounded-full " +
-              "bg-white/[0.08] text-zinc-200 hover:bg-white/[0.16]"
-            }
+            className={`ba-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ${ghostIconTone}`}
             title="放大进入沉浸播放页"
           >
             <Maximize2 className="h-3.5 w-3.5" />
@@ -184,52 +196,90 @@ export function RightStagePanel({
           lyric={lyric}
           positionMs={progress.position_ms}
           showTranslation={showTranslation}
+          showRomanization={showRomanization}
           isLoading={progress.phase.state === "loading"}
           compact
           onSeek={actions.seek}
         />
       </div>
 
-      <div className="relative z-30 shrink-0 space-y-3 pt-0.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
+      <div className="group/controls relative z-30 shrink-0 space-y-2.5 pt-0.5">
+        <div
+          className={
+            "flex items-center justify-between gap-2 transition-all duration-300 " +
+            (specFlashing
+              ? "translate-y-0 opacity-100"
+              : "pointer-events-none translate-y-1 opacity-0 " +
+                "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
+                "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
+                "focus-within:translate-y-0 focus-within:opacity-100")
+          }
+        >
+          <div
+            className={
+              "flex items-center gap-0.5 transition-opacity duration-300 " +
+              "opacity-0 group-hover/controls:opacity-100 focus-within:opacity-100"
+            }
+          >
             {providerTrack && (
               <>
-                <button
-                  type="button"
+                <TactileLikeButton
+                  isLiked={isLiked}
                   onClick={() => actions.toggleLike(providerTrack)}
-                  className={`ba-btn flex h-7 w-7 items-center justify-center rounded-full ${
-                    isLiked
-                      ? "bg-rose-500/20 text-rose-400"
-                      : "bg-white/[0.05] text-zinc-400 hover:bg-white/10 hover:text-white"
-                  }`}
-                  title={isLiked ? "取消红心" : "红心喜欢"}
-                >
-                  <Heart className="h-3.5 w-3.5" fill={isLiked ? "currentColor" : "none"} />
-                </button>
+                  size="sm"
+                  isLight={isLight}
+                />
                 <button
                   type="button"
                   onClick={() => actions.openComments(providerTrack)}
                   className={
-                    "ba-btn flex h-7 w-7 items-center justify-center rounded-full " +
-                    "bg-white/[0.05] text-zinc-400 hover:bg-white/10 hover:text-white"
+                    `ba-btn flex h-7 w-7 cursor-pointer items-center justify-center ` +
+                    `rounded-full ${ghostIconTone}`
                   }
                   title="查看歌曲评论"
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
                 </button>
+                <button
+                  type="button"
+                  onClick={() => actions.startIntelligence(providerTrack)}
+                  className={
+                    `ba-btn flex h-7 w-7 cursor-pointer items-center justify-center ` +
+                    `rounded-full ${ghostIconTone} hover:text-rose-500`
+                  }
+                  title="心动模式"
+                >
+                  <HeartPulse className="h-3.5 w-3.5" />
+                </button>
               </>
             )}
+            <button
+              type="button"
+              onClick={actions.openListenTogether}
+              className={`ba-btn flex h-7 w-7 cursor-pointer items-center justify-center rounded-full ${ghostIconTone}`}
+              title="一起听"
+            >
+              <Users className="h-3.5 w-3.5" />
+            </button>
           </div>
-          <QualityPopover
-            currentTier={settings.quality_tier}
-            availableQualities={availableQualities}
-            showAiQualities={settings.show_ai_qualities}
-            onSelectTier={actions.setQuality}
-            onToggleAi={actions.setShowAiQualities}
-            direction="up"
-            align="right"
-          />
+          <div className="flex items-center gap-1">
+            <SignalPathPopover
+              phase={progress.phase}
+              currentItem={item}
+              signalPath={progress.signal_path}
+              direction="up"
+              align="right"
+            />
+            <QualityPopover
+              currentTier={settings.quality_tier}
+              availableQualities={availableQualities}
+              showAiQualities={settings.show_ai_qualities}
+              onSelectTier={actions.setQuality}
+              onToggleAi={actions.setShowAiQualities}
+              direction="up"
+              align="right"
+            />
+          </div>
         </div>
 
         <SmoothScrubBar
@@ -247,13 +297,14 @@ export function RightStagePanel({
           onSeek={actions.seek}
         />
 
-        <div className="flex items-center justify-between px-1">
+        <div className="flex items-center justify-between px-1 pb-0.5">
           <button
             type="button"
             onClick={() => actions.cyclePlayMode(nextPlayMode(settings.play_mode))}
             className={
-              "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
-              "text-zinc-400 hover:bg-white/8 hover:text-white"
+              `ba-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-full ` +
+              `${ghostIconTone} opacity-0 transition-opacity duration-300 ` +
+              `group-hover/controls:opacity-100 focus-visible:opacity-100`
             }
             title={playModeTitle(settings.play_mode)}
           >
@@ -268,97 +319,47 @@ export function RightStagePanel({
             )}
           </button>
 
-          <button
-            type="button"
+          <TactileSkipButton
+            direction="prev"
             onClick={actions.prev}
-            className={
-              "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
-              "text-zinc-200 hover:bg-white/8 hover:text-white"
-            }
+            size="md"
+            isLight={isLight}
             title="上一首 (Alt+←)"
-          >
-            <SkipBack className="h-5 w-5" fill="currentColor" />
-          </button>
+          />
 
-          <button
-            type="button"
+          <MorphPlayPauseButton
+            isPlaying={isPlaying}
             onClick={actions.togglePlay}
-            className={
-              "ba-btn flex h-12 w-12 items-center justify-center rounded-full " +
-              "bg-white text-zinc-950 shadow-lg hover:scale-105"
-            }
+            size="md"
+            variant="panel"
+            isLight={isLight}
             title="播放 / 暂停 (Space)"
-          >
-            {isPlaying ? (
-              <Pause className="h-5 w-5" fill="currentColor" />
-            ) : (
-              <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
-            )}
-          </button>
+          />
 
-          <button
-            type="button"
+          <TactileSkipButton
+            direction="next"
             onClick={actions.next}
-            className={
-              "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
-              "text-zinc-200 hover:bg-white/8 hover:text-white"
-            }
+            size="md"
+            isLight={isLight}
             title="下一首 (Alt+→)"
-          >
-            <SkipForward className="h-5 w-5" fill="currentColor" />
-          </button>
+          />
 
           <button
             type="button"
             onClick={onToggleQueueDrawer}
-            className={`ba-btn flex h-9 items-center gap-1 rounded-full px-2 text-[11px] ${
-              drawerOpen
-                ? "bg-white/15 text-white"
-                : "text-zinc-400 hover:bg-white/8 hover:text-white"
-            }`}
-            title="当前播放队列"
+            className={
+              `ba-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-full ` +
+              `transition-opacity duration-300 ` +
+              (drawerOpen
+                ? isLight
+                  ? "bg-black/[0.08] text-zinc-950 opacity-100"
+                  : "bg-white/15 text-white opacity-100"
+                : `${ghostIconTone} opacity-0 group-hover/controls:opacity-100 focus-visible:opacity-100`)
+            }
+            title={`当前播放队列 (${queue.items.length})`}
           >
             <ListMusic className="h-4 w-4" />
-            <span className="tabular-nums">{queue.items.length}</span>
           </button>
-        </div>
-
-        <div className="flex items-center justify-between border-t border-white/[0.06] pt-2.5">
-          <SignalPathPopover
-            phase={progress.phase}
-            currentItem={item}
-            signalPath={progress.signal_path}
-            direction="up"
-            align="left"
-          />
-          <div className="flex items-center gap-1.5">
-            {providerTrack && (
-              <button
-                type="button"
-                onClick={() => actions.startIntelligence(providerTrack)}
-                className={
-                  "ba-btn flex h-7 items-center gap-1 rounded-full bg-white/[0.05] " +
-                  "px-2.5 text-[11px] text-zinc-300 hover:bg-white/12 hover:text-rose-300"
-                }
-                title="开启心动模式"
-              >
-                <HeartPulse className="h-3.5 w-3.5" />
-                <span>心动</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={actions.openListenTogether}
-              className={
-                "ba-btn flex h-7 items-center gap-1 rounded-full bg-white/[0.05] " +
-                "px-2.5 text-[11px] text-zinc-300 hover:bg-white/12 hover:text-white"
-              }
-              title="在左侧打开一起听"
-            >
-              <Users className="h-3.5 w-3.5" />
-              <span>一起听</span>
-            </button>
-          </div>
         </div>
       </div>
     </aside>

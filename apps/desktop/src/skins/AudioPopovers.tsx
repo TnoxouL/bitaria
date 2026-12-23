@@ -82,12 +82,16 @@ export function SignalPathPopover({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={
-          "ba-btn flex items-center gap-2 whitespace-nowrap rounded-full bg-white/[0.07] " +
-          "px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-white/[0.13]"
+          "ba-btn flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full " +
+          "px-2 py-1 text-[11px] font-medium " +
+          (open
+            ? "bg-black/[0.07] text-zinc-900 dark:bg-white/[0.12] dark:text-zinc-100"
+            : "bg-transparent text-zinc-500 hover:bg-black/[0.05] hover:text-zinc-900 " +
+              "dark:text-zinc-400 dark:hover:bg-white/[0.09] dark:hover:text-zinc-100")
         }
         title="查看音频输出状态"
       >
-        <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
         <span className="tabular-nums">{specSummary}</span>
       </button>
 
@@ -193,12 +197,20 @@ export function QualityPopover({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={
-          "ba-btn flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[0.08] " +
-          "px-3 py-1 text-xs font-medium text-zinc-100 hover:bg-white/[0.15]"
+          "ba-btn group/q flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full " +
+          "px-2.5 py-1 text-xs font-medium " +
+          (open
+            ? "bg-black/[0.07] text-zinc-900 dark:bg-white/[0.13] dark:text-zinc-100"
+            : "bg-transparent text-zinc-600 hover:bg-black/[0.05] hover:text-zinc-950 " +
+              "dark:text-zinc-300 dark:hover:bg-white/[0.10] dark:hover:text-white")
         }
       >
         <span>{TIER_LABELS[currentTier] ?? currentTier}</span>
-        <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+        <ChevronDown
+          className={`h-3 w-3 transition-all duration-200 ${
+            open ? "rotate-180 opacity-85" : "opacity-45 group-hover/q:opacity-85"
+          }`}
+        />
       </button>
 
       {open && (
