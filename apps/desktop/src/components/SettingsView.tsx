@@ -22,7 +22,6 @@ import {
 } from "../utils/shortcutsStore";
 import { cancelSleepTimer, startSleepTimer, useSleepTimer } from "../utils/useAppPreferences";
 import { AuthPanel } from "./AuthPanel";
-import { AccentColorRow } from "./settings/AccentColorRow";
 import { AudioAssociationCard } from "./settings/AudioAssociationCard";
 import { FolderIcon, PlusIcon, RefreshIcon, TrashIcon } from "./Icons";
 import { CustomRadioGroup, CustomSelect, CustomToggle } from "./UiControls";
@@ -292,7 +291,6 @@ export function SettingsView({
                   onChange={(val) => updateGeneral({ uiFontFamily: val })}
                 />
               </div>
-              <AccentColorRow />
               {renderToggleRow(
                 t.settings.reduceMotionTitle,
                 t.settings.reduceMotionDesc,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Download, Globe, RefreshCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Check, Download, Globe, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
+import { AccentColorRow } from "../components/settings/AccentColorRow";
 import { CustomToggle } from "../components/UiControls";
 import { usePluginManager } from "../plugins/registry";
 import type { PluginManifestV1 } from "../plugins/sdk";
@@ -8,7 +9,7 @@ import { PluginConfigPage } from "../ui/PluginConfigPage";
 import { PluginSourcesView } from "../ui/PluginSourcesView";
 
 type ScopeTab = "all" | "installed" | "store";
-type LevelTab = "ALL" | "L1" | "L2" | "L3" | "L4";
+type LevelTab = "ALL" | "L1" | "L2" | "L3";
 
 interface StoreCatalogItem {
   manifest: PluginManifestV1;
@@ -68,7 +69,7 @@ interface UnifiedCard {
   author: string;
   version: string;
   oneLine: string;
-  level: "L1" | "L2" | "L3" | "L4";
+  level: "L1" | "L2" | "L3";
   installed: boolean;
   active: boolean;
   builtin?: boolean;
@@ -163,7 +164,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         author: p.author,
         version: p.version,
         oneLine: p.description,
-        level: "L2",
+        level: "L1",
         installed: true,
         active: p.id === activeNowPlayingId,
         builtin: p.builtin,
@@ -187,7 +188,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         author: p.author,
         version: p.version,
         oneLine: p.description,
-        level: isProvider ? "L4" : "L3",
+        level: isProvider ? "L3" : "L2",
         installed: true,
         active: mgr.isFeatureEnabled(p.id),
         builtin: p.builtin,
@@ -199,26 +200,8 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
       });
     }
 
-    for (const t of mgr.themes) {
-      installedIds.add(t.id);
-      cards.push({
-        id: t.id,
-        name: t.name,
-        author: t.author,
-        version: t.version,
-        oneLine: t.description,
-        level: "L1",
-        installed: true,
-        active: t.id === mgr.activeTheme.id,
-        builtin: t.builtin,
-        hasConfig: false,
-        gradient: themeGradient(t.tokens.bgBase, t.tokens.bgElevated, t.tokens.accent),
-        sourceName: t.builtin ? "官方内置" : "社区安装",
-      });
-    }
-
     for (const item of catalog) {
-      if (installedIds.has(item.manifest.id)) continue;
+      if (installedIds.has(item.manifest.id) || item.manifest.kind === "theme") continue;
       const m = item.manifest;
       cards.push({
         id: m.id,
@@ -226,7 +209,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         author: m.author,
         version: m.version,
         oneLine: m.description,
-        level: m.kind === "theme" ? "L1" : "L2",
+        level: "L1",
         installed: false,
         active: false,
         hasConfig: false,
@@ -258,10 +241,10 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     if (target) {
       const CustomPanel = featTarget?.configComponent;
       const kindLabel = slotTarget
-        ? "L2 界面插槽"
+        ? "L1 界面插槽"
         : featTarget?.category === "provider"
-          ? "L4 音源插件"
-          : "L3 功能插件";
+          ? "L3 音源插件"
+          : "L2 功能插件";
       return (
         <PluginConfigPage
           pluginId={target.id}
@@ -397,19 +380,18 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         {(
           [
             ["ALL", "全部分级"],
-            ["L1", "L1 主题"],
-            ["L2", "L2 界面"],
-            ["L3", "L3 功能"],
-            ["L4", "L4 音源"],
+            ["L1", "L1 界面"],
+            ["L2", "L2 功能"],
+            ["L3", "L3 音源"],
           ] as const
         ).map(([val, lbl]) => (
           <button
             key={val}
             type="button"
             onClick={() => setLevel(val)}
-            className={`ba-btn rounded-full px-3 py-1 transition ${
+            className={`ba-btn cursor-pointer rounded-full px-3 py-1 transition ${
               level === val
-                ? "bg-white/15 font-semibold text-white"
+                ? "ba-accent-solid font-semibold shadow-sm"
                 : "text-zinc-400 hover:text-zinc-100"
             }`}
           >
@@ -418,11 +400,13 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         ))}
       </div>
 
+      {(level === "ALL" || level === "L1") && scope !== "store" && <AccentColorRow />}
+
       {reloadPrompt !== null && (
         <div
           className={
-            "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-400/30 " +
-            "bg-sky-500/12 px-4 py-2.5 text-xs"
+            "ba-accent-soft flex flex-wrap items-center justify-between gap-3 rounded-2xl border " +
+            "px-4 py-2.5 text-xs"
           }
         >
           <span className="text-zinc-100">
@@ -431,7 +415,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="ba-btn shrink-0 rounded-full bg-sky-600 px-3.5 py-1.5 font-medium text-white hover:bg-sky-500"
+            className="ba-btn ba-accent-solid shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 font-medium"
           >
             立即刷新界面
           </button>
@@ -474,7 +458,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
 
                 <div className="mt-4 flex items-center justify-between gap-2">
                   {card.installed ? (
-                    card.level === "L3" || card.level === "L4" ? (
+                    card.level === "L2" || card.level === "L3" ? (
                       <CustomToggle
                         checked={card.active}
                         onChange={(next) => {
@@ -483,7 +467,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                         }}
                       />
                     ) : card.active ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-sky-400">
+                      <span className="ba-accent-text inline-flex items-center gap-1 text-xs font-medium">
                         <Check className="h-3.5 w-3.5" />
                         <span>当前使用中</span>
                       </span>
@@ -491,17 +475,12 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                       <button
                         type="button"
                         onClick={() => {
-                          if (card.level === "L1") {
-                            mgr.setActiveThemeId(card.id);
-                            onNotice(`已切换主题：${card.name}`);
-                          } else {
-                            mgr.setActiveSlotPlugin("nowPlaying", card.id);
-                            setReloadPrompt(card.name);
-                            onNotice(`已启用「${card.name}」`);
-                          }
+                          mgr.setActiveSlotPlugin("nowPlaying", card.id);
+                          setReloadPrompt(card.name);
+                          onNotice(`已启用「${card.name}」`);
                         }}
                         className={
-                          "ba-btn rounded-full bg-white/[0.09] px-3.5 py-1 text-xs " +
+                          "ba-btn cursor-pointer rounded-full bg-white/[0.09] px-3.5 py-1 text-xs " +
                           "text-zinc-200 hover:bg-white/[0.16]"
                         }
                       >
@@ -518,28 +497,12 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                         type="button"
                         onClick={() => setConfiguringId(card.id)}
                         className={
-                          "ba-btn flex items-center gap-1 rounded-full bg-white/[0.08] px-3 py-1.5 " +
+                          "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-white/[0.08] px-3 py-1.5 " +
                           "text-xs text-zinc-200 hover:bg-white/[0.16]"
                         }
                       >
                         <SlidersHorizontal className="h-3.5 w-3.5" />
                         <span>设置</span>
-                      </button>
-                    )}
-                    {card.installed && !card.builtin && card.level === "L1" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          mgr.removeCustomTheme(card.id);
-                          onNotice(`已卸载主题：${card.name}`);
-                        }}
-                        className={
-                          "flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 " +
-                          "hover:bg-rose-500/15 hover:text-rose-400"
-                        }
-                        title="卸载"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     )}
                     {!card.installed && card.storeManifest && (

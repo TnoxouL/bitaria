@@ -197,7 +197,7 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
     author: "BitAria Official",
     version: "1.1.0",
     description:
-      "运行在第四层 JS 沙箱的官方 QQ 音乐音源插件：支持手机 QQ 扫码登录、多源搜索聚合、直链解析与同步歌词。",
+      "运行在第三层（L3）JS 沙箱的官方 QQ 音乐音源插件：支持手机 QQ 扫码登录、多源搜索聚合、直链解析与同步歌词。",
     category: "provider",
     builtin: true,
     enabledByDefault: true,
