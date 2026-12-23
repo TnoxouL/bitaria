@@ -11,17 +11,49 @@ where
     Ok(opt.unwrap_or_default())
 }
 
+pub const DEFAULT_LEGACY_PROVIDER_ID: &str = "netease";
+
+fn default_legacy_provider_id() -> String {
+    DEFAULT_LEGACY_PROVIDER_ID.to_string()
+}
+
+pub fn format_resource_key(provider_id: &str, native_id: &str) -> String {
+    let clean_provider = provider_id.trim();
+    let provider = if clean_provider.is_empty() {
+        DEFAULT_LEGACY_PROVIDER_ID
+    } else {
+        clean_provider
+    };
+    format!("{provider}:{}", native_id.trim())
+}
+
+pub fn parse_resource_key(raw: &str) -> (String, String) {
+    let trimmed = raw.trim();
+    if let Some((provider, native)) = trimmed.split_once(':') {
+        let p = provider.trim();
+        let n = native.trim();
+        if !p.is_empty() && !n.is_empty() {
+            return (p.to_string(), n.to_string());
+        }
+    }
+    (DEFAULT_LEGACY_PROVIDER_ID.to_string(), trimmed.to_string())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderCapability {
     QrLogin,
+    OAuthLogin,
+    TokenLogin,
     Search,
     UserPlaylists,
     DailyRecommend,
     PersonalFm,
     CloudDisk,
     Podcast,
+    LrcLyric,
     WordByWordLyric,
+    Comments,
     Scrobble,
     OptionalUnblockReplacement,
 }
@@ -78,8 +110,29 @@ pub struct TrackSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DisplayTrackItem {
+    pub primary: TrackSummary,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub alternates: Vec<TrackSummary>,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub badges: Vec<String>,
+}
+
+impl DisplayTrackItem {
+    pub fn single(track: TrackSummary) -> Self {
+        Self {
+            primary: track,
+            alternates: Vec::new(),
+            badges: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaylistSummary {
     pub id: String,
+    #[serde(default = "default_legacy_provider_id")]
+    pub provider_id: String,
     pub title: String,
     pub cover_url: Option<String>,
     pub track_count: u32,
@@ -193,6 +246,8 @@ pub struct ListenTogetherSyncPlaylist {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlbumSummary {
     pub id: String,
+    #[serde(default = "default_legacy_provider_id")]
+    pub provider_id: String,
     pub title: String,
     #[serde(default, deserialize_with = "deserialize_null_default_vec")]
     pub artists: Vec<String>,
@@ -212,6 +267,8 @@ pub struct AlbumDetail {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtistSummary {
     pub id: String,
+    #[serde(default = "default_legacy_provider_id")]
+    pub provider_id: String,
     pub name: String,
     pub avatar_url: Option<String>,
     pub brief_desc: Option<String>,

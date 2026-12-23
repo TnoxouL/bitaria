@@ -5,21 +5,23 @@ pub mod error;
 pub mod local_library;
 mod playback_flow;
 pub mod preferences;
+pub mod providers;
 pub mod queue;
 
 pub use bitaria_protocol::{
     AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, AudioQualityTier, AuthSessionStatus,
     AuthoritativeStreamFormat, CommentFloorPage, CommentItem, CommentPage, CommentResourceType,
-    CommentSortOrder, HostOperatingState, ListenTogetherRoomInfo, ListenTogetherStatus,
-    ListenTogetherSyncPlaylist, ListenTogetherUser, LyricBundle, OutputRouteKind, PlayMode,
-    PlayableItem, PlaybackPhase, PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary,
-    ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
-    SampleBitDepth, SearchCategory, SearchPage, SignalPathSnapshot, SourceOriginTag,
-    TrackQualityOption, TrackSummary,
+    CommentSortOrder, DEFAULT_LEGACY_PROVIDER_ID, DisplayTrackItem, HostOperatingState,
+    ListenTogetherRoomInfo, ListenTogetherStatus, ListenTogetherSyncPlaylist, ListenTogetherUser,
+    LyricBundle, OutputRouteKind, PlayMode, PlayableItem, PlaybackPhase, PlaybackProgressSnapshot,
+    PlaylistDetail, PlaylistSummary, ProviderCapability, ProviderHandshake, QrLoginTicket,
+    QrPollState, ResolvedAudioStream, SampleBitDepth, SearchCategory, SearchPage,
+    SignalPathSnapshot, SourceOriginTag, TrackQualityOption, TrackSummary, format_resource_key,
+    parse_resource_key,
 };
 pub use bitaria_provider::{
-    CredentialVault, MemoryCredentialVault, NETEASE_PROVIDER_ID, PlatformCredentialVault,
-    ProviderLaunchConfig,
+    AudioSourceProvider, CredentialVault, MemoryCredentialVault, NETEASE_PROVIDER_ID,
+    PlatformCredentialVault, ProviderLaunchConfig, ProviderRegistry,
 };
 pub use config::{
     CoreConfig, DEFAULT_PROVIDER_TIMEOUT_SECS, DEFAULT_URL_EXPIRY_MARGIN_MS, PlaybackSettings,

@@ -9,11 +9,12 @@ pub use audio::{
 };
 pub use catalog::{
     AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, AuthSessionStatus, CommentFloorPage,
-    CommentItem, CommentPage, CommentResourceType, CommentSortOrder, HeaderPair,
-    ListenTogetherRoomInfo, ListenTogetherStatus, ListenTogetherSyncPlaylist, ListenTogetherUser,
-    LyricBundle, PlaylistDetail, PlaylistSummary, ProviderCapability, ProviderHandshake,
-    QrLoginTicket, QrPollState, ResolvedAudioStream, SearchCategory, SearchPage,
-    TrackQualityOption, TrackSummary,
+    CommentItem, CommentPage, CommentResourceType, CommentSortOrder, DEFAULT_LEGACY_PROVIDER_ID,
+    DisplayTrackItem, HeaderPair, ListenTogetherRoomInfo, ListenTogetherStatus,
+    ListenTogetherSyncPlaylist, ListenTogetherUser, LyricBundle, PlaylistDetail, PlaylistSummary,
+    ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
+    SearchCategory, SearchPage, TrackQualityOption, TrackSummary, format_resource_key,
+    parse_resource_key,
 };
 pub use jsonrpc::{
     JSONRPC_VERSION, JsonRpcErrorCode, JsonRpcErrorPayload, JsonRpcFrameError, JsonRpcRequest,

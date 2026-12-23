@@ -10,7 +10,7 @@ use bitaria_protocol::{
     PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary, ProviderHandshake, QrLoginTicket,
     QrPollState, SearchCategory, SearchPage, TrackSummary,
 };
-use bitaria_provider::NeteaseProviderClient;
+use bitaria_provider::{AudioSourceProvider, NeteaseProviderClient, ProviderRegistry};
 use bitaria_session::PlaybackSessionController;
 
 use crate::config::{CoreConfig, PlaybackSettings};
@@ -115,6 +115,8 @@ impl BitAriaCore {
             NeteaseProviderClient::new(config.provider_launch, config.vault)
                 .with_default_timeout(config.provider_timeout),
         );
+        let registry = Arc::new(ProviderRegistry::new());
+        let _ = registry.register(Arc::clone(&provider) as Arc<dyn AudioSourceProvider>);
         let state = Arc::new(Mutex::new(CoreState {
             queue: restored_queue,
             current_index: restored_index,
@@ -139,7 +141,7 @@ impl BitAriaCore {
         let coordinator_stop = Arc::new(AtomicBool::new(false));
         let session_rx = session.subscribe();
 
-        let coord_provider = Arc::clone(&provider);
+        let coord_registry = Arc::clone(&registry);
         let coord_session = session.clone();
         let coord_state = Arc::clone(&state);
         let coord_hub = Arc::clone(&hub);
@@ -151,7 +153,7 @@ impl BitAriaCore {
                 run_coordinator(
                     session_rx,
                     coord_stop,
-                    coord_provider,
+                    coord_registry,
                     coord_session,
                     coord_state,
                     coord_hub,
@@ -162,6 +164,7 @@ impl BitAriaCore {
         Ok(Self {
             inner: Arc::new(CoreInner {
                 provider,
+                registry,
                 session,
                 state,
                 hub,
@@ -220,7 +223,11 @@ impl BitAriaCore {
             .clone()
     }
 
-    pub(crate) fn persist_and_emit_settings(&self, out: &PlaybackSettings, pref_path: Option<PathBuf>) {
+    pub(crate) fn persist_and_emit_settings(
+        &self,
+        out: &PlaybackSettings,
+        pref_path: Option<PathBuf>,
+    ) {
         if let Some(path) = pref_path
             && let Err(err) = save_preferences(&path, out)
         {
@@ -283,7 +290,7 @@ impl BitAriaCore {
                 let was_paused = matches!(snap.phase, PlaybackPhase::Paused);
                 let resume_ms = snap.position_ms;
                 match load_index_into_session(
-                    &self.inner.provider,
+                    &self.inner.registry,
                     &self.inner.session,
                     &self.inner.state,
                     &self.inner.hub,
@@ -742,7 +749,7 @@ impl BitAriaCore {
         };
 
         load_index_into_session(
-            &self.inner.provider,
+            &self.inner.registry,
             &self.inner.session,
             &self.inner.state,
             &self.inner.hub,
@@ -790,7 +797,7 @@ impl BitAriaCore {
     pub fn resume(&self) -> Result<PlaybackProgressSnapshot, CoreError> {
         if let Some((index, item, queue_len, pos_ms)) = self.restored_pending_track(None) {
             load_index_into_session(
-                &self.inner.provider,
+                &self.inner.registry,
                 &self.inner.session,
                 &self.inner.state,
                 &self.inner.hub,
@@ -803,7 +810,7 @@ impl BitAriaCore {
         }
         if let Some((index, item, queue_len, pos_ms)) = self.expired_current_track(None) {
             load_index_into_session(
-                &self.inner.provider,
+                &self.inner.registry,
                 &self.inner.session,
                 &self.inner.state,
                 &self.inner.hub,
@@ -825,7 +832,7 @@ impl BitAriaCore {
     pub fn seek(&self, target_ms: u64) -> Result<PlaybackProgressSnapshot, CoreError> {
         if let Some((index, item, queue_len, _)) = self.restored_pending_track(Some(target_ms)) {
             load_index_into_session(
-                &self.inner.provider,
+                &self.inner.registry,
                 &self.inner.session,
                 &self.inner.state,
                 &self.inner.hub,
@@ -838,7 +845,7 @@ impl BitAriaCore {
         }
         if let Some((index, item, queue_len, _)) = self.expired_current_track(Some(target_ms)) {
             load_index_into_session(
-                &self.inner.provider,
+                &self.inner.registry,
                 &self.inner.session,
                 &self.inner.state,
                 &self.inner.hub,
@@ -874,7 +881,7 @@ impl BitAriaCore {
                 };
                 if let Some((index, item, queue_len)) = maybe_current {
                     load_index_into_session(
-                        &self.inner.provider,
+                        &self.inner.registry,
                         &self.inner.session,
                         &self.inner.state,
                         &self.inner.hub,

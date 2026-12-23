@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bitaria_protocol::PlayableItem;
-use bitaria_provider::NeteaseProviderClient;
+use bitaria_protocol::{DEFAULT_LEGACY_PROVIDER_ID, PlayableItem};
+use bitaria_provider::{NeteaseProviderClient, ProviderRegistry};
 use bitaria_session::{
     PlaybackSessionController, SessionEvent, SessionMediaSource, StreamCacheSpec,
 };
@@ -83,6 +83,7 @@ impl CoreEventHub {
 
 pub(crate) struct CoreInner {
     pub(crate) provider: Arc<NeteaseProviderClient>,
+    pub(crate) registry: Arc<ProviderRegistry>,
     pub(crate) session: PlaybackSessionController,
     pub(crate) state: Arc<Mutex<CoreState>>,
     pub(crate) hub: Arc<CoreEventHub>,
@@ -167,7 +168,7 @@ pub(crate) fn maybe_persist_playback_progress(state: &Mutex<CoreState>, position
 }
 
 pub(crate) fn resolve_source_for_item(
-    provider: &NeteaseProviderClient,
+    registry: &ProviderRegistry,
     item: &PlayableItem,
     settings: &PlaybackSettings,
     ffmpeg_bin: Option<&PathBuf>,
@@ -180,7 +181,13 @@ pub(crate) fn resolve_source_for_item(
             Ok((source, None))
         }
         PlayableItem::ProviderTrack { track } => {
-            let stream = provider.resolve_stream(
+            let pid = if track.provider_id.trim().is_empty() {
+                DEFAULT_LEGACY_PROVIDER_ID
+            } else {
+                track.provider_id.trim()
+            };
+            let stream = registry.resolve_stream(
+                pid,
                 &track.id,
                 settings.quality_tier,
                 settings.allow_unblock,
@@ -188,7 +195,7 @@ pub(crate) fn resolve_source_for_item(
             let expires_at = stream.expires_at_unix_ms;
             let cache_spec = audio_cache_dir.map(|dir| StreamCacheSpec {
                 cache_dir: dir.clone(),
-                cache_key: format!("ncm_{}_{:?}", track.id, settings.quality_tier)
+                cache_key: format!("{pid}_{}_{:?}", track.id, settings.quality_tier)
                     .to_ascii_lowercase(),
                 max_bytes: u64::from(settings.audio_cache_max_mb)
                     .saturating_mul(1024)
@@ -204,7 +211,7 @@ pub(crate) fn resolve_source_for_item(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn load_index_into_session(
-    provider: &NeteaseProviderClient,
+    registry: &ProviderRegistry,
     session: &PlaybackSessionController,
     state: &Mutex<CoreState>,
     hub: &CoreEventHub,
@@ -222,7 +229,7 @@ pub(crate) fn load_index_into_session(
         )
     };
     let (source, expires_at) = resolve_source_for_item(
-        provider,
+        registry,
         &item,
         &settings,
         ffmpeg_bin.as_ref(),
@@ -259,7 +266,7 @@ pub(crate) fn load_index_into_session(
 pub(crate) fn run_coordinator(
     rx: Receiver<SessionEvent>,
     stop_flag: Arc<AtomicBool>,
-    provider: Arc<NeteaseProviderClient>,
+    registry: Arc<ProviderRegistry>,
     session: PlaybackSessionController,
     state: Arc<Mutex<CoreState>>,
     hub: Arc<CoreEventHub>,
@@ -284,7 +291,7 @@ pub(crate) fn run_coordinator(
                 hub.publish(CoreEvent::Progress { snapshot });
             }
             SessionEvent::PreloadWindowReached { .. } => {
-                handle_preload_window(&provider, &session, &state, &hub);
+                handle_preload_window(&registry, &session, &state, &hub);
             }
             SessionEvent::TrackTransitioned {
                 item, signal_path, ..
@@ -347,7 +354,7 @@ pub(crate) fn run_coordinator(
                 };
                 if let Some((next_idx, next_item, queue_len)) = maybe_next
                     && let Err(err) = load_index_into_session(
-                        &provider, &session, &state, &hub, next_idx, next_item, queue_len, None,
+                        &registry, &session, &state, &hub, next_idx, next_item, queue_len, None,
                     )
                 {
                     hub.publish(CoreEvent::CoreError {
@@ -361,7 +368,7 @@ pub(crate) fn run_coordinator(
                 message,
             } => {
                 if is_http_forbidden
-                    && try_recover_forbidden_stream(&provider, &session, &state, &hub, position_ms)
+                    && try_recover_forbidden_stream(&registry, &session, &state, &hub, position_ms)
                 {
                     continue;
                 }
@@ -372,7 +379,7 @@ pub(crate) fn run_coordinator(
 }
 
 fn handle_preload_window(
-    provider: &NeteaseProviderClient,
+    registry: &ProviderRegistry,
     session: &PlaybackSessionController,
     state: &Mutex<CoreState>,
     hub: &CoreEventHub,
@@ -410,7 +417,7 @@ fn handle_preload_window(
     };
 
     match resolve_source_for_item(
-        provider,
+        registry,
         &next_item,
         &settings,
         ffmpeg_bin.as_ref(),
@@ -444,7 +451,7 @@ fn handle_preload_window(
 }
 
 fn try_recover_forbidden_stream(
-    provider: &NeteaseProviderClient,
+    registry: &ProviderRegistry,
     session: &PlaybackSessionController,
     state: &Mutex<CoreState>,
     hub: &CoreEventHub,
@@ -473,7 +480,7 @@ fn try_recover_forbidden_stream(
     };
 
     match load_index_into_session(
-        provider,
+        registry,
         session,
         state,
         hub,

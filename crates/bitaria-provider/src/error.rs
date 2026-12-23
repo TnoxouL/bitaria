@@ -67,6 +67,13 @@ pub enum ProviderHostError {
     ProviderIdMismatch { expected: String, actual: String },
     #[error("provider host has been shut down")]
     HostShutDown,
+    #[error("audio source provider not registered: {0}")]
+    ProviderNotFound(String),
+    #[error("provider {provider_id} does not support capability: {capability}")]
+    UnsupportedCapability {
+        provider_id: String,
+        capability: &'static str,
+    },
 }
 
 impl ProviderHostError {
