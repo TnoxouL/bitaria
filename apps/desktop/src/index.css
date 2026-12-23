@@ -78,6 +78,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.overflow-y-auto {
+  scrollbar-gutter: stable;
+}
+
+.overflow-y-auto.no-scrollbar {
+  scrollbar-gutter: auto;
+}
+
 .surface-card {
   background-color: #111114;
   border: 1px solid rgba(255, 255, 255, 0.08);
