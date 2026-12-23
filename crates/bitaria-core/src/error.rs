@@ -14,6 +14,8 @@ pub enum CoreError {
     EmptyQueue,
     #[error("invalid local file path: {0}")]
     InvalidPath(String),
+    #[error("storage error: {0}")]
+    Storage(String),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 }
