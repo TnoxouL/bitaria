@@ -158,7 +158,7 @@ jobs:
           - [64位(常用)](${BASE}/BitAria-${VERSION}-windows-x64-setup.exe) | [便携版](${BASE}/BitAria-${VERSION}-windows-x64-portable.zip)
 
           ### macOS
-          - [Apple M芯片](${BASE}/BitAria-${VERSION}-macos-aarch64.dmg)
+          - [Apple M芯片](${BASE}/BitAria-${VERSION}-macos-arm64.dmg)
 
           ### Linux
           #### DEB包(Debian / Ubuntu系) 使用 \`sudo apt install ./文件名.deb\` 安装

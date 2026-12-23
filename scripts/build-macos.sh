@@ -3,10 +3,12 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_VERSION="${1:-0.1.0-beta.3}"
-ARCH="${MACOS_ARCH:-$(uname -m)}"
+RAW_ARCH="${MACOS_ARCH:-$(uname -m)}"
+ARCH="arm64"
 GOARCH="arm64"
 RUST_TARGET="aarch64-apple-darwin"
-if [[ "${ARCH}" == "x86_64" ]]; then
+if [[ "${RAW_ARCH}" == "x86_64" ]]; then
+  ARCH="x86_64"
   GOARCH="amd64"
   RUST_TARGET="x86_64-apple-darwin"
 fi
