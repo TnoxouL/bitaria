@@ -314,6 +314,26 @@ export interface StoragePathsInfo {
   audio_cache_bytes: number;
 }
 
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  release_name: string;
+  release_url: string;
+  download_url: string;
+  asset_name: string | null;
+  published_at: string | null;
+  release_notes: string;
+}
+
+export interface AudioProviderStatus {
+  provider_id: string;
+  display_name: string;
+  enabled: boolean;
+  is_primary: boolean;
+  has_cookie: boolean;
+}
+
 export interface DownloadDirChangeResult {
   download_dir: string;
   migrated_files: number;

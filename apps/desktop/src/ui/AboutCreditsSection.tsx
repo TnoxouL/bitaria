@@ -1,8 +1,19 @@
 import { useState } from "react";
-import { ChevronDown, ExternalLink, FolderOpen, GitBranch, Scale, Tag } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  GitBranch,
+  Loader2,
+  RefreshCw,
+  Scale,
+} from "lucide-react";
 import pkg from "../../package.json";
+import { bitariaApi } from "../api";
 import { BitAriaLogo } from "./BitAriaLogo";
-import type { StoragePathsInfo } from "../types";
+import type { StoragePathsInfo, UpdateCheckResult } from "../types";
 
 const REPO_URL = "https://github.com/TnoxouL/bitaria";
 const RELEASES_URL = "https://github.com/TnoxouL/bitaria/releases";
@@ -19,6 +30,23 @@ const CREDITS = [
 
 export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePathsInfo | null }) {
   const [showPaths, setShowPaths] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const result = await bitariaApi.checkForUpdates();
+      setUpdateResult(result);
+    } catch (err) {
+      setUpdateResult(null);
+      setUpdateError(String(err));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   return (
     <div className="space-y-4 text-xs">
@@ -62,18 +90,23 @@ export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePaths
               <GitBranch className="h-3.5 w-3.5" />
               <span>GitHub</span>
             </a>
-            <a
-              href={RELEASES_URL}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              disabled={checkingUpdate}
+              onClick={() => void handleCheckUpdate()}
               className={
-                "ba-btn inline-flex items-center gap-1.5 rounded-full border border-white/10 " +
-                "bg-white/[0.06] px-3.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.12]"
+                "ba-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full border " +
+                "border-sky-400/30 bg-sky-500/15 px-3.5 py-1.5 text-xs text-sky-300 " +
+                "hover:bg-sky-500/25 disabled:cursor-wait disabled:opacity-60"
               }
             >
-              <Tag className="h-3.5 w-3.5" />
-              <span>检查更新</span>
-            </a>
+              {checkingUpdate ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              <span>{checkingUpdate ? "检查中..." : "检查更新"}</span>
+            </button>
             <a
               href={ISSUES_URL}
               target="_blank"
@@ -88,6 +121,98 @@ export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePaths
             </a>
           </div>
         </div>
+
+        {updateError && (
+          <div
+            className={
+              "mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border " +
+              "border-amber-400/25 bg-amber-500/10 px-3.5 py-2.5 text-amber-200"
+            }
+          >
+            <span className="min-w-0 flex-1 break-all">{updateError}</span>
+            <a
+              href={RELEASES_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="shrink-0 text-sky-400 hover:underline"
+            >
+              前往 Releases
+            </a>
+          </div>
+        )}
+
+        {updateResult && !updateResult.has_update && (
+          <div
+            className={
+              "mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border " +
+              "border-emerald-400/25 bg-emerald-500/10 px-3.5 py-2.5 text-emerald-200"
+            }
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              <span>
+                当前已是最新版本（本地 v{updateResult.current_version}，GitHub 最新 v
+                {updateResult.latest_version}）
+              </span>
+            </div>
+            <a
+              href={updateResult.release_url}
+              target="_blank"
+              rel="noreferrer"
+              className="shrink-0 text-emerald-300 hover:underline"
+            >
+              查看发布页
+            </a>
+          </div>
+        )}
+
+        {updateResult && updateResult.has_update && (
+          <div
+            className={
+              "mt-4 space-y-2.5 rounded-xl border border-sky-400/30 bg-sky-500/10 px-4 py-3"
+            }
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-sky-200">
+                  发现新版本 v{updateResult.latest_version}
+                </span>
+                {updateResult.published_at && (
+                  <span className="font-mono text-[11px] text-zinc-400">
+                    {updateResult.published_at.slice(0, 10)}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={updateResult.download_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={
+                    "ba-btn inline-flex items-center gap-1.5 rounded-full bg-sky-500 " +
+                    "px-3 py-1 text-[11px] font-medium text-white hover:bg-sky-400"
+                  }
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>下载安装包</span>
+                </a>
+                <a
+                  href={updateResult.release_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] text-sky-300 hover:underline"
+                >
+                  更新日志
+                </a>
+              </div>
+            </div>
+            {updateResult.asset_name && (
+              <div className="font-mono text-[11px] text-zinc-400">
+                推荐包：{updateResult.asset_name}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mt-5 divide-y divide-white/[0.06] border-t border-white/[0.06] pt-2">
           <div className="flex items-center justify-between py-2.5">

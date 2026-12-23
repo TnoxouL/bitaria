@@ -1,10 +1,13 @@
 import { useEffect, useRef } from "react";
+import { bitariaApi } from "../api";
 import { writeSourceManagerPrefs } from "../utils/providerBadges";
 import type { FeaturePluginDefinition, FeaturePluginRuntimeProps } from "./sdk";
 
 function SourceManagerRuntime({ settings }: FeaturePluginRuntimeProps) {
   const primaryProvider =
     typeof settings.primaryProvider === "string" ? settings.primaryProvider : "netease";
+  const enableQqProvider = settings.enableQqProvider !== false;
+  const qqCookie = typeof settings.qqCookie === "string" ? settings.qqCookie : "";
   const showSupplementBadge = settings.showSupplementBadge !== false;
   const enableDedupHook = settings.enableDedupHook !== false;
   const enableQualityFirstHook = settings.enableQualityFirstHook !== false;
@@ -25,6 +28,13 @@ function SourceManagerRuntime({ settings }: FeaturePluginRuntimeProps) {
     enableQualityFirstHook,
     enableFallbackHook,
   ]);
+
+  useEffect(() => {
+    void bitariaApi
+      .setQqProviderEnabled(enableQqProvider, qqCookie)
+      .then(() => bitariaApi.setPrimaryAudioProvider(primaryProvider))
+      .catch(() => {});
+  }, [enableQqProvider, qqCookie, primaryProvider]);
 
   return null;
 }
@@ -179,10 +189,28 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
         kind: "select",
         options: [
           { value: "netease", label: "网易云音乐（默认）" },
+          { value: "qqmusic", label: "QQ 音乐（官方 JS 音源）" },
           { value: "local", label: "本地无损曲库" },
           { value: "subsonic", label: "Navidrome / OpenSubsonic" },
         ],
         defaultValue: "netease",
+      },
+      {
+        key: "enableQqProvider",
+        label: "启用 QQ 音乐官方音源插件（JS 沙箱）",
+        description:
+          "启用后在顶栏搜索中自动聚合 QQ 音乐曲目并展示极淡轻标，点击即可直接解析播放与加载歌词",
+        kind: "toggle",
+        defaultValue: true,
+      },
+      {
+        key: "qqCookie",
+        label: "QQ 音乐 Cookie（选填，用于 VIP / 无损音质）",
+        description:
+          "留空即可搜索并播放免费音源；填入已登录网页版 Cookie 后可优先解析 FLAC/320k，仅存本地加密库",
+        placeholder: "uin=...; qm_keyst=...",
+        kind: "text",
+        defaultValue: "",
       },
       {
         key: "showSupplementBadge",

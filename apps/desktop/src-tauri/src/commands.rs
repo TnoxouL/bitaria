@@ -167,6 +167,9 @@ pub async fn search_catalog(
 ) -> Result<SearchPage, String> {
     let core = state.core.clone();
     run_core(core, move |c| {
+        if matches!(category, SearchCategory::Track) && c.list_provider_ids().len() > 1 {
+            return Ok(c.search_across_providers(&keywords, category, limit, offset));
+        }
         c.search(&keywords, category, limit, offset)
             .map_err(|e| e.to_string())
     })

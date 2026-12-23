@@ -1,0 +1,190 @@
+use std::process::Command;
+
+use serde::{Deserialize, Serialize};
+
+const LATEST_RELEASE_API: &str = "https://api.github.com/repos/TnoxouL/bitaria/releases/latest";
+const FALLBACK_RELEASES_URL: &str = "https://github.com/TnoxouL/bitaria/releases";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateCheckResult {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub release_name: String,
+    pub release_url: String,
+    pub download_url: String,
+    pub asset_name: Option<String>,
+    pub published_at: Option<String>,
+    pub release_notes: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct GithubAsset {
+    name: String,
+    browser_download_url: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct GithubRelease {
+    tag_name: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    html_url: Option<String>,
+    #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    assets: Vec<GithubAsset>,
+}
+
+fn parse_semver_key(raw: &str) -> (u64, u64, u64, u8, String) {
+    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    let (core, pre) = match trimmed.split_once('-') {
+        Some((c, p)) => (c, p.to_string()),
+        None => (trimmed, String::new()),
+    };
+    let mut parts = core.split('.');
+    let major = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let minor = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let patch = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let stability = if pre.is_empty() { 1 } else { 0 };
+    (major, minor, patch, stability, pre)
+}
+
+fn is_newer_version(latest: &str, current: &str) -> bool {
+    parse_semver_key(latest) > parse_semver_key(current)
+}
+
+fn pick_recommended_asset(assets: &[GithubAsset]) -> Option<&GithubAsset> {
+    let find_by = |predicate: &dyn Fn(&str) -> bool| {
+        assets
+            .iter()
+            .find(|a| predicate(&a.name.to_ascii_lowercase()))
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        return find_by(&|n| n.ends_with("-setup.exe"))
+            .or_else(|| find_by(&|n| n.ends_with(".exe")))
+            .or_else(|| find_by(&|n| n.contains("windows") && n.ends_with(".zip")));
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        #[cfg(target_arch = "aarch64")]
+        let preferred = find_by(&|n| n.contains("arm64") && n.ends_with(".dmg"))
+            .or_else(|| find_by(&|n| n.contains("aarch64") && n.ends_with(".dmg")));
+        #[cfg(not(target_arch = "aarch64"))]
+        let preferred = find_by(&|n| {
+            (n.contains("x64") || n.contains("x86_64") || n.contains("intel"))
+                && n.ends_with(".dmg")
+        });
+        return preferred.or_else(|| find_by(&|n| n.ends_with(".dmg")));
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        return find_by(&|n| n.ends_with(".appimage"))
+            .or_else(|| find_by(&|n| n.ends_with(".deb")))
+            .or_else(|| find_by(&|n| n.ends_with(".rpm")))
+            .or_else(|| find_by(&|n| n.ends_with(".pkg.tar.zst")));
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        let _ = find_by;
+        None
+    }
+}
+
+fn fetch_latest_release_json() -> Result<String, String> {
+    #[cfg(windows)]
+    let curl_bin = "curl.exe";
+    #[cfg(not(windows))]
+    let curl_bin = "curl";
+
+    let mut cmd = Command::new(curl_bin);
+    cmd.args([
+        "-fsSL",
+        "--max-time",
+        "10",
+        "-H",
+        "Accept: application/vnd.github+json",
+        "-H",
+        &format!("User-Agent: BitAria/{}", env!("CARGO_PKG_VERSION")),
+        LATEST_RELEASE_API,
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+
+    let output = cmd
+        .output()
+        .map_err(|err| format!("无法调用网络请求工具：{err}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if stderr.is_empty() {
+            "连接 GitHub 获取最新版本失败，请检查网络连接".to_string()
+        } else {
+            format!("获取最新版本失败：{stderr}")
+        });
+    }
+    String::from_utf8(output.stdout).map_err(|err| format!("响应编码无效：{err}"))
+}
+
+#[tauri::command]
+pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let raw = fetch_latest_release_json()?;
+        let release: GithubRelease =
+            serde_json::from_str(&raw).map_err(|err| format!("解析版本信息失败：{err}"))?;
+        let current_version = env!("CARGO_PKG_VERSION").to_string();
+        let latest_version = release
+            .tag_name
+            .trim()
+            .trim_start_matches(['v', 'V'])
+            .to_string();
+        let has_update = is_newer_version(&latest_version, &current_version);
+        let release_url = release
+            .html_url
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| FALLBACK_RELEASES_URL.to_string());
+        let picked = pick_recommended_asset(&release.assets);
+        let download_url = picked
+            .map(|a| a.browser_download_url.clone())
+            .unwrap_or_else(|| release_url.clone());
+        let asset_name = picked.map(|a| a.name.clone());
+        let release_name = release
+            .name
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| format!("BitAria v{latest_version}"));
+        let release_notes = release.body.unwrap_or_default().trim().to_string();
+
+        Ok(UpdateCheckResult {
+            current_version,
+            latest_version,
+            has_update,
+            release_name,
+            release_url,
+            download_url,
+            asset_name,
+            published_at: release.published_at,
+            release_notes,
+        })
+    })
+    .await
+    .map_err(|err| format!("检查更新任务异常：{err}"))?
+}

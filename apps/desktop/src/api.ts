@@ -4,6 +4,7 @@ import type {
   AlbumDetail,
   ArtistDetail,
   AudioAssociationStatus,
+  AudioProviderStatus,
   AudioQualityTier,
   AuthSessionStatus,
   CommentFloorPage,
@@ -34,6 +35,7 @@ import type {
   StoragePathsInfo,
   TrackQualityOption,
   TrackSummary,
+  UpdateCheckResult,
 } from "./types";
 
 export function subscribeCoreEvents(handler: (event: CoreEvent) => void): Promise<UnlistenFn> {
@@ -289,4 +291,13 @@ export const bitariaApi = {
   getAudioAssociations: (): Promise<AudioAssociationStatus> => invoke("get_audio_associations"),
   setAudioAssociations: (extensions: string[]): Promise<AudioAssociationStatus> =>
     invoke("set_audio_associations", { extensions }),
+  checkForUpdates: (): Promise<UpdateCheckResult> => invoke("check_for_updates"),
+  listAudioProviders: (): Promise<AudioProviderStatus[]> => invoke("list_audio_providers"),
+  setQqProviderEnabled: (
+    enabled: boolean,
+    cookie?: string | null,
+  ): Promise<AudioProviderStatus[]> =>
+    invoke("set_qq_provider_enabled", { enabled, cookie: cookie ?? null }),
+  setPrimaryAudioProvider: (providerId: string): Promise<AudioProviderStatus[]> =>
+    invoke("set_primary_audio_provider", { providerId }),
 };

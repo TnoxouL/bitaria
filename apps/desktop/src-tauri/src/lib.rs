@@ -5,9 +5,11 @@ mod media_keys;
 mod mpris;
 #[cfg(target_os = "macos")]
 mod now_playing;
+mod provider_commands;
 mod smtc;
 mod storage_commands;
 mod tray;
+mod updater_commands;
 #[cfg(windows)]
 mod win_frame;
 mod window_commands;
@@ -188,10 +190,11 @@ pub fn run() {
                             .file_stem()
                             .and_then(|s| s.to_str())
                             .map(ToOwned::to_owned);
-                        let _ = setup_cli_core.play_item_now(bitaria_core::PlayableItem::LocalFile {
-                            path: first_path.to_string_lossy().to_string(),
-                            title,
-                        });
+                        let _ =
+                            setup_cli_core.play_item_now(bitaria_core::PlayableItem::LocalFile {
+                                path: first_path.to_string_lossy().to_string(),
+                                title,
+                            });
                     });
             }
             let handle = app.handle().clone();
@@ -313,6 +316,10 @@ pub fn run() {
             storage_commands::fetch_image_data_url,
             audio_assoc::get_audio_associations,
             audio_assoc::set_audio_associations,
+            updater_commands::check_for_updates,
+            provider_commands::list_audio_providers,
+            provider_commands::set_qq_provider_enabled,
+            provider_commands::set_primary_audio_provider,
         ])
         .build(tauri::generate_context!())
         .expect("build BitAria desktop application");
