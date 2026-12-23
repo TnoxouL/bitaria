@@ -2,6 +2,8 @@ mod commands;
 mod media_keys;
 #[cfg(target_os = "linux")]
 mod mpris;
+#[cfg(target_os = "macos")]
+mod now_playing;
 mod smtc;
 mod storage_commands;
 mod tray;
@@ -58,7 +60,7 @@ pub fn run() {
                     let ctrl = SmtcController::new(hwnd.0 as isize, setup_core.clone());
                     *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
                 }
-                #[cfg(target_os = "linux")]
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
                 {
                     let ctrl = SmtcController::new(0, setup_core.clone());
                     *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);

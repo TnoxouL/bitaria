@@ -187,6 +187,8 @@ export function SignalPathBar({
   }
 
   const hasVip = auth?.logged_in === true && auth.vip_type !== null && auth.vip_type > 0;
+  const isMacOs =
+    typeof navigator !== "undefined" && /Mac|Darwin/i.test(navigator.platform || navigator.userAgent);
 
   return (
     <header
@@ -202,7 +204,8 @@ export function SignalPathBar({
         }
       }}
       className={
-        "z-50 flex h-14 shrink-0 select-none items-center justify-between gap-3 pl-5 pr-2 " +
+        "z-50 flex h-14 shrink-0 select-none items-center justify-between gap-3 " +
+        `${isMacOs ? "pl-20 pr-3" : "pl-5 pr-2"} ` +
         "transition-colors duration-300 [transition-timing-function:var(--ba-ease-s)] " +
         (nowPlayingOpen
           ? `${isLight ? "" : "preserve-light-text "}fixed inset-x-0 top-0 border-b border-transparent bg-transparent`
@@ -467,32 +470,34 @@ export function SignalPathBar({
           <Settings className="h-4 w-4" />
         </button>
 
-        <div className="ml-1 flex items-center gap-0.5 pl-1">
-          <button
-            type="button"
-            title="最小化"
-            onClick={() => void bitariaApi.windowMinimize()}
-            className="flex h-7 w-8 items-center justify-center rounded text-zinc-400 hover:bg-white/10"
-          >
-            <Minus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title={isMaximized ? "还原窗口" : "最大化"}
-            onClick={() => void bitariaApi.windowToggleMaximize().then(setIsMaximized).catch(() => {})}
-            className="flex h-7 w-8 items-center justify-center rounded text-zinc-400 hover:bg-white/10"
-          >
-            <Square className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            title="关闭"
-            onClick={() => void bitariaApi.windowClose()}
-            className="flex h-7 w-8 items-center justify-center rounded text-zinc-400 hover:bg-rose-600"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        {!isMacOs && (
+          <div className="ml-1 flex items-center gap-0.5 pl-1">
+            <button
+              type="button"
+              title="最小化"
+              onClick={() => void bitariaApi.windowMinimize()}
+              className="flex h-7 w-8 items-center justify-center rounded text-zinc-400 hover:bg-white/10"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              title={isMaximized ? "还原窗口" : "最大化"}
+              onClick={() => void bitariaApi.windowToggleMaximize().then(setIsMaximized).catch(() => {})}
+              className="flex h-7 w-8 items-center justify-center rounded text-zinc-400 hover:bg-white/10"
+            >
+              <Square className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              title="关闭"
+              onClick={() => void bitariaApi.windowClose()}
+              className="flex h-7 w-8 items-center justify-center rounded text-zinc-400 hover:bg-rose-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

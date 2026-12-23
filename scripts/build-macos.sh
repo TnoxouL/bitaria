@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_VERSION="${1:-0.1.0-beta.3}"
+ARCH="${MACOS_ARCH:-$(uname -m)}"
+GOARCH="arm64"
+RUST_TARGET="aarch64-apple-darwin"
+if [[ "${ARCH}" == "x86_64" ]]; then
+  GOARCH="amd64"
+  RUST_TARGET="x86_64-apple-darwin"
+fi
+
+STAGE_DIR="${ROOT_DIR}/dist/macos-stage"
+APP_BUNDLE="${STAGE_DIR}/BitAria.app"
+RELEASE_DIR="${ROOT_DIR}/dist/release"
+DMG_OUT="${RELEASE_DIR}/BitAria-${APP_VERSION}-macos-${ARCH}.dmg"
+
+mkdir -p "${STAGE_DIR}" "${RELEASE_DIR}"
+
+echo "[1/4] Building macOS Go sidecar (${GOARCH})..."
+(
+  cd "${ROOT_DIR}/sidecars/bitaria-ncm-bridge"
+  GOOS=darwin GOARCH="${GOARCH}" CGO_ENABLED=0 \
+    go build -trimpath -ldflags="-s -w" \
+    -o "${STAGE_DIR}/bitaria-ncm-bridge" \
+    ./cmd/bitaria-ncm-bridge
+)
+
+echo "[2/4] Building desktop frontend bundle..."
+(
+  cd "${ROOT_DIR}/apps/desktop"
+  pnpm build
+)
+
+echo "[3/4] Building macOS Tauri release binary (${RUST_TARGET})..."
+(
+  cd "${ROOT_DIR}"
+  cargo build \
+    --manifest-path "${ROOT_DIR}/apps/desktop/src-tauri/Cargo.toml" \
+    --release \
+    --features custom-protocol \
+    --target "${RUST_TARGET}"
+)
+
+BIN_PATH="${ROOT_DIR}/apps/desktop/src-tauri/target/${RUST_TARGET}/release/bitaria"
+
+echo "[4/4] Assembling BitAria.app and .dmg image..."
+rm -rf "${APP_BUNDLE}"
+mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
+
+install -m 755 "${BIN_PATH}" "${APP_BUNDLE}/Contents/MacOS/bitaria"
+install -m 755 "${STAGE_DIR}/bitaria-ncm-bridge" "${APP_BUNDLE}/Contents/MacOS/bitaria-ncm-bridge"
+install -m 644 "${ROOT_DIR}/apps/desktop/src-tauri/icons/128x128.png" "${APP_BUNDLE}/Contents/Resources/icon.png"
+install -m 644 "${ROOT_DIR}/LICENSE" "${APP_BUNDLE}/Contents/Resources/LICENSE"
+
+cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>BitAria</string>
+  <key>CFBundleDisplayName</key><string>BitAria</string>
+  <key>CFBundleIdentifier</key><string>io.bitaria.desktop</string>
+  <key>CFBundleVersion</key><string>${APP_VERSION}</string>
+  <key>CFBundleShortVersionString</key><string>${APP_VERSION}</string>
+  <key>CFBundleExecutable</key><string>bitaria</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+EOF
+
+if [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
+  codesign --force --deep --options runtime --sign "${APPLE_SIGNING_IDENTITY}" "${APP_BUNDLE}"
+fi
+
+rm -f "${DMG_OUT}"
+hdiutil create -volname "BitAria" -srcfolder "${APP_BUNDLE}" -ov -format UDZO "${DMG_OUT}"
+ls -lh "${DMG_OUT}"

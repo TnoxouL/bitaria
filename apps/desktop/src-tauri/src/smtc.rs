@@ -307,7 +307,43 @@ mod platform {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+mod platform {
+    use bitaria_core::{BitAriaCore, PlayableItem, PlaybackPhase};
+
+    use crate::now_playing::MacOsNowPlayingController;
+
+    pub struct SmtcController {
+        inner: MacOsNowPlayingController,
+    }
+
+    impl SmtcController {
+        pub fn new(_hwnd_raw: isize, core: BitAriaCore) -> Self {
+            Self {
+                inner: MacOsNowPlayingController::new(core),
+            }
+        }
+
+        pub fn update_track(&self, item: &PlayableItem) {
+            self.inner.update_track(item);
+        }
+
+        pub fn update_playback(
+            &self,
+            phase: &PlaybackPhase,
+            position_ms: u64,
+            duration_ms: Option<u64>,
+        ) {
+            self.inner.update_playback(phase, position_ms, duration_ms);
+        }
+
+        pub fn shutdown(&mut self) {
+            self.inner.shutdown();
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod platform {
     use bitaria_core::{BitAriaCore, PlayableItem, PlaybackPhase};
 

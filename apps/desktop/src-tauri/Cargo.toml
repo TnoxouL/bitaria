@@ -30,6 +30,7 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 rfd = { version = "0.15", default-features = false }
+souvlaki = "0.9"
 
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.15", default-features = false }
