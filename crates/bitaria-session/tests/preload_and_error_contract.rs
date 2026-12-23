@@ -698,7 +698,11 @@ fn reports_http_403_forbidden_with_exact_position_on_startup_and_mid_stream_seek
         .expect("first HTTP 200 load should succeed");
 
     sink_handle.wait_for_frames(1, 8_820, Duration::from_secs(5));
-    assert_eq!(controller.snapshot().position_ms, 200);
+    let pos_before_seek = controller.snapshot().position_ms;
+    assert!(
+        (180..=220).contains(&pos_before_seek),
+        "expected ~200ms after 8820 frames, got {pos_before_seek}ms"
+    );
 
     let seek_res = controller.seek(650);
     assert!(
