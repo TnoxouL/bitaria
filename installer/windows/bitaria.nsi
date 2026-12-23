@@ -75,15 +75,17 @@ Section "DacLock 后台音频直通引擎（推荐）" SecDacLock
   WriteRegStr HKLM "Software\BitAria" "DacLockInstalled" "1"
 SectionEnd
 
-Section "VB-Cable 虚拟声卡驱动（自动检测安装）" SecVirtualAudio
-  DetailPrint "正在检测系统虚拟声卡状态..."
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -Command "if (Get-PnpDevice -FriendlyName *VB-Audio* -ErrorAction SilentlyContinue) { Write-Output FOUND; exit 0 }; try { $$zip = Join-Path $$env:TEMP VBCABLE_Driver_Pack45.zip; $$dir = Join-Path $$env:TEMP VBCABLE_Setup; Invoke-WebRequest -Uri https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip -OutFile $$zip -TimeoutSec 25 -UseBasicParsing; Expand-Archive -Path $$zip -DestinationPath $$dir -Force; $$exe = Join-Path $$dir VBCABLE_Setup_x64.exe; if (Test-Path $$exe) { Start-Process -FilePath $$exe -ArgumentList \"-i -h\" -Wait -NoNewWindow } } catch { Write-Output SKIPPED }"'
+Section "VB-Cable 虚拟声卡驱动（离线内置）" SecVirtualAudio
+  SetOutPath "$INSTDIR\drivers"
+  File "${STAGE_DIR}\drivers\VBCABLE_Driver_Pack45.zip"
+  DetailPrint "正在检测系统虚拟声卡并执行离线安装..."
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -Command "if (Get-PnpDevice -FriendlyName *VB-Audio* -ErrorAction SilentlyContinue) { Write-Output FOUND; exit 0 }; $$dir = Join-Path $$env:TEMP VBCABLE_Setup; Expand-Archive -Path \"$INSTDIR\drivers\VBCABLE_Driver_Pack45.zip\" -DestinationPath $$dir -Force; $$exe = Join-Path $$dir VBCABLE_Setup_x64.exe; if (Test-Path $$exe) { Start-Process -FilePath $$exe -ArgumentList \"-i -h\" -Wait -NoNewWindow }"'
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装 BitAria 高解析度音乐播放器主程序与曲库桥接服务。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDacLock} "内置纯后台无托盘 DacLock 独占音频直通引擎，支持动态采样率锁频。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecVirtualAudio} "若系统尚未安装 VB-Cable 虚拟声卡，自动下载并静默部署，保证独占直通时系统音共存。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecVirtualAudio} "安装器离线内置 VB-Cable 虚拟声卡驱动；若系统未安装则自动静默部署，断网亦可一键完成。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "un.BitAria 播放器主程序（必选）" UnSecCore
@@ -98,6 +100,8 @@ Section "un.BitAria 播放器主程序（必选）" UnSecCore
   Delete "$INSTDIR\bitaria-ncm-bridge.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
+  Delete "$INSTDIR\drivers\VBCABLE_Driver_Pack45.zip"
+  RMDir "$INSTDIR\drivers"
   Delete "$INSTDIR\Uninstall.exe"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria"
   DeleteRegValue HKLM "Software\BitAria" "InstallDir"
