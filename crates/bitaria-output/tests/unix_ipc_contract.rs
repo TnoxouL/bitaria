@@ -30,7 +30,7 @@ fn unix_posix_ipc_loopback_transfers_samples_and_recovers_after_disconnect() {
     };
 
     let pid = std::process::id();
-    let shm_name = format!("/bitaria-test-ring-{pid}");
+    let shm_name = format!("/ba-ring-{pid}");
     let sock_path = std::env::temp_dir().join(format!("bitaria-test-ctrl-{pid}.sock"));
     let _ = std::fs::remove_file(&sock_path);
 

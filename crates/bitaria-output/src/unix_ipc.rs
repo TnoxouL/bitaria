@@ -90,7 +90,11 @@ impl PosixSharedRingHost {
 
         let fd = unsafe {
             let _ = libc::shm_unlink(c_name.as_ptr());
-            libc::shm_open(c_name.as_ptr(), libc::O_CREAT | libc::O_RDWR, 0o600)
+            libc::shm_open(
+                c_name.as_ptr(),
+                libc::O_CREAT | libc::O_RDWR,
+                0o600 as libc::c_uint,
+            )
         };
         if fd < 0 {
             let err = std::io::Error::last_os_error();
@@ -201,7 +205,7 @@ impl UnixExternalHostTransport {
 
     fn attach_shared_ring(&self) -> Result<SharedPcmRing, OutputError> {
         let c_name = normalize_shm_cstr(&self.shm_name)?;
-        let fd = unsafe { libc::shm_open(c_name.as_ptr(), libc::O_RDWR, 0) };
+        let fd = unsafe { libc::shm_open(c_name.as_ptr(), libc::O_RDWR, 0 as libc::c_uint) };
         if fd < 0 {
             let err = std::io::Error::last_os_error();
             return Err(OutputError::HostDisconnected(format!(

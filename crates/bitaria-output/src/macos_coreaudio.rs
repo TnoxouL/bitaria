@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
-use std::ffi::{CStr, c_void};
+use std::ffi::{CStr, c_char, c_void};
 use std::mem::size_of;
-use std::ptr::{null, null_mut};
+use std::ptr::null;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -11,12 +11,12 @@ use coreaudio_sys::{
     AudioBufferList, AudioDeviceCreateIOProcID, AudioDeviceDestroyIOProcID, AudioDeviceID,
     AudioDeviceIOProcID, AudioDeviceStart, AudioDeviceStop, AudioObjectGetPropertyData,
     AudioObjectGetPropertyDataSize, AudioObjectPropertyAddress, AudioObjectSetPropertyData,
-    AudioTimeStamp, AudioValueRange, CFRelease, CFStringGetCString, CFStringRef, OSStatus,
+    AudioTimeStamp, AudioValueRange, CFIndex, CFRelease, CFStringGetCString, CFStringRef, OSStatus,
     kAudioDevicePropertyAvailableNominalSampleRates, kAudioDevicePropertyHogMode,
     kAudioDevicePropertyNominalSampleRate, kAudioDevicePropertyStreamConfiguration,
     kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices,
-    kAudioObjectPropertyElementMain, kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal,
-    kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject, kCFStringEncodingUTF8,
+    kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeOutput,
+    kAudioObjectSystemObject, kCFStringEncodingUTF8,
 };
 
 use crate::device::{AudioBackendKind, AudioDeviceDescriptor, AudioDeviceEnumerator};
@@ -38,11 +38,13 @@ pub enum MacOsOutputPreference {
     },
 }
 
+const AUDIO_OBJECT_PROPERTY_ELEMENT_MAIN: u32 = 0;
+
 fn prop_addr(selector: u32, scope: u32) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress {
         mSelector: selector,
         mScope: scope,
-        mElement: kAudioObjectPropertyElementMain,
+        mElement: AUDIO_OBJECT_PROPERTY_ELEMENT_MAIN,
     }
 }
 
@@ -121,12 +123,12 @@ fn get_device_name(device_id: AudioDeviceID) -> String {
     if status != 0 || name_ref.is_null() {
         return format!("CoreAudio Device #{device_id}");
     }
-    let mut buf = [0_i8; 256];
+    let mut buf = [0 as c_char; 256];
     let ok = unsafe {
         CFStringGetCString(
             name_ref,
             buf.as_mut_ptr(),
-            buf.len() as isize,
+            buf.len() as CFIndex,
             kCFStringEncodingUTF8,
         )
     };
