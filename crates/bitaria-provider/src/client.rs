@@ -119,6 +119,24 @@ impl NeteaseProviderClient {
         self.host.call("auth.daily_signin", json!({}))
     }
 
+    pub fn cloud_upload(
+        &self,
+        file_path: &str,
+        title: Option<&str>,
+        artist: Option<&str>,
+        album: Option<&str>,
+    ) -> Result<Value, ProviderHostError> {
+        self.host.call(
+            "catalog.cloud_upload",
+            json!({
+                "file_path": file_path,
+                "title": title.unwrap_or(""),
+                "artist": artist.unwrap_or(""),
+                "album": album.unwrap_or(""),
+            }),
+        )
+    }
+
     pub fn comment_add(
         &self,
         resource_type: CommentResourceType,

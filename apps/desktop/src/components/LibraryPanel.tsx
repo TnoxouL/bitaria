@@ -8,6 +8,7 @@ import { formatDurationMs } from "../utils/format";
 import { ArtistTextLink } from "./ArtistTextLink";
 import { SearchCardGrid } from "../skins/SearchCardGrid";
 import { CompositeSearchView } from "../ui/CompositeSearchView";
+import { CloudUploadButton } from "../ui/CloudUploadButton";
 import type { CommentTarget } from "./CommentsPanel";
 import { RoamingModeBar } from "./RoamingModeBar";
 import { ArrowDownCircle, Check, HeartPulse } from "lucide-react";
@@ -580,17 +581,17 @@ export function LibraryPanel(props: LibraryPanelProps) {
                   disabled={loading}
                   onClick={() =>
                     void (navRequest.view === "fm" ? bitariaApi.personalFm() : bitariaApi.personalRoaming())
-                      .then((list) => {
-                        setTracks(list);
-                        setActiveSubtitle(`已换新推荐 ${list.length} 首`);
-                      })
+                      .then((list) => { setTracks(list); setActiveSubtitle(`已换新推荐 ${list.length} 首`); })
                       .catch((err: unknown) => onNotice(`刷新推荐失败: ${String(err)}`))
                   }
                   className={CLS_SUBTLE_BTN}
                 >
-                  <RefreshIcon size={13} />
-                  <span>换一批</span>
+                  <RefreshIcon size={13} /><span>换一批</span>
                 </button>
+              )}
+              {navRequest.view === "cloud" && (
+                <CloudUploadButton onNotice={onNotice} onUploaded={() => void bitariaApi.cloudTracks(80, 0)
+                  .then((p) => { setTracks(p.tracks); setActiveSubtitle(`云盘共 ${p.total} 首`); }).catch(() => {})} />
               )}
               {renderPlayAllBtn()}
             </div>

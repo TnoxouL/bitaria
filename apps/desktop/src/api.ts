@@ -257,6 +257,13 @@ export const bitariaApi = {
     points: number;
     message: string;
   }> => invoke("daily_signin"),
+  cloudUpload: (
+    filePath: string,
+    title?: string,
+    artist?: string,
+    album?: string,
+  ): Promise<{ ok: boolean; song_id: string; title: string; instant_match?: boolean }> =>
+    invoke("cloud_upload", { filePath, title, artist, album }),
   commentAdd: (
     resourceType: CommentResourceType,
     resourceId: string,

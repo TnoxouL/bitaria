@@ -247,6 +247,19 @@ impl BitAriaCore {
         Ok(self.inner.provider.listen_together_end(room_id)?)
     }
 
+    pub fn cloud_upload(
+        &self,
+        file_path: &str,
+        title: Option<&str>,
+        artist: Option<&str>,
+        album: Option<&str>,
+    ) -> Result<serde_json::Value, CoreError> {
+        Ok(self
+            .inner
+            .provider
+            .cloud_upload(file_path, title, artist, album)?)
+    }
+
     pub fn set_download_dir(&self, new_dir: &str) -> PlaybackSettings {
         let (out_settings, pref_path) = {
             let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());

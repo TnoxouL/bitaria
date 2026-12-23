@@ -91,6 +91,7 @@ func (s *Service) Register(srv *rpc.Server) {
 	srv.Register("catalog.personal_fm", s.handlePersonalFM)
 	srv.Register("track.scrobble", s.handleScrobble)
 	srv.Register("catalog.cloud_tracks", s.handleCloudTracks)
+	srv.Register("catalog.cloud_upload", s.handleCloudUpload)
 	srv.Register("catalog.podcast_episodes", s.handlePodcastEpisodes)
 	srv.Register("lyric.get", s.handleLyricGet)
 	srv.Register("track.like", s.handleTrackLike)

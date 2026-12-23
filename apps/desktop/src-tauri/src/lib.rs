@@ -167,6 +167,7 @@ pub fn run() {
             storage_commands::set_download_dir,
             storage_commands::update_general_settings,
             storage_commands::daily_signin,
+            storage_commands::cloud_upload,
             storage_commands::comment_add,
             storage_commands::download_track,
             storage_commands::fetch_image_data_url,
