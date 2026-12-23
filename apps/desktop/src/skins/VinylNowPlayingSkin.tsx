@@ -27,6 +27,7 @@ import {
   TactileSkipButton,
 } from "../ui/PlaybackMotionControls";
 import { TonearmSvg } from "../ui/TonearmSvg";
+import { VinylDisc } from "../ui/VinylDisc";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
@@ -482,28 +483,13 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
 
             <div className="relative flex items-center">
               <div className={`absolute left-[45%] z-0 ${discSlideCls}`}>
-                <div
-                  className={
-                    "vinyl-spin flex h-[284px] w-[284px] items-center justify-center " +
-                    "rounded-full bg-[radial-gradient(circle,#22201d_0%,#0c0b0a_42%,#1a1816_58%,#0a0908_100%)] " +
-                    "shadow-2xl ring-1 ring-white/10 " +
-                    (isPlaying && discAnim === "idle" ? "" : "[animation-play-state:paused]")
-                  }
-                >
-                  <div
-                    className={
-                      "flex h-24 w-24 items-center justify-center overflow-hidden " +
-                      "rounded-full bg-amber-300/20 ring-1 ring-amber-200/35"
-                    }
-                  >
-                    {coverUrl ? (
-                      <img src={coverUrl} alt="" className="h-full w-full object-cover opacity-80" />
-                    ) : (
-                      <Disc3 className="h-8 w-8 text-amber-200/70" />
-                    )}
-                    <div className="absolute h-3.5 w-3.5 rounded-full bg-stone-950 ring-2 ring-amber-100/80" />
-                  </div>
-                </div>
+                <VinylDisc
+                  coverUrl={coverUrl}
+                  title={title}
+                  spinning={isPlaying && discAnim === "idle"}
+                  sizeClassName="h-[284px] w-[284px]"
+                  labelPct="36%"
+                />
               </div>
 
               <div

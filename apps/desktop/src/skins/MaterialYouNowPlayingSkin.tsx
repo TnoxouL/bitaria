@@ -27,6 +27,7 @@ import { usePluginManager } from "../plugins/registry";
 import type { SlotComponentProps } from "../plugins/sdk";
 import type { PlayMode } from "../types";
 import { TonearmSvg } from "../ui/TonearmSvg";
+import { VinylDisc } from "../ui/VinylDisc";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
@@ -202,44 +203,14 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
           }
           style={{ width: sizePx, height: sizePx }}
         >
-          <div
-            className={
-              "relative flex h-full w-full items-center justify-center rounded-full shadow-inner " +
-              (vinylSpin ? "vinyl-spin " : "") +
-              (isPlaying && vinylSpin ? "" : "[animation-play-state:paused]")
-            }
-            style={{
-              background:
-                "repeating-radial-gradient(circle at center, #18181b 0px, #18181b 2px, #242429 3px, #121215 5px)",
-            }}
-          >
-            <div
-              className="pointer-events-none absolute inset-0 rounded-full opacity-35"
-              style={{
-                background:
-                  "conic-gradient(from 40deg, transparent 0deg, rgba(255,255,255,0.28) 38deg, " +
-                  "transparent 90deg, transparent 180deg, rgba(255,255,255,0.22) 220deg, transparent 275deg)",
-              }}
-            />
-            <div
-              className="relative overflow-hidden rounded-full ring-4 ring-black/75"
-              style={{ width: coverPct, height: coverPct }}
-            >
-              {coverUrl ? (
-                <img src={coverUrl} alt={title} className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center bg-zinc-900">
-                  <Disc3 className="h-14 w-14 text-zinc-500" />
-                </div>
-              )}
-              <div
-                className={
-                  "pointer-events-none absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 " +
-                  "-translate-y-1/2 rounded-full border-2 border-zinc-400/60 bg-zinc-950/90"
-                }
-              />
-            </div>
-          </div>
+          <VinylDisc
+            coverUrl={coverUrl}
+            title={title}
+            spinning={isPlaying && vinylSpin}
+            sizeClassName="h-full w-full"
+            labelPct={coverPct}
+            ringAccentClassName="ring-white/25"
+          />
         </div>
       </div>
     );
