@@ -218,7 +218,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-core"
-version = "0.2.0-rc.3"
+version = "0.3.2"
 dependencies = [
  "bitaria-decoder",
  "bitaria-ncm",
@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-decoder"
-version = "0.2.0-rc.3"
+version = "0.3.2"
 dependencies = [
  "bitaria-protocol",
  "thiserror",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-ncm"
-version = "0.2.0-rc.3"
+version = "0.3.2"
 dependencies = [
  "aes",
  "base64",
@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-output"
-version = "0.2.0-rc.3"
+version = "0.3.2"
 dependencies = [
  "alsa",
  "bitaria-protocol",
@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-protocol"
-version = "0.2.0-rc.3"
+version = "0.3.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -282,7 +282,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-provider"
-version = "0.2.0-rc.3"
+version = "0.3.2"
 dependencies = [
  "base64",
  "bitaria-protocol",
@@ -292,6 +292,7 @@ dependencies = [
  "rquickjs",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "thiserror",
  "ureq",
@@ -301,7 +302,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-session"
-version = "0.2.0-rc.3"
+version = "0.3.2"
 dependencies = [
  "bitaria-decoder",
  "bitaria-ncm",
