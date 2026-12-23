@@ -477,8 +477,9 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
           <div className="relative flex items-center pt-6">
             <TonearmSvg
               playing={isPlaying && discAnim === "idle"}
+              progressRatio={durationMs > 0 ? progress.position_ms / durationMs : 0}
               light={isLight}
-              className="absolute -top-7 left-[342px] z-20"
+              className="absolute -top-7 left-[332px] z-20"
             />
 
             <div className="relative flex items-center">

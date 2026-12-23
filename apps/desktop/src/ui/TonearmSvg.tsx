@@ -2,30 +2,41 @@ import { useId } from "react";
 
 interface TonearmSvgProps {
   playing: boolean;
+  progressRatio?: number;
   light?: boolean;
   className?: string;
 }
 
-export function TonearmSvg({ playing, light = false, className = "" }: TonearmSvgProps) {
+export function TonearmSvg({
+  playing,
+  progressRatio = 0,
+  light = false,
+  className = "",
+}: TonearmSvgProps) {
   const uid = useId().replace(/:/g, "");
   const baseGrad = `ta-base-${uid}`;
   const ringGrad = `ta-ring-${uid}`;
   const rodGrad = `ta-rod-${uid}`;
   const headGrad = `ta-head-${uid}`;
 
+  const clamped = Math.min(1, Math.max(0, Number.isFinite(progressRatio) ? progressRatio : 0));
+  const angleDeg = playing ? 1 + clamped * 15 : -9;
+
   return (
     <svg
-      width="116"
-      height="172"
-      viewBox="0 0 116 172"
+      width="136"
+      height="270"
+      viewBox="0 0 136 270"
       fill="none"
       aria-hidden="true"
-      style={{ transformOrigin: "78px 36px" }}
+      style={{
+        transformOrigin: "94px 36px",
+        transform: `rotate(${angleDeg.toFixed(2)}deg)`,
+      }}
       className={
-        "pointer-events-none select-none drop-shadow-[0_12px_20px_rgba(0,0,0,0.45)] " +
+        "pointer-events-none select-none drop-shadow-[0_14px_22px_rgba(0,0,0,0.48)] " +
         "transition-transform duration-700 [transition-timing-function:var(--ba-ease-s)] " +
-        (playing ? "rotate-[16deg]" : "-rotate-[28deg]") +
-        ` ${className}`
+        className
       }
     >
       <defs>
@@ -52,32 +63,49 @@ export function TonearmSvg({ playing, light = false, className = "" }: TonearmSv
         </linearGradient>
       </defs>
 
-      <rect x="72" y="8" width="12" height="16" rx="3" fill={`url(#${headGrad})`} stroke="#71717a" strokeWidth="0.9" />
-      <line x1="78" y1="24" x2="78" y2="36" stroke={`url(#${rodGrad})`} strokeWidth="5.5" strokeLinecap="round" />
+      <rect
+        x="88"
+        y="6"
+        width="12"
+        height="18"
+        rx="3"
+        fill={`url(#${headGrad})`}
+        stroke="#71717a"
+        strokeWidth="0.9"
+      />
+      <line
+        x1="94"
+        y1="24"
+        x2="94"
+        y2="36"
+        stroke={`url(#${rodGrad})`}
+        strokeWidth="5.5"
+        strokeLinecap="round"
+      />
 
-      <circle cx="78" cy="36" r="21" fill={`url(#${baseGrad})`} stroke={`url(#${ringGrad})`} strokeWidth="2" />
-      <circle cx="78" cy="36" r="13.5" fill={light ? "#e4e4e7" : "#1f1f23"} stroke="#a1a1aa" strokeOpacity="0.45" />
+      <circle cx="94" cy="36" r="21" fill={`url(#${baseGrad})`} stroke={`url(#${ringGrad})`} strokeWidth="2" />
+      <circle cx="94" cy="36" r="13.5" fill={light ? "#e4e4e7" : "#1f1f23"} stroke="#a1a1aa" strokeOpacity="0.45" />
 
       <path
-        d="M78 36 L78 106 Q78 118 68 126 L52 140"
+        d="M94 36 L94 182 Q94 202 80 218 L66 234"
         stroke={`url(#${rodGrad})`}
-        strokeWidth="6"
+        strokeWidth="5.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M77 38 L77 105 Q77 117 67 125 L51 139"
+        d="M93 38 L93 181 Q93 201 79 217 L65 233"
         stroke="#ffffff"
         strokeOpacity="0.65"
-        strokeWidth="1.4"
+        strokeWidth="1.3"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
 
-      <circle cx="78" cy="36" r="6.5" fill={`url(#${rodGrad})`} stroke="#52525b" strokeWidth="1" />
-      <circle cx="78" cy="36" r="2.2" fill="#27272a" />
+      <circle cx="94" cy="36" r="6.5" fill={`url(#${rodGrad})`} stroke="#52525b" strokeWidth="1" />
+      <circle cx="94" cy="36" r="2.2" fill="#27272a" />
 
-      <g transform="translate(52 140) rotate(42)">
+      <g transform="translate(66 234) rotate(36)">
         <rect
           x="-8.5"
           y="-4"
