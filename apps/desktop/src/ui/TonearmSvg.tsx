@@ -20,7 +20,7 @@ export function TonearmSvg({
   const headGrad = `ta-head-${uid}`;
 
   const clamped = Math.min(1, Math.max(0, Number.isFinite(progressRatio) ? progressRatio : 0));
-  const angleDeg = playing ? 1 + clamped * 15 : -9;
+  const angleDeg = playing ? -3 + clamped * 19 : -17;
 
   return (
     <svg
