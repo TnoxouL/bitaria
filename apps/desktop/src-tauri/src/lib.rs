@@ -153,6 +153,12 @@ pub fn run() {
                     let ctrl = SmtcController::new(hwnd.0 as isize, setup_core.clone());
                     *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
                 }
+                #[cfg(target_os = "macos")]
+                {
+                    let _ = main_win.set_decorations(true);
+                    let _ = main_win.set_title_bar_style(tauri::TitleBarStyle::Overlay);
+                    let _ = main_win.set_title("");
+                }
                 #[cfg(any(target_os = "linux", target_os = "macos"))]
                 {
                     let ctrl = SmtcController::new(0, setup_core.clone());

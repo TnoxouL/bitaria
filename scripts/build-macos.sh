@@ -60,6 +60,17 @@ install -m 755 "${STAGE_DIR}/bitaria-ncm-bridge" "${APP_BUNDLE}/Contents/MacOS/b
 install -m 644 "${ROOT_DIR}/apps/desktop/src-tauri/icons/128x128.png" "${APP_BUNDLE}/Contents/Resources/icon.png"
 install -m 644 "${ROOT_DIR}/LICENSE" "${APP_BUNDLE}/Contents/Resources/LICENSE"
 
+ICONSET_DIR="${STAGE_DIR}/AppIcon.iconset"
+rm -rf "${ICONSET_DIR}"
+mkdir -p "${ICONSET_DIR}"
+SRC_ICON="${ROOT_DIR}/apps/desktop/src-tauri/icons/128x128.png"
+for sz in 16 32 64 128 256 512; do
+  sips -z "${sz}" "${sz}" "${SRC_ICON}" --out "${ICONSET_DIR}/icon_${sz}x${sz}.png" >/dev/null 2>&1 || true
+  sz2=$((sz * 2))
+  sips -z "${sz2}" "${sz2}" "${SRC_ICON}" --out "${ICONSET_DIR}/icon_${sz}x${sz}@2x.png" >/dev/null 2>&1 || true
+done
+iconutil -c icns "${ICONSET_DIR}" -o "${APP_BUNDLE}/Contents/Resources/AppIcon.icns" || true
+
 cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -71,8 +82,23 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key><string>${APP_VERSION}</string>
   <key>CFBundleShortVersionString</key><string>${APP_VERSION}</string>
   <key>CFBundleExecutable</key><string>bitaria</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Audio File</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>flac</string><string>wav</string><string>alac</string>
+        <string>m4a</string><string>mp3</string><string>ogg</string>
+        <string>ape</string><string>dsf</string><string>ncm</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>
 EOF
