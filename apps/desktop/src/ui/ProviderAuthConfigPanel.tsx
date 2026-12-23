@@ -203,6 +203,11 @@ export function ProviderAuthConfigPanel({
                 </div>
                 <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
                   ID: {status.user_id ?? "已授权"}
+                  {providerId === "qqmusic" && (
+                    <span className="ml-2 text-sky-400">
+                      {status.vip_type ? "· 音乐密钥已就绪" : "· 仅基础 QQ 态"}
+                    </span>
+                  )}
                 </div>
               </>
             ) : (

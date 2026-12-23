@@ -64,7 +64,9 @@ export function App() {
   const [desktopLyricsVisible, setDesktopLyricsVisible] = useState<boolean>(false);
   const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
   const [modal, setModal] = useState<PlaylistModalState>(null);
-  const [navHistory, setNavHistory] = useState<Array<{ view: NavView; playlistId: string | null }>>([]);
+  const [navHistory, setNavHistory] = useState<
+    Array<{ view: NavView; playlistId: string | null; navSnapshot: LibraryNavigationRequest }>
+  >([]);
   const [roamingAppendSeq, setRoamingAppendSeq] = useState<number>(0);
   const roamingSessionRef = useRef<RoamingSession | null>(null);
   const extendingRef = useRef<boolean>(false);
@@ -310,9 +312,23 @@ export function App() {
     setDesktopLyricsVisible(visible);
   });
 
-  function pushHistory(nextView: NavView, nextPlaylistId: string | null) {
-    if (activeView === nextView && activePlaylistId === nextPlaylistId) return;
-    setNavHistory((prev) => [...prev.slice(-19), { view: activeView, playlistId: activePlaylistId }]);
+  function pushHistory(
+    nextView: NavView,
+    nextPlaylistId: string | null,
+    nextNav?: Partial<LibraryNavigationRequest>,
+  ) {
+    const sameEntity =
+      activeView === nextView &&
+      activePlaylistId === nextPlaylistId &&
+      (nextNav?.artistId ?? undefined) === navRequest.artistId &&
+      (nextNav?.albumId ?? undefined) === navRequest.albumId &&
+      (nextNav?.searchKeywords ?? undefined) === navRequest.searchKeywords &&
+      (nextNav?.searchCategory ?? undefined) === navRequest.searchCategory;
+    if (sameEntity) return;
+    setNavHistory((prev) => [
+      ...prev.slice(-29),
+      { view: activeView, playlistId: activePlaylistId, navSnapshot: { ...navRequest } },
+    ]);
   }
 
   function handleGoBack() {
@@ -326,13 +342,9 @@ export function App() {
     setActiveView(prevEntry.view);
     setActivePlaylistId(prevEntry.playlistId);
     const isLibView = (v: NavView) =>
-      !["home", "playlists", "local", "downloads", "settings", "comments", "together", "playlist_detail"].includes(v);
-    if (prevEntry.view === "playlist_detail" && prevEntry.playlistId !== null) {
-      const pid = prevEntry.playlistId;
-      setNavRequest((p) => ({ view: "playlist_detail", playlistId: pid, seq: p.seq + 1 }));
-    } else if (isLibView(prevEntry.view)) {
-      const targetView = prevEntry.view as LibraryNavigationRequest["view"];
-      setNavRequest((p) => ({ view: targetView, seq: p.seq + 1 }));
+      !["home", "playlists", "local", "downloads", "settings", "comments", "together"].includes(v);
+    if (isLibView(prevEntry.view)) {
+      setNavRequest((p) => ({ ...prevEntry.navSnapshot, seq: p.seq + 1 }));
     }
   }
 
@@ -363,7 +375,12 @@ export function App() {
     if (kw === "") {
       return;
     }
-    pushHistory("search", null);
+    const nextSearch: Partial<LibraryNavigationRequest> = {
+      view: "search",
+      searchKeywords: kw,
+      searchCategory: "track",
+    };
+    pushHistory("search", null, nextSearch);
     setActiveView("search");
     setActivePlaylistId(null);
     setNowPlayingOpen(false);
@@ -397,12 +414,28 @@ export function App() {
     handleSelectView("comments");
   }
 
-  function handleOpenEntity(entity: { artistId?: string; albumId?: string }) {
-    pushHistory("playlist_detail", null);
+  function handleOpenEntity(entity: { artistId?: string; albumId?: string; playlistId?: string }) {
+    const nextPlaylistId = entity.playlistId ?? null;
+    pushHistory("playlist_detail", nextPlaylistId, {
+      view: "playlist_detail",
+      playlistId: entity.playlistId,
+      artistId: entity.artistId,
+      albumId: entity.albumId,
+    });
     setActiveView("playlist_detail");
-    setActivePlaylistId(null);
+    setActivePlaylistId(nextPlaylistId);
     setNowPlayingOpen(false);
     setNavRequest((prev) => ({ view: "playlist_detail", ...entity, seq: prev.seq + 1 }));
+  }
+
+  function handleLibraryNavigate(next: Omit<LibraryNavigationRequest, "seq">) {
+    const nextView: NavView = next.view;
+    const nextPlaylistId = next.playlistId ?? null;
+    pushHistory(nextView, nextPlaylistId, next);
+    setActiveView(nextView);
+    setActivePlaylistId(nextPlaylistId);
+    setNowPlayingOpen(false);
+    setNavRequest((prev) => ({ ...next, seq: prev.seq + 1 }));
   }
 
   function handleOpenListenTogether() {
@@ -770,6 +803,7 @@ export function App() {
                 onEditPlaylist={(playlist) => setModal({ mode: "edit", playlist })}
                 onDeletePlaylist={(playlist) => setModal({ mode: "delete", playlist })}
                 onPlaylistMutated={() => refreshUserPlaylists(auth)}
+                onNavigate={handleLibraryNavigate}
                 onNotice={setStatusMessage}
               />
             )}

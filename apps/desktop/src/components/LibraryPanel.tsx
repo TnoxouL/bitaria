@@ -43,6 +43,7 @@ interface LibraryPanelProps {
   onEditPlaylist: (playlist: PlaylistSummary) => void;
   onDeletePlaylist: (playlist: PlaylistSummary) => void;
   onPlaylistMutated: () => void;
+  onNavigate?: (next: Omit<LibraryNavigationRequest, "seq">) => void;
   onNotice: (msg: string) => void;
 }
 
@@ -80,7 +81,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
   const {
     navRequest, playlistRefreshSeq, auth, likedIds, onToggleLike, onOpenComments,
     onPlayTracks, onAddToPlaylist, onEditPlaylist, onDeletePlaylist,
-    onPlaylistMutated, onNotice, downloadedKeys, onDownloadTrack,
+    onPlaylistMutated, onNavigate, onNotice, downloadedKeys, onDownloadTrack,
   } = props;
   const [tracks, setTracks] = useState<TrackSummary[]>([]);
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
@@ -263,13 +264,56 @@ export function LibraryPanel(props: LibraryPanelProps) {
     if (playlistRefreshSeq > 0 && activePlaylist !== null) void openPlaylistById(activePlaylist.id, playlistSubscribed);
   }, [playlistRefreshSeq]);
 
+  const navigateToArtist = useCallback(
+    (artistId: string, fallbackName?: string) => {
+      const isNumeric = /^\d+$/.test(artistId.trim());
+      if (!isNumeric && fallbackName && onNavigate) {
+        onNavigate({ view: "search", searchKeywords: fallbackName, searchCategory: "track" });
+        return;
+      }
+      if (onNavigate) {
+        onNavigate({ view: "playlist_detail", artistId });
+      } else {
+        void openArtistDetail(artistId);
+      }
+    },
+    [onNavigate, openArtistDetail],
+  );
+
+  const navigateToAlbum = useCallback(
+    (albumId: string, fallbackName?: string) => {
+      const isNumeric = /^\d+$/.test(albumId.trim());
+      if (!isNumeric && fallbackName && onNavigate) {
+        onNavigate({ view: "search", searchKeywords: fallbackName, searchCategory: "track" });
+        return;
+      }
+      if (onNavigate) {
+        onNavigate({ view: "playlist_detail", albumId });
+      } else {
+        void openAlbumDetail(albumId);
+      }
+    },
+    [onNavigate, openAlbumDetail],
+  );
+
+  const navigateToPlaylist = useCallback(
+    (playlistId: string) => {
+      if (onNavigate) {
+        onNavigate({ view: "playlist_detail", playlistId });
+      } else {
+        void openPlaylistById(playlistId, false);
+      }
+    },
+    [onNavigate, openPlaylistById],
+  );
+
   async function openCard(pl: PlaylistSummary) {
     if (navRequest.view === "search" && searchCat === "artist" && contextMode === "main") {
-      await openArtistDetail(pl.id);
+      navigateToArtist(pl.id, pl.title);
       return;
     }
     if (navRequest.view === "search" && searchCat === "album" && contextMode === "main") {
-      await openAlbumDetail(pl.id);
+      navigateToAlbum(pl.id, pl.title);
       return;
     }
     if (
@@ -289,7 +333,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
       }
       return;
     }
-    await openPlaylistById(pl.id, false);
+    navigateToPlaylist(pl.id);
   }
 
   async function togglePlaylistSubscribe() {
@@ -450,8 +494,8 @@ export function LibraryPanel(props: LibraryPanelProps) {
           <CompositeSearchView
             keywords={localKeywords} likedIds={likedIds} downloadedKeys={downloadedKeys}
             onPlayTracks={onPlayTracks} onToggleLike={onToggleLike} onDownloadTrack={onDownloadTrack}
-            onOpenArtist={(id) => void openArtistDetail(id)} onOpenAlbum={(id) => void openAlbumDetail(id)}
-            onOpenPlaylist={(id) => void openPlaylistById(id, false)}
+            onOpenArtist={(id) => navigateToArtist(id)} onOpenAlbum={(id) => navigateToAlbum(id)}
+            onOpenPlaylist={(id) => navigateToPlaylist(id)}
             onSwitchTab={(cat) => { setSearchCat(cat); void executeSearch(localKeywords, cat); }}
           />
         ) : (
@@ -527,7 +571,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
                   artists={activeAlbum.summary.artists}
                   artistIds={tracks[0]?.artist_ids ?? []}
                   className="hover:text-sky-400"
-                  onSelectArtist={(id) => void openArtistDetail(id)}
+                  onSelectArtist={(id) => navigateToArtist(id, activeAlbum.summary.artists[0])}
                 />
                 {activeAlbum.summary.publish_time_ms !== null &&
                   ` · 发行于 ${formatPublishDate(activeAlbum.summary.publish_time_ms)}`}
@@ -606,7 +650,12 @@ export function LibraryPanel(props: LibraryPanelProps) {
             </h2>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {albums.map((alb) => (
-                <button key={alb.id} type="button" onClick={() => void openAlbumDetail(alb.id)} className={CLS_CARD}>
+                <button
+                  key={alb.id}
+                  type="button"
+                  onClick={() => navigateToAlbum(alb.id, alb.title)}
+                  className={CLS_CARD}
+                >
                   {renderCardThumb(alb.cover_url, alb.title, true)}
                   <div className="truncate text-xs font-medium text-zinc-100">{alb.title}</div>
                   <div className="mt-0.5 tabular-nums text-[11px] text-zinc-500">{alb.track_count} 首</div>
@@ -699,7 +748,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
                             artists={track.artists}
                             artistIds={track.artist_ids}
                             className="hover:text-sky-400"
-                            onSelectArtist={(id) => void openArtistDetail(id)}
+                            onSelectArtist={(id) => navigateToArtist(id, track.artists[0])}
                           />
                         </div>
                       </div>
@@ -770,7 +819,10 @@ export function LibraryPanel(props: LibraryPanelProps) {
                     {track.album_id !== null ? (
                       <button
                         type="button"
-                        onClick={(e) => { e.stopPropagation(); void openAlbumDetail(track.album_id as string); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigateToAlbum(track.album_id as string, track.album);
+                        }}
                         className="max-w-full truncate hover:text-sky-400 hover:underline"
                       >
                         {track.album || "未知专辑"}
