@@ -4,6 +4,8 @@ pub mod ring;
 pub mod sink;
 pub mod wire;
 
+#[cfg(target_os = "linux")]
+pub mod linux_alsa;
 #[cfg(unix)]
 pub mod unix_ipc;
 #[cfg(windows)]
@@ -16,6 +18,11 @@ pub use device::{
     AudioBackendKind, AudioDeviceDescriptor, AudioDeviceEnumerator, EmptyDeviceEnumerator,
 };
 pub use error::OutputError;
+#[cfg(target_os = "linux")]
+pub use linux_alsa::{
+    LinuxAlsaDeviceEnumerator, LinuxNativeSharedSink, LinuxOutputPreference, pack_i32_to_s16_le,
+    pack_i32_to_s24_3le, pack_i32_to_s24_le,
+};
 pub use ring::{
     ConsumerLine, MetaLine, PcmReadOutcome, PcmRingConsumer, PcmRingProducer, ProducerLine,
     RING_HEADER_BYTES, RING_MAGIC, RING_VERSION, RingHeader, SharedPcmRing,
@@ -50,7 +57,9 @@ pub type PlatformExternalHostTransport = DisconnectedHostTransport;
 
 #[cfg(windows)]
 pub type PlatformFallbackSharedSink = WindowsWasapiSharedFallbackSink;
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub type PlatformFallbackSharedSink = LinuxNativeSharedSink;
+#[cfg(not(any(windows, target_os = "linux")))]
 pub type PlatformFallbackSharedSink = SilentSharedFallbackSink;
 
 pub type PlatformDualModeAudioOutput =
