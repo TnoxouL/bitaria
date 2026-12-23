@@ -533,6 +533,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
           <AmllLyricsView
             lyric={lyric}
             positionMs={progress.position_ms}
+            isPlaying={isPlaying}
             showTranslation={showTranslation}
             showRomanization={showRomanization}
             copyMode={copyMode}

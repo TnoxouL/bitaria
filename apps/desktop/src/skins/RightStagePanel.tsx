@@ -185,6 +185,7 @@ export function RightStagePanel({
         <AmllLyricsView
           lyric={lyric}
           positionMs={progress.position_ms}
+          isPlaying={isPlaying}
           showTranslation={showTranslation}
           showRomanization={showRomanization}
           isLoading={progress.phase.state === "loading"}
