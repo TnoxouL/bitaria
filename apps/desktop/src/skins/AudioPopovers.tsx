@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Speaker, Sparkles } from "lucide-react";
+import { usePluginManager } from "../plugins/registry";
 import type {
   AudioQualityTier,
   PlayableItem,
@@ -65,6 +66,8 @@ export function SignalPathPopover({
 }: SignalPathPopoverProps) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const { activeTheme } = usePluginManager();
+  const isLight = activeTheme.colorScheme === "light";
 
   useEffect(() => {
     if (!open) return undefined;
@@ -102,9 +105,12 @@ export function SignalPathPopover({
           "ba-btn flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full " +
           "px-1.5 py-0.5 text-[10px] font-medium " +
           (open
-            ? "bg-black/[0.07] text-zinc-900 dark:bg-white/[0.12] dark:text-zinc-100"
-            : "bg-transparent text-zinc-500 hover:bg-black/[0.05] hover:text-zinc-900 " +
-              "dark:text-zinc-400 dark:hover:bg-white/[0.09] dark:hover:text-zinc-100")
+            ? isLight
+              ? "bg-black/[0.08] text-zinc-900"
+              : "bg-white/[0.14] text-zinc-100"
+            : isLight
+              ? "bg-transparent text-zinc-600 hover:bg-black/[0.06] hover:text-zinc-950"
+              : "bg-transparent text-zinc-300 hover:bg-white/[0.10] hover:text-white")
         }
         title={
           fmt !== null
@@ -187,6 +193,8 @@ export function QualityPopover({
 }: QualityPopoverProps) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const { activeTheme } = usePluginManager();
+  const isLight = activeTheme.colorScheme === "light";
 
   useEffect(() => {
     if (!open) return undefined;
@@ -221,9 +229,12 @@ export function QualityPopover({
           "ba-btn group/q flex cursor-pointer items-center gap-0.5 whitespace-nowrap rounded-full " +
           "px-1.5 py-0.5 text-[10px] font-semibold tracking-wider " +
           (open
-            ? "bg-black/[0.07] text-zinc-900 dark:bg-white/[0.13] dark:text-zinc-100"
-            : "bg-transparent text-zinc-600 hover:bg-black/[0.05] hover:text-zinc-950 " +
-              "dark:text-zinc-300 dark:hover:bg-white/[0.10] dark:hover:text-white")
+            ? isLight
+              ? "bg-black/[0.08] text-zinc-900"
+              : "bg-white/[0.14] text-zinc-100"
+            : isLight
+              ? "bg-transparent text-zinc-600 hover:bg-black/[0.06] hover:text-zinc-950"
+              : "bg-transparent text-zinc-300 hover:bg-white/[0.10] hover:text-white")
         }
         title={`当前音质：${TIER_LABELS[currentTier] ?? currentTier}`}
       >
