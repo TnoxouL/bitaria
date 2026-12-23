@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bitariaApi, subscribeCoreEvents } from "./api";
 import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
+import { GlobalContextMenu } from "./ui/GlobalContextMenu";
 import { ToastStack, pushToast } from "./ui/ToastStack";
 import { ListenTogetherPanel } from "./components/ListenTogetherPanel";
 import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
@@ -50,9 +51,7 @@ export function App() {
   const [lyric, setLyric] = useState<LyricBundle | null>(null);
   const [availableQualities, setAvailableQualities] = useState<TrackQualityOption[] | null>(null);
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
-  const setStatusMessage = useCallback((msg: string | null) => {
-    pushToast(msg);
-  }, []);
+  const setStatusMessage = useCallback((msg: string | null) => pushToast(msg), []);
 
   const [activeView, setActiveView] = useState<NavView>("home");
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
@@ -792,6 +791,7 @@ export function App() {
           }}
           onNotice={setStatusMessage}
         />
+        <GlobalContextMenu />
         <ToastStack />
       </div>
     </BitAriaPluginProvider>

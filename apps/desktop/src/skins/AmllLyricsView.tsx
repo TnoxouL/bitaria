@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
+import { Copy, FileText } from "lucide-react";
 import type { LyricBundle } from "../types";
+import { openContextMenu } from "../ui/GlobalContextMenu";
+import { pushToast } from "../ui/ToastStack";
 import { findActiveLyricCursor, parseLyricBundle } from "../utils/lyrics";
 
 interface AmllLyricsViewProps {
@@ -126,6 +129,43 @@ export function AmllLyricsView({
   return (
     <div
       ref={containerRef}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        const activeLine = timeline.lines[effectiveIdx];
+        const activeText = activeLine
+          ? [activeLine.text, showTranslation ? activeLine.translation : null].filter(Boolean).join("\n")
+          : "";
+        const fullText = timeline.lines
+          .map((l) => [l.text, showTranslation ? l.translation : null].filter(Boolean).join("\n"))
+          .join("\n\n");
+        openContextMenu({
+          x: e.clientX,
+          y: e.clientY,
+          title: "歌词操作",
+          items: [
+            {
+              label: "复制当前高亮歌词",
+              icon: Copy,
+              disabled: activeText === "",
+              onSelect: () =>
+                void navigator.clipboard
+                  ?.writeText(activeText)
+                  .then(() => pushToast("已复制当前歌词"))
+                  .catch(() => {}),
+            },
+            {
+              label: "复制全部歌词",
+              icon: FileText,
+              disabled: fullText === "",
+              onSelect: () =>
+                void navigator.clipboard
+                  ?.writeText(fullText)
+                  .then(() => pushToast("已复制全部歌词"))
+                  .catch(() => {}),
+            },
+          ],
+        });
+      }}
       className={
         `no-scrollbar relative h-full min-h-0 overflow-y-auto overflow-x-hidden px-3 ` +
         `${copyMode ? "select-text" : "lyrics-fade-mask"}`

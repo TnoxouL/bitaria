@@ -1,5 +1,7 @@
-import { Clock, Disc3, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { Clock, Copy, Disc3, FolderOpen, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import type { AuthSessionStatus, PlaylistSummary } from "../types";
+import { openContextMenu } from "../ui/GlobalContextMenu";
+import { pushToast } from "../ui/ToastStack";
 
 interface PlaylistsGalleryViewProps {
   auth: AuthSessionStatus | null;
@@ -33,6 +35,34 @@ export function PlaylistsGalleryView({
           <div
             key={pl.id}
             onClick={() => onSelectPlaylist(pl)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              openContextMenu({
+                x: e.clientX,
+                y: e.clientY,
+                title: pl.title,
+                subtitle: `${pl.track_count} 首曲目`,
+                items: [
+                  { label: "直接播放歌单", icon: Play, onSelect: () => onPlayPlaylist(pl) },
+                  { label: "打开歌单详情", icon: FolderOpen, onSelect: () => onSelectPlaylist(pl) },
+                  ...(allowManage
+                    ? [
+                        { label: "编辑歌单信息", icon: Pencil, onSelect: () => onEditPlaylist(pl) },
+                        { label: "删除歌单", icon: Trash2, danger: true, onSelect: () => onDeletePlaylist(pl) },
+                      ]
+                    : []),
+                  {
+                    label: "复制歌单名称",
+                    icon: Copy,
+                    onSelect: () =>
+                      void navigator.clipboard
+                        ?.writeText(pl.title)
+                        .then(() => pushToast(`已复制：${pl.title}`))
+                        .catch(() => {}),
+                  },
+                ],
+              });
+            }}
             className={
               "group -m-2 cursor-pointer rounded-2xl p-2 transition duration-300 " +
               "hover:bg-white/[0.06] hover:shadow-lg"

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { ArrowDownCircle, Check, ChevronRight, Disc3, Heart, Play } from "lucide-react";
+import { ArrowDownCircle, Check, ChevronRight, Copy, Disc3, Heart, Play } from "lucide-react";
 import { bitariaApi } from "../api";
 import { ArtistTextLink } from "../components/ArtistTextLink";
 import type { PlaylistSummary, SearchCategory, TrackSummary } from "../types";
+import { openContextMenu } from "../ui/GlobalContextMenu";
+import { pushToast } from "../ui/ToastStack";
 
 interface CompositeSearchViewProps {
   keywords: string;
@@ -199,6 +201,36 @@ export function CompositeSearchView({
                 <div
                   key={track.id}
                   onClick={() => onPlayTracks(data.tracks, idx)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    const info = `${track.title} - ${track.artists.join(" / ")}`;
+                    openContextMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      title: track.title,
+                      subtitle: track.artists.join(" / "),
+                      items: [
+                        { label: "立即播放", icon: Play, onSelect: () => onPlayTracks(data.tracks, idx) },
+                        {
+                          label: isLiked ? "取消红心喜欢" : "红心喜欢",
+                          icon: Heart,
+                          onSelect: () => onToggleLike(track),
+                        },
+                        ...(!isDownloaded && onDownloadTrack
+                          ? [{ label: "下载到本地", icon: ArrowDownCircle, onSelect: () => onDownloadTrack(track) }]
+                          : []),
+                        {
+                          label: "复制歌名与歌手",
+                          icon: Copy,
+                          onSelect: () =>
+                            void navigator.clipboard
+                              ?.writeText(info)
+                              .then(() => pushToast(`已复制：${info}`))
+                              .catch(() => {}),
+                        },
+                      ],
+                    });
+                  }}
                   className={
                     "group flex cursor-pointer items-center gap-3 rounded-2xl p-2.5 " +
                     "transition hover:bg-white/[0.07]"

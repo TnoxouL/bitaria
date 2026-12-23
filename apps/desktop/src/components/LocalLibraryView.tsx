@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { FileAudio, FolderPlus, HardDriveDownload, ListPlus, Play, RefreshCw, Search, X } from "lucide-react";
+import { Copy, FileAudio, FolderPlus, HardDriveDownload, ListPlus, Play, RefreshCw, Search, X } from "lucide-react";
 import { bitariaApi } from "../api";
+import { openContextMenu } from "../ui/GlobalContextMenu";
 import type {
   LocalAlbumGroup,
   LocalLibrarySnapshot,
@@ -136,6 +137,42 @@ export function LocalLibraryView({
       <div
         key={track.path}
         onClick={() => onPlayLocalTracks(list, idx)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const info = `${track.title} - ${track.artists.join(" / ") || "未知艺人"}`;
+          openContextMenu({
+            x: e.clientX,
+            y: e.clientY,
+            title: track.title,
+            subtitle: `${track.format.toUpperCase()} · ${formatFileSize(track.file_size_bytes)}`,
+            items: [
+              { label: "立即播放", icon: Play, onSelect: () => onPlayLocalTracks(list, idx) },
+              {
+                label: "加入播放队列",
+                icon: ListPlus,
+                onSelect: () => onEnqueueItem(localTrackToPlayableItem(track)),
+              },
+              {
+                label: "复制歌名与歌手",
+                icon: Copy,
+                onSelect: () =>
+                  void navigator.clipboard
+                    ?.writeText(info)
+                    .then(() => onNotice(`已复制：${info}`))
+                    .catch(() => {}),
+              },
+              {
+                label: "复制本地文件路径",
+                icon: FileAudio,
+                onSelect: () =>
+                  void navigator.clipboard
+                    ?.writeText(track.path)
+                    .then(() => onNotice("已复制本地音频文件路径"))
+                    .catch(() => {}),
+              },
+            ],
+          });
+        }}
         className={
           "group grid cursor-pointer grid-cols-[36px_minmax(0,1fr)_minmax(100px,22%)_minmax(136px,22%)_52px] " +
           "items-center gap-3 rounded-xl px-3 py-2 text-xs transition hover:bg-white/[0.07]"
