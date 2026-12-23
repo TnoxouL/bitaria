@@ -3,6 +3,7 @@ import {
   Copy,
   Disc3,
   HeartPulse,
+  ListMusic,
   ListOrdered,
   ListPlus,
   MessageSquare,
@@ -728,6 +729,19 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   >
                     <Users className="h-4 w-4" />
                   </button>
+                  {actions.toggleQueueDrawer && (
+                    <button
+                      type="button"
+                      onClick={actions.toggleQueueDrawer}
+                      className={
+                        `ba-btn flex h-8 w-8 cursor-pointer items-center justify-center ` +
+                        `rounded-full ${ghostIconTone}`
+                      }
+                      title={`当前播放队列 (${ctx.queue.items.length})`}
+                    >
+                      <ListMusic className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

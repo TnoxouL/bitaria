@@ -604,6 +604,7 @@ export function App() {
       openAlbum: (albumId) => handleOpenEntity({ albumId }),
       openNowPlaying: () => setNowPlayingOpen(true),
       closeNowPlaying: () => setNowPlayingOpen(false),
+      toggleQueueDrawer: () => setDrawerOpen((v) => !v),
     },
   };
 
@@ -800,6 +801,7 @@ export function App() {
         )}
         <RightOverlayDrawer
           open={drawerOpen}
+          fullHeight={nowPlayingOpen}
           queue={queue}
           playMode={settings.play_mode}
           localTrackMap={localTrackMap}

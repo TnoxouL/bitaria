@@ -88,6 +88,7 @@ export interface BitAriaPluginActions {
   openAlbum?: (albumId: string) => void;
   openNowPlaying: () => void;
   closeNowPlaying: () => void;
+  toggleQueueDrawer?: () => void;
 }
 
 export interface BitAriaPluginContextValue {

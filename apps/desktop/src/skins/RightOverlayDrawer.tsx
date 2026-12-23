@@ -6,6 +6,7 @@ import type { LocalTrackEntry, PlayMode, QueueSnapshot } from "../types";
 
 interface RightOverlayDrawerProps {
   open: boolean;
+  fullHeight?: boolean;
   queue: QueueSnapshot;
   playMode: PlayMode;
   localTrackMap: Map<string, LocalTrackEntry>;
@@ -16,6 +17,7 @@ interface RightOverlayDrawerProps {
 
 export function RightOverlayDrawer({
   open,
+  fullHeight = false,
   queue,
   playMode,
   localTrackMap,
@@ -52,13 +54,14 @@ export function RightOverlayDrawer({
       <div
         onClick={onClose}
         className={
-          `fixed inset-0 top-14 z-30 bg-black/25 backdrop-blur-[2px] ` +
+          `fixed inset-0 ${fullHeight ? "top-0" : "top-14"} z-[60] bg-black/25 backdrop-blur-[2px] ` +
           `${exiting ? "ba-backdrop-exit" : "ba-backdrop-enter"}`
         }
       />
       <aside
         className={
-          "fixed bottom-0 right-0 top-14 z-40 flex w-96 max-w-full flex-col shadow-2xl backdrop-blur-xl " +
+          `fixed bottom-0 right-0 ${fullHeight ? "top-0" : "top-14"} z-[65] flex w-96 max-w-full flex-col ` +
+          "shadow-2xl backdrop-blur-xl " +
           (exiting ? "ba-drawer-exit " : "ba-drawer-enter ") +
           (isLight
             ? "border-l border-black/10 bg-white/95 text-zinc-900 shadow-black/15"
