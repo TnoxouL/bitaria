@@ -63,11 +63,11 @@ jobs:
           node-version: 20
       - name: Install ffmpeg for audio fixture tests
         run: choco install ffmpeg -y --no-progress
-      - name: Run Rust workspace and Go sidecar tests
+      - name: Run Go sidecar and Rust workspace tests
         shell: bash
         run: |
-          cargo test --workspace
           (cd sidecars/bitaria-ncm-bridge && go test ./...)
+          cargo test --workspace
       - name: Build Windows desktop frontend, Go sidecar, and portable bundle
         shell: bash
         run: |
@@ -96,13 +96,29 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Generate SHA256SUMS
+      - name: Generate SHA256SUMS and structured release notes
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
           cd release-assets
           sha256sum * > SHA256SUMS.txt
+          cat > ../RELEASE_NOTES.md <<EOF
+          ## 📦 下载指南 / Download Guide
+
+          不知道该下载哪个文件？请直接按你的操作系统选择 **推荐** 项：
+
+          | 平台 / Platform | 推荐安装包 / Recommended Asset | 适用说明 / Notes |
+          | :--- | :--- | :--- |
+          | **Windows x64（推荐）** | \`BitAria-${VERSION}-windows-x64-setup.exe\` | **一键离线安装器**：内置 DacLock 独占切频宿主与 VB-Cable 虚拟声卡，绝大多数 Windows 用户直接下这个 |
+          | **Windows x64（便携版）** | \`BitAria-${VERSION}-windows-x64-portable.zip\` | 免安装压缩包，适合自行管理 DacLock 或便携使用 |
+          | **Linux x64 (Debian/Ubuntu)** | \`bitaria_${VERSION}_amd64.deb\` | 原生 PipeWire / ALSA 独占直通与 MPRIS2 媒体控制，无需虚拟声卡 |
+          | **文件校验** | \`SHA256SUMS.txt\` | 各安装包 SHA-256 校验值 |
+
+          > 💡 **硬件说明**：受限于测试设备，杜比全景声 / 多声道 AVR / 特殊 USB DAC 暂未逐一实测，欢迎提交 Issue 或 PR 共同完善！
+          EOF
       - name: Publish GitHub Release assets
         uses: softprops/action-gh-release@v2
         with:
+          body_path: RELEASE_NOTES.md
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: release-assets/*
