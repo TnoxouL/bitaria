@@ -218,7 +218,17 @@ func (s *Service) DailySignin(ctx context.Context) (DailySigninResult, error) {
 	}, nil
 }
 
+func (s *Service) applyDesktopAntiRiskCookies() {
+	util.ApplyRequestStrategy(s.jar)
+	s.jar.SetCookies(canonicalNeteaseOrigin, []*http.Cookie{
+		{Name: "os", Value: "pc"},
+		{Name: "appver", Value: "3.0.18.203152"},
+		{Name: "NMTID", Value: util.RandStringRunes(32)},
+	})
+}
+
 func (s *Service) QrCreate(ctx context.Context) (contract.QrLoginTicket, error) {
+	s.applyDesktopAntiRiskCookies()
 	statusCode, body, err := s.postWeapi(ctx, pathQrUnikey, map[string]any{
 		"type":         1,
 		"noCheckToken": true,
@@ -226,8 +236,22 @@ func (s *Service) QrCreate(ctx context.Context) (contract.QrLoginTicket, error) 
 	if err != nil {
 		return contract.QrLoginTicket{}, err
 	}
-	if err := gateway.InspectUpstreamResponse(statusCode, body); err != nil {
-		return contract.QrLoginTicket{}, err
+	if inspectErr := gateway.InspectUpstreamResponse(statusCode, body); inspectErr != nil {
+		if rpcErr, ok := inspectErr.(*rpc.RpcError); ok && rpcErr.Code == contract.ErrCodeRateLimited {
+			s.applyDesktopAntiRiskCookies()
+			statusCode, body, err = s.postWeapi(ctx, pathQrUnikey, map[string]any{
+				"type":         3,
+				"noCheckToken": true,
+			})
+			if err != nil {
+				return contract.QrLoginTicket{}, err
+			}
+			if retryErr := gateway.InspectUpstreamResponse(statusCode, body); retryErr != nil {
+				return contract.QrLoginTicket{}, retryErr
+			}
+		} else {
+			return contract.QrLoginTicket{}, inspectErr
+		}
 	}
 	unikey := strings.TrimSpace(gateway.ParseStringField(body, "unikey"))
 	if unikey == "" {
