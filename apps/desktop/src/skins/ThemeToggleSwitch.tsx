@@ -4,10 +4,9 @@ import { usePluginManager } from "../plugins/registry";
 
 export function ThemeToggleSwitch() {
   const mgr = usePluginManager();
-  const isDark = mgr.activeTheme.colorScheme === "dark";
+  const isDark = mgr.colorScheme === "dark";
 
   function handleToggle() {
-    const nextId = isDark ? "builtin.swiss-paper" : "builtin.obsidian-gallery";
     const doc = document as Document & {
       startViewTransition?: (cb: () => void) => unknown;
     };
@@ -15,11 +14,11 @@ export function ThemeToggleSwitch() {
     if (!reduced && typeof doc.startViewTransition === "function") {
       doc.startViewTransition(() => {
         flushSync(() => {
-          mgr.setActiveThemeId(nextId);
+          mgr.toggleColorScheme();
         });
       });
     } else {
-      mgr.setActiveThemeId(nextId);
+      mgr.toggleColorScheme();
     }
   }
 

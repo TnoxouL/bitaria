@@ -17,14 +17,21 @@ import {
   validatePluginManifest,
   type BitAriaPluginContextValue,
   type FeaturePluginDefinition,
+  type PluginColorScheme,
   type PluginSlotName,
   type SlotPluginDefinition,
   type ThemePluginDefinition,
 } from "./sdk";
 import { SlotBoundary } from "./SlotBoundary";
-import { applyThemeToDocument, BUILTIN_THEMES, mergeThemeTokens } from "./themes";
+import {
+  applyThemeToDocument,
+  BUILTIN_THEMES,
+  mergeThemeTokens,
+  resolveThemeForScheme,
+} from "./themes";
 
 const STORAGE_THEME_ID = "bitaria.plugin.activeThemeId";
+const STORAGE_COLOR_SCHEME = "bitaria.plugin.colorScheme";
 const STORAGE_CUSTOM_THEMES = "bitaria.plugin.customThemes";
 const STORAGE_ACTIVE_SLOTS = "bitaria.plugin.activeSlots";
 const STORAGE_PLUGIN_SETTINGS = "bitaria.plugin.settings";
@@ -80,6 +87,9 @@ function persistPluginsToDisk(
 export interface PluginManagerValue {
   themes: ThemePluginDefinition[];
   activeTheme: ThemePluginDefinition;
+  colorScheme: PluginColorScheme;
+  setColorScheme: (scheme: PluginColorScheme) => void;
+  toggleColorScheme: () => void;
   setActiveThemeId: (id: string) => void;
   importThemeManifestJson: (jsonText: string) => { ok: boolean; message: string };
   removeCustomTheme: (id: string) => void;
@@ -156,6 +166,13 @@ export function BitAriaPluginProvider({
   const [activeThemeId, setActiveThemeIdState] = useState<string>(() => {
     return window.localStorage.getItem(STORAGE_THEME_ID) ?? BUILTIN_THEMES[0].id;
   });
+  const [colorScheme, setColorSchemeState] = useState<PluginColorScheme>(() => {
+    const saved = window.localStorage.getItem(STORAGE_COLOR_SCHEME);
+    if (saved === "light" || saved === "dark") return saved;
+    const initialId = window.localStorage.getItem(STORAGE_THEME_ID);
+    const matched = BUILTIN_THEMES.find((t) => t.id === initialId);
+    return matched?.colorScheme ?? "dark";
+  });
   const [externalSlots, setExternalSlots] = useState<SlotPluginDefinition[]>([]);
   const [activeSlotIds, setActiveSlotIds] = useState<Partial<Record<PluginSlotName, string>>>(() =>
     loadStoredActiveSlots(defaultSlotIds),
@@ -166,10 +183,35 @@ export function BitAriaPluginProvider({
   const [monetPalette, setMonetPalette] = useState<MonetPalette | null>(null);
 
   const themes = useMemo(() => [...BUILTIN_THEMES, ...customThemes], [customThemes]);
-  const activeTheme = useMemo(
+  const rawActiveTheme = useMemo(
     () => themes.find((t) => t.id === activeThemeId) ?? BUILTIN_THEMES[0],
     [themes, activeThemeId],
   );
+  const activeTheme = useMemo(
+    () => resolveThemeForScheme(rawActiveTheme, colorScheme),
+    [rawActiveTheme, colorScheme],
+  );
+
+  const setColorScheme = useCallback((scheme: PluginColorScheme) => {
+    setColorSchemeState(scheme);
+    try {
+      window.localStorage.setItem(STORAGE_COLOR_SCHEME, scheme);
+    } catch {
+      void 0;
+    }
+  }, []);
+
+  const toggleColorScheme = useCallback(() => {
+    setColorSchemeState((prev) => {
+      const next: PluginColorScheme = prev === "dark" ? "light" : "dark";
+      try {
+        window.localStorage.setItem(STORAGE_COLOR_SCHEME, next);
+      } catch {
+        void 0;
+      }
+      return next;
+    });
+  }, []);
 
   const slotPlugins = useMemo(
     () => [...builtinSlotPlugins, ...externalSlots],
@@ -399,6 +441,9 @@ export function BitAriaPluginProvider({
     () => ({
       themes,
       activeTheme,
+      colorScheme,
+      setColorScheme,
+      toggleColorScheme,
       setActiveThemeId,
       importThemeManifestJson,
       removeCustomTheme,
@@ -417,6 +462,9 @@ export function BitAriaPluginProvider({
     [
       themes,
       activeTheme,
+      colorScheme,
+      setColorScheme,
+      toggleColorScheme,
       setActiveThemeId,
       importThemeManifestJson,
       removeCustomTheme,

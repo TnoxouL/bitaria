@@ -48,6 +48,8 @@ export interface ThemePluginDefinition {
   colorScheme: PluginColorScheme;
   builtin?: boolean;
   tokens: ThemeTokens;
+  lightTokens?: ThemeTokens;
+  darkTokens?: ThemeTokens;
   customCss?: string;
 }
 
