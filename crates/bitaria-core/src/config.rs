@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bitaria_protocol::{AudioQualityTier, PlayMode};
+use bitaria_protocol::{AudioQualityTier, DspConfig, DspPreset, PlayMode};
 use bitaria_provider::{CredentialVault, PlatformCredentialVault, ProviderLaunchConfig};
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +22,7 @@ fn default_audio_cache_max_mb() -> u32 {
     2048
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlaybackSettings {
     #[serde(default = "default_quality_tier")]
     pub quality_tier: AudioQualityTier,
@@ -56,6 +56,10 @@ pub struct PlaybackSettings {
     pub download_naming_format: String,
     #[serde(default)]
     pub local_folders: Vec<String>,
+    #[serde(default)]
+    pub dsp_config: DspConfig,
+    #[serde(default)]
+    pub dsp_presets: Vec<DspPreset>,
 }
 
 impl Default for PlaybackSettings {
@@ -77,6 +81,8 @@ impl Default for PlaybackSettings {
             download_dir: String::new(),
             download_naming_format: "artist_title".to_string(),
             local_folders: Vec::new(),
+            dsp_config: DspConfig::default(),
+            dsp_presets: Vec::new(),
         }
     }
 }

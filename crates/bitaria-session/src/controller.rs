@@ -5,7 +5,7 @@ use std::thread::{self, JoinHandle};
 
 use bitaria_ncm::NcmLoopbackServer;
 use bitaria_output::{AudioOutputSink, new_platform_dual_mode_output};
-use bitaria_protocol::{PlayableItem, PlaybackProgressSnapshot};
+use bitaria_protocol::{DspConfig, PlayableItem, PlaybackProgressSnapshot};
 
 use crate::engine::SessionEngine;
 use crate::error::SessionError;
@@ -151,6 +151,10 @@ impl PlaybackSessionController {
             queue_len,
             reply,
         })
+    }
+
+    pub fn set_dsp_config(&self, config: DspConfig) -> Result<(), SessionError> {
+        self.send_sync_command(|reply| EngineCommand::UpdateDspConfig { config, reply })
     }
 
     pub fn snapshot(&self) -> PlaybackProgressSnapshot {

@@ -112,6 +112,9 @@ impl BitAriaCore {
                 Vec::new()
             };
 
+        let initial_dsp = settings.dsp_config.sanitized();
+        let _ = session.set_dsp_config(initial_dsp);
+
         let provider = Arc::new(
             NeteaseProviderClient::new(config.provider_launch, config.vault)
                 .with_default_timeout(config.provider_timeout),

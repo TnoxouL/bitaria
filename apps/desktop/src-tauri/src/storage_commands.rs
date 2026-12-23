@@ -436,3 +436,54 @@ pub async fn fetch_image_data_url(url: String) -> Result<String, String> {
     .await
     .map_err(|err| format!("background task join error: {err}"))?
 }
+
+#[tauri::command]
+pub fn get_dsp_config(state: State<'_, AppState>) -> bitaria_core::DspConfig {
+    state.core.dsp_config()
+}
+
+#[tauri::command]
+pub fn set_dsp_config(
+    state: State<'_, AppState>,
+    config: bitaria_core::DspConfig,
+) -> Result<bitaria_core::DspConfig, String> {
+    state.core.set_dsp_config(config).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_dsp_presets(state: State<'_, AppState>) -> Vec<bitaria_core::DspPreset> {
+    state.core.dsp_presets()
+}
+
+#[tauri::command]
+pub fn save_dsp_preset(
+    state: State<'_, AppState>,
+    preset: bitaria_core::DspPreset,
+) -> Result<Vec<bitaria_core::DspPreset>, String> {
+    state
+        .core
+        .save_dsp_preset(preset)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_dsp_preset(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<bitaria_core::DspPreset>, String> {
+    state
+        .core
+        .delete_dsp_preset(&id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn parse_autoeq_text(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<bitaria_core::AutoEqImportResult, String> {
+    state
+        .core
+        .parse_autoeq_text(&text)
+        .map_err(|e| e.to_string())
+}

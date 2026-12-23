@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 bitaria-decoder = { path = "../bitaria-decoder" }
+bitaria-dsp = { path = "../bitaria-dsp" }
 bitaria-ncm = { path = "../bitaria-ncm" }
 bitaria-output = { path = "../bitaria-output" }
 bitaria-protocol = { path = "../bitaria-protocol" }

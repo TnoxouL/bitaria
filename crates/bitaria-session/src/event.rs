@@ -3,7 +3,7 @@ use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Mutex, RwLock};
 
 use bitaria_protocol::{
-    AuthoritativeStreamFormat, PlayableItem, PlaybackPhase, PlaybackProgressSnapshot,
+    AuthoritativeStreamFormat, DspConfig, PlayableItem, PlaybackPhase, PlaybackProgressSnapshot,
     SignalPathSnapshot,
 };
 
@@ -140,6 +140,10 @@ pub(crate) enum EngineCommand {
     SetQueueContext {
         queue_index: Option<usize>,
         queue_len: usize,
+        reply: SyncSender<Result<(), SessionError>>,
+    },
+    UpdateDspConfig {
+        config: DspConfig,
         reply: SyncSender<Result<(), SessionError>>,
     },
     Shutdown {

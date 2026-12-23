@@ -5,9 +5,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use bitaria_decoder::FfmpegDecodeSession;
+use bitaria_dsp::DspProcessor;
 use bitaria_ncm::NcmLoopbackServer;
 use bitaria_output::{AudioOutputSink, OutputError};
-use bitaria_protocol::{PlayableItem, PlaybackPhase, PlaybackProgressSnapshot, SignalPathSnapshot};
+use bitaria_protocol::{
+    DspConfig, PlayableItem, PlaybackPhase, PlaybackProgressSnapshot, SignalPathSnapshot,
+};
 
 use crate::error::SessionError;
 use crate::event::{EngineCommand, SessionEvent, SharedSessionState};
@@ -39,6 +42,7 @@ pub(crate) struct SessionEngine {
     active: Option<ActiveTrackState>,
     next_slot: ManagedNextSlot,
     decode_scratch: Vec<i32>,
+    dsp: DspProcessor,
     last_progress_tick: Instant,
     has_configured_sink: bool,
     running: bool,
@@ -68,6 +72,7 @@ impl SessionEngine {
             active: None,
             next_slot: ManagedNextSlot::default(),
             decode_scratch: vec![0_i32; PUMP_CHUNK_SAMPLES],
+            dsp: DspProcessor::new(DspConfig::default()),
             last_progress_tick: Instant::now(),
             has_configured_sink: false,
             running: true,
@@ -203,6 +208,12 @@ impl SessionEngine {
                 self.publish_progress(false);
                 let _ = reply.send(Ok(()));
             }
+            EngineCommand::UpdateDspConfig { config, reply } => {
+                self.dsp.update_config(config);
+                self.signal_path.dsp = self.dsp.signal_summary();
+                self.publish_progress(false);
+                let _ = reply.send(Ok(()));
+            }
             EngineCommand::Shutdown { reply } => {
                 self.running = false;
                 self.cleanup_all();
@@ -264,8 +275,11 @@ impl SessionEngine {
             }
         };
         self.has_configured_sink = true;
+        self.dsp.prepare(format.sample_rate_hz, format.valid_bits);
+        self.dsp.reset_state();
 
-        let signal_path = synthesize_signal_path(raw_sp, Some(&prepared.source), Some(&format));
+        let mut signal_path = synthesize_signal_path(raw_sp, Some(&prepared.source), Some(&format));
+        signal_path.dsp = self.dsp.signal_summary();
         let active =
             ActiveTrackState::new_direct(item.clone(), prepared, decoder, format.clone(), start_ms);
 
@@ -398,12 +412,16 @@ impl SessionEngine {
 
         if let Some(ref mut active) = self.active {
             active.reset_after_seek(new_decoder, target_ms);
+            self.dsp
+                .prepare(active.format.sample_rate_hz, active.format.valid_bits);
+            self.dsp.reset_state();
             self.duration_ms = active.duration_ms;
             self.signal_path = synthesize_signal_path(
                 latest_raw_sp,
                 Some(&active.prepared_source.source),
                 Some(&active.format),
             );
+            self.signal_path.dsp = self.dsp.signal_summary();
         }
 
         self.position_ms = target_ms;
@@ -583,6 +601,8 @@ impl SessionEngine {
                     active
                         .staged_write_buf
                         .extend_from_slice(&active.pending_pcm[active.pending_pcm_offset..end]);
+                    self.dsp
+                        .process_interleaved_i32(&mut active.staged_write_buf);
                     active.pending_pcm_offset = end;
                     if active.pending_pcm_offset >= active.pending_pcm.len() {
                         active.pending_pcm = Vec::new();
@@ -606,6 +626,8 @@ impl SessionEngine {
                             active
                                 .staged_write_buf
                                 .extend_from_slice(&self.decode_scratch[..read_count]);
+                            self.dsp
+                                .process_interleaved_i32(&mut active.staged_write_buf);
                             StepOutcome::ReadyToWrite
                         }
                         Err(dec_err) => StepOutcome::StreamError {
@@ -781,12 +803,15 @@ impl SessionEngine {
             }
         };
         self.has_configured_sink = true;
+        self.dsp.prepare(format.sample_rate_hz, format.valid_bits);
+        self.dsp.reset_state();
 
-        let signal_path = synthesize_signal_path(
+        let mut signal_path = synthesize_signal_path(
             raw_sp,
             Some(&preloaded.prepared_source.source),
             Some(&format),
         );
+        signal_path.dsp = self.dsp.signal_summary();
         let active = ActiveTrackState::from_preloaded(preloaded);
 
         self.phase = PlaybackPhase::Playing;
@@ -836,6 +861,8 @@ impl SessionEngine {
                     active
                         .staged_write_buf
                         .extend_from_slice(&active.pending_pcm[active.pending_pcm_offset..end]);
+                    self.dsp
+                        .process_interleaved_i32(&mut active.staged_write_buf);
                     active.pending_pcm_offset = end;
                     if active.pending_pcm_offset >= active.pending_pcm.len() {
                         active.pending_pcm = Vec::new();
@@ -921,6 +948,8 @@ impl SessionEngine {
                 .prepared_source
                 .buffered_ms(self.duration_ms, self.position_ms)
         });
+        let mut signal_path = self.signal_path.clone();
+        signal_path.dsp = self.dsp.signal_summary();
         PlaybackProgressSnapshot {
             phase: self.phase.clone(),
             current_item: self.current_item.clone(),
@@ -929,7 +958,7 @@ impl SessionEngine {
             buffered_ms,
             queue_index: self.queue_index,
             queue_len: self.queue_len,
-            signal_path: self.signal_path.clone(),
+            signal_path,
         }
     }
 }

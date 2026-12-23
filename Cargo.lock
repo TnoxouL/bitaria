@@ -221,6 +221,7 @@ name = "bitaria-core"
 version = "0.3.2"
 dependencies = [
  "bitaria-decoder",
+ "bitaria-dsp",
  "bitaria-ncm",
  "bitaria-output",
  "bitaria-protocol",
@@ -313,6 +314,7 @@ name = "bitaria-session"
 version = "0.3.2"
 dependencies = [
  "bitaria-decoder",
+ "bitaria-dsp",
  "bitaria-ncm",
  "bitaria-output",
  "bitaria-protocol",
