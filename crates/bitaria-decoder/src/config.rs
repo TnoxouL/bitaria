@@ -126,6 +126,8 @@ impl DecodeSourceConfig {
                     OsString::from("1"),
                     OsString::from("-reconnect_streamed"),
                     OsString::from("1"),
+                    OsString::from("-reconnect_on_network_error"),
+                    OsString::from("1"),
                     OsString::from("-reconnect_delay_max"),
                     OsString::from("5"),
                 ]);

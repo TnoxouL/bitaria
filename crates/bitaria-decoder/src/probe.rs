@@ -124,6 +124,11 @@ fn is_http_forbidden_line(line: &str) -> bool {
     lower.contains("403 forbidden")
         || lower.contains("server returned 403")
         || lower.contains("http error 403")
+        || lower.contains("404 not found")
+        || lower.contains("410 gone")
+        || lower.contains("error reading http response: end of file")
+        || lower.contains("error opening input: end of file")
+        || lower.contains("connection reset by peer")
 }
 
 fn read_line_or_cr<R: BufRead>(reader: &mut R, out: &mut Vec<u8>) -> io::Result<usize> {
