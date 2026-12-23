@@ -365,13 +365,49 @@ function exchangeQqConnectSession(redirectUrl, nickname, seedCookies) {
   return snapshot;
 }
 
+function mapQqTrack(item) {
+  if (!item || typeof item !== "object") return null;
+  const mid = String(item.mid || item.songmid || "").trim();
+  if (!mid) return null;
+  const singers = Array.isArray(item.singer) ? item.singer : [];
+  const artists = singers
+    .map((s) => String((s && (s.name || s.title)) || "").trim())
+    .filter((name) => name.length > 0);
+  const artistIds = singers
+    .map((s) => String((s && (s.mid || s.id)) || "").trim())
+    .filter((id) => id.length > 0);
+  const albumObj = item.album && typeof item.album === "object" ? item.album : null;
+  const albumName = String((albumObj && albumObj.name) || item.albumname || "").trim();
+  const albumMid = String((albumObj && albumObj.mid) || item.albummid || "").trim();
+  const coverUrl = albumMid
+    ? "https://y.gtimg.cn/music/photo_new/T002R300x300M000" + albumMid + ".jpg"
+    : null;
+  const intervalSec = Number(item.interval || 0);
+  const pay = item.pay && typeof item.pay === "object" ? item.pay : null;
+  const requiresVip = Boolean(pay && (Number(pay.pay_play) === 1 || Number(pay.payplay) === 1));
+  return {
+    id: mid,
+    provider_id: "qqmusic",
+    title: String(item.name || item.title || item.songname || mid),
+    artists: artists.length > 0 ? artists : ["未知歌手"],
+    artist_ids: artistIds,
+    album: albumName,
+    album_id: albumMid || null,
+    cover_url: coverUrl,
+    duration_ms: intervalSec > 0 ? Math.round(intervalSec * 1000) : null,
+    is_cloud: false,
+    is_podcast: false,
+    requires_vip: requiresVip,
+  };
+}
+
 globalThis.bitariaProvider = {
   handshake() {
     return {
       provider_id: "qqmusic",
       display_name: "QQ 音乐",
       protocol_version: 1,
-      capabilities: ["qr_login", "token_login", "search", "lrc_lyric"],
+      capabilities: ["qr_login", "token_login", "search", "user_playlists", "lrc_lyric"],
     };
   },
 
@@ -557,38 +593,8 @@ globalThis.bitariaProvider = {
     }
     const tracks = [];
     for (const item of list) {
-      const mid = String(item.mid || item.songmid || "").trim();
-      if (!mid) continue;
-      const singers = Array.isArray(item.singer) ? item.singer : [];
-      const artists = singers
-        .map((s) => String((s && (s.name || s.title)) || "").trim())
-        .filter((name) => name.length > 0);
-      const artistIds = singers
-        .map((s) => String((s && (s.mid || s.id)) || "").trim())
-        .filter((id) => id.length > 0);
-      const albumObj = item.album && typeof item.album === "object" ? item.album : null;
-      const albumName = String((albumObj && albumObj.name) || item.albumname || "").trim();
-      const albumMid = String((albumObj && albumObj.mid) || item.albummid || "").trim();
-      const coverUrl = albumMid
-        ? "https://y.gtimg.cn/music/photo_new/T002R300x300M000" + albumMid + ".jpg"
-        : null;
-      const intervalSec = Number(item.interval || 0);
-      const pay = item.pay && typeof item.pay === "object" ? item.pay : null;
-      const requiresVip = Boolean(pay && (Number(pay.pay_play) === 1 || Number(pay.payplay) === 1));
-      tracks.push({
-        id: mid,
-        provider_id: "qqmusic",
-        title: String(item.name || item.title || item.songname || mid),
-        artists: artists.length > 0 ? artists : ["未知歌手"],
-        artist_ids: artistIds,
-        album: albumName,
-        album_id: albumMid || null,
-        cover_url: coverUrl,
-        duration_ms: intervalSec > 0 ? Math.round(intervalSec * 1000) : null,
-        is_cloud: false,
-        is_podcast: false,
-        requires_vip: requiresVip,
-      });
+      const mapped = mapQqTrack(item);
+      if (mapped) tracks.push(mapped);
     }
     if (total <= 0) total = tracks.length;
     return {
@@ -596,6 +602,169 @@ globalThis.bitariaProvider = {
       playlists: [],
       total: total,
       has_more: offset + tracks.length < total,
+    };
+  },
+
+  userPlaylists(req) {
+    const cookie = (host.secretGet() || "").trim();
+    const uin = extractUin(cookie);
+    if (!cookie || uin === "0") {
+      return [];
+    }
+    const map = parseCookieString(cookie);
+    const pSkey = map.p_skey || map.skey || "";
+    const gTk = pSkey ? gtkHash(pSkey) : 5381;
+    const playlists = [];
+    const seen = {};
+
+    const pushPl = (rawId, title, cover, count, creator) => {
+      const tid = String(rawId || "").trim();
+      if (!tid || tid === "0" || seen[tid]) return;
+      seen[tid] = true;
+      playlists.push({
+        id: "qqmusic:" + tid,
+        provider_id: "qqmusic",
+        title: String(title || "QQ 音乐歌单").trim(),
+        cover_url: cover ? String(cover).replace(/^http:\/\//i, "https://") : null,
+        track_count: Math.max(0, Number(count) || 0),
+        creator_name: creator ? String(creator) : null,
+        description: null,
+        creator_id: null,
+      });
+    };
+
+    try {
+      const homeUrl =
+        "https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg?loginUin=" +
+        encodeURIComponent(uin) +
+        "&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8&cid=205360838&userid=" +
+        encodeURIComponent(uin) +
+        "&reqfrom=1&g_tk=" +
+        gTk;
+      const homeResp = JSON.parse(
+        host.httpRequest(JSON.stringify({ url: homeUrl, method: "GET", headers: qqHeaders() })),
+      );
+      if (!homeResp.error && homeResp.status < 400) {
+        const homeData = JSON.parse(homeResp.body);
+        const myMusic =
+          homeData && homeData.data && Array.isArray(homeData.data.mymusic)
+            ? homeData.data.mymusic
+            : [];
+        const creator =
+          homeData && homeData.data && homeData.data.creator && homeData.data.creator.nick
+            ? homeData.data.creator.nick
+            : null;
+        if (myMusic.length > 0 && myMusic[0] && myMusic[0].id) {
+          pushPl(myMusic[0].id, "我喜欢的音乐", myMusic[0].picurl, myMusic[0].num0, creator);
+        }
+      }
+    } catch (_e) {}
+
+    try {
+      const createdUrl =
+        "https://c.y.qq.com/rsc/fcgi-bin/fcg_user_created_diss?hostUin=0&hostuin=" +
+        encodeURIComponent(uin) +
+        "&sin=0&size=200&g_tk=" +
+        gTk +
+        "&loginUin=" +
+        encodeURIComponent(uin) +
+        "&format=json&inCharset=utf8&outCharset=utf-8";
+      const createdResp = JSON.parse(
+        host.httpRequest(JSON.stringify({ url: createdUrl, method: "GET", headers: qqHeaders() })),
+      );
+      if (!createdResp.error && createdResp.status < 400) {
+        const createdData = JSON.parse(createdResp.body);
+        const hostname = createdData && createdData.data ? createdData.data.hostname : null;
+        const disslist =
+          createdData && createdData.data && Array.isArray(createdData.data.disslist)
+            ? createdData.data.disslist
+            : [];
+        for (const item of disslist) {
+          if (!item || !item.tid || String(item.tid) === "0") continue;
+          const isLiked = Number(item.dirid) === 201;
+          pushPl(
+            item.tid,
+            isLiked ? "我喜欢的音乐" : item.diss_name,
+            item.diss_cover,
+            item.song_cnt,
+            hostname,
+          );
+        }
+      }
+    } catch (_e) {}
+
+    try {
+      const favUrl =
+        "https://c.y.qq.com/fav/fcgi-bin/fcg_get_profile_order_asset.fcg?ct=20&cid=205360956&userid=" +
+        encodeURIComponent(uin) +
+        "&reqtype=3&sin=0&ein=50&g_tk=" +
+        gTk +
+        "&format=json";
+      const favResp = JSON.parse(
+        host.httpRequest(JSON.stringify({ url: favUrl, method: "GET", headers: qqHeaders() })),
+      );
+      if (!favResp.error && favResp.status < 400) {
+        const favData = JSON.parse(favResp.body);
+        const cdlist =
+          favData && favData.data && Array.isArray(favData.data.cdlist) ? favData.data.cdlist : [];
+        for (const item of cdlist) {
+          if (!item || !item.dissid) continue;
+          pushPl(item.dissid, item.dissname, item.logo, item.songnum, item.nickname);
+        }
+      }
+    } catch (_e) {}
+
+    const limit = Math.max(1, Number((req && req.limit) || 100));
+    const offset = Math.max(0, Number((req && req.offset) || 0));
+    return playlists.slice(offset, offset + limit);
+  },
+
+  playlistDetail(req) {
+    const rawId = String((req && req.playlist_id) || "").trim();
+    const disstid = rawId.replace(/^qqmusic:/i, "").trim();
+    if (!disstid) {
+      throw new Error("QQ 音乐歌单 ID 不能为空");
+    }
+    const cookie = (host.secretGet() || "").trim();
+    const map = parseCookieString(cookie);
+    const pSkey = map.p_skey || map.skey || "";
+    const gTk = pSkey ? gtkHash(pSkey) : 5381;
+    const url =
+      "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1" +
+      "&onlysong=0&disstid=" +
+      encodeURIComponent(disstid) +
+      "&g_tk=" +
+      gTk +
+      "&format=json&inCharset=utf8&outCharset=utf-8";
+    const resp = JSON.parse(
+      host.httpRequest(JSON.stringify({ url: url, method: "GET", headers: qqHeaders() })),
+    );
+    if (resp.error || resp.status >= 400) {
+      throw new Error("加载 QQ 音乐歌单失败: " + (resp.error || resp.status));
+    }
+    const data = JSON.parse(resp.body);
+    const cd = data && Array.isArray(data.cdlist) && data.cdlist.length > 0 ? data.cdlist[0] : null;
+    if (!cd) {
+      throw new Error("QQ 音乐歌单为空或无访问权限");
+    }
+    const tracks = [];
+    const list = Array.isArray(cd.songlist) ? cd.songlist : [];
+    for (const item of list) {
+      const mapped = mapQqTrack(item);
+      if (mapped) tracks.push(mapped);
+    }
+    return {
+      summary: {
+        id: "qqmusic:" + disstid,
+        provider_id: "qqmusic",
+        title: String(cd.dissname || "QQ 音乐歌单"),
+        cover_url: cd.logo ? String(cd.logo).replace(/^http:\/\//i, "https://") : null,
+        track_count: tracks.length || Number(cd.songnum) || 0,
+        creator_name: cd.nickname ? String(cd.nickname) : null,
+        description: cd.desc ? String(cd.desc).replace(/<[^>]+>/g, " ").trim() : null,
+        creator_id: null,
+      },
+      tracks: tracks,
     };
   },
 

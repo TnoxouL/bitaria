@@ -602,11 +602,11 @@ impl BitAriaCore {
         limit: u32,
         offset: u32,
     ) -> Result<Vec<PlaylistSummary>, CoreError> {
-        Ok(self.inner.provider.user_playlists(uid, limit, offset)?)
+        self.aggregated_user_playlists(uid, limit, offset)
     }
 
     pub fn playlist_detail(&self, id: &str) -> Result<PlaylistDetail, CoreError> {
-        Ok(self.inner.provider.playlist_detail(id)?)
+        self.routed_playlist_detail(id)
     }
 
     pub fn daily_recommend(&self) -> Result<Vec<TrackSummary>, CoreError> {

@@ -61,6 +61,30 @@ fn headless_live_qq_unlogged_and_logged_matrix() {
     }
 
     let first = &page.tracks[0];
+    let vip_count = page.tracks.iter().filter(|t| t.requires_vip).count();
+    println!(
+        "[QQ VIP 标识] 周杰伦前 {} 首中 requires_vip=true 有 {} 首",
+        page.tracks.len(),
+        vip_count
+    );
+    assert!(
+        vip_count > 0,
+        "expected Jay Chou tracks to report requires_vip=true"
+    );
+
+    let pl_detail = qq
+        .playlist_detail("qqmusic:7382629476")
+        .expect("qq playlist_detail");
+    println!(
+        "[QQ 歌单详情] {} -> {} 首曲目",
+        pl_detail.summary.title,
+        pl_detail.tracks.len()
+    );
+    assert!(
+        !pl_detail.tracks.is_empty(),
+        "qq playlist_detail should return tracks"
+    );
+
     let lyric = qq.get_lyric(&first.id, false).expect("qq lyric");
     println!(
         "[QQ 歌词] {} -> lrc_len={}, has_tlyric={}",
