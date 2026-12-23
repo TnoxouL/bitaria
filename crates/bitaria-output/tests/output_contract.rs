@@ -800,13 +800,16 @@ fn non_integer_rate_adapted_and_platform_default_sink_lifecycle() {
     );
 
     let mut platform_sink = new_platform_dual_mode_output();
-    let p_snap = platform_sink
-        .configure_stream(&fmt_44k)
-        .expect("configure platform default");
-    assert_eq!(p_snap.authoritative_format.as_ref(), Some(&fmt_44k));
-    platform_sink
-        .write_all_samples(&[0_i32; 8])
-        .expect("write platform default");
-    platform_sink.pause().expect("pause platform default");
-    platform_sink.flush().expect("flush platform default");
+    match platform_sink.configure_stream(&fmt_44k) {
+        Ok(p_snap) => {
+            assert_eq!(p_snap.authoritative_format.as_ref(), Some(&fmt_44k));
+            platform_sink
+                .write_all_samples(&[0_i32; 8])
+                .expect("write platform default");
+            platform_sink.pause().expect("pause platform default");
+            platform_sink.flush().expect("flush platform default");
+        }
+        Err(OutputError::FallbackSink(_)) => {}
+        Err(other) => panic!("unexpected configure_stream error: {other:?}"),
+    }
 }

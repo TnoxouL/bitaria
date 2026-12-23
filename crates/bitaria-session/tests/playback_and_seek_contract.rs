@@ -618,6 +618,10 @@ fn seek_flushes_generation_immediately_and_decodes_exact_remaining_frames_for_fl
         )
         .expect("failed loading FLAC");
     sink_handle.wait_for_frames_in_generation(1, 4_410, Duration::from_secs(5));
+    let deadline = Instant::now() + Duration::from_millis(500);
+    while controller.snapshot().position_ms != 100 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert_eq!(controller.snapshot().position_ms, 100);
 
     sink_handle.set_frame_gate(None);
