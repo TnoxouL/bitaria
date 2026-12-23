@@ -19,6 +19,7 @@ use windows::Win32::System::Com::{
 };
 use windows::core::{GUID, HRESULT, IUnknown_Vtbl, Interface};
 
+use crate::device::AudioBackendKind;
 use crate::error::OutputError;
 use crate::sink::FallbackSharedSink;
 
@@ -445,6 +446,10 @@ impl FallbackSharedSink for WindowsWasapiSharedFallbackSink {
 
     fn hardware_sample_rate_hz(&self) -> Option<u32> {
         self.hardware_rate_hz
+    }
+
+    fn backend_kind(&self) -> AudioBackendKind {
+        AudioBackendKind::WindowsWasapiShared
     }
 }
 

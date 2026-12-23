@@ -70,6 +70,7 @@ name = "bitaria-output"
 version = "0.1.0"
 dependencies = [
  "bitaria-protocol",
+ "libc",
  "serde",
  "serde_json",
  "thiserror",

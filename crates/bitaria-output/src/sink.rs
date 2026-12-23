@@ -5,6 +5,7 @@ use bitaria_protocol::{
     SignalPathSnapshot, SourceOriginTag,
 };
 
+use crate::device::AudioBackendKind;
 use crate::error::OutputError;
 use crate::wire::{
     DEFAULT_CLIENT_NAME, HOST_IPC_PROTOCOL_VERSION, HostControlRequest, HostControlResponse,
@@ -65,6 +66,10 @@ pub trait FallbackSharedSink: Send {
     fn pause(&mut self) -> Result<(), OutputError>;
     fn flush(&mut self) -> Result<(), OutputError>;
     fn hardware_sample_rate_hz(&self) -> Option<u32>;
+
+    fn backend_kind(&self) -> AudioBackendKind {
+        AudioBackendKind::SilentFallback
+    }
 }
 
 #[derive(Debug, Default)]

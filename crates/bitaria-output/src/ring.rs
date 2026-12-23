@@ -176,6 +176,67 @@ impl SharedPcmRing {
         unsafe { Self::attach_raw_with_keepalive(ptr, len, None) }
     }
 
+    #[cfg(unix)]
+    pub(crate) unsafe fn initialize_raw_with_keepalive(
+        ptr: *mut u8,
+        len: usize,
+        capacity_samples: u32,
+        initial_format: WireStreamFormat,
+        keepalive: Option<Box<dyn Send + Sync>>,
+    ) -> Result<Self, OutputError> {
+        validate_wire_format(initial_format)?;
+        if ptr.is_null() {
+            return Err(OutputError::InvalidSharedRing("null pointer".into()));
+        }
+        if !(ptr as usize).is_multiple_of(64) {
+            return Err(OutputError::InvalidSharedRing(
+                "shared ring base pointer must be 64-byte aligned".into(),
+            ));
+        }
+        let needed_bytes = required_ring_bytes(capacity_samples)?;
+        if len < needed_bytes {
+            return Err(OutputError::InvalidSharedRing(format!(
+                "mapped ring bytes {len} smaller than required {needed_bytes}"
+            )));
+        }
+
+        unsafe {
+            std::ptr::write_bytes(ptr, 0, needed_bytes);
+        }
+        let header = unsafe { &*ptr.cast::<RingHeader>() };
+        header.meta.magic.store(RING_MAGIC, Ordering::Relaxed);
+        header.meta.version.store(RING_VERSION, Ordering::Relaxed);
+        header
+            .meta
+            .capacity_samples
+            .store(capacity_samples, Ordering::Relaxed);
+        header
+            .meta
+            .channels
+            .store(u32::from(initial_format.channels), Ordering::Relaxed);
+        header
+            .meta
+            .sample_rate_hz
+            .store(initial_format.sample_rate_hz, Ordering::Relaxed);
+        header.meta.bit_depth.store(
+            u32::from(initial_format.bit_depth.bits()),
+            Ordering::Relaxed,
+        );
+        header.meta.reset_index.store(0, Ordering::Relaxed);
+        header.producer.write_index.store(0, Ordering::Relaxed);
+        header.consumer.read_index.store(0, Ordering::Relaxed);
+        header.meta.meta_seq.store(2, Ordering::Release);
+
+        Ok(Self {
+            inner: Arc::new(RingInner {
+                base_ptr: ptr,
+                byte_len: len,
+                capacity_samples,
+                _keepalive: keepalive,
+            }),
+        })
+    }
+
     pub(crate) unsafe fn attach_raw_with_keepalive(
         ptr: *mut u8,
         len: usize,

@@ -1,14 +1,20 @@
+pub mod device;
 pub mod error;
 pub mod ring;
 pub mod sink;
 pub mod wire;
 
+#[cfg(unix)]
+pub mod unix_ipc;
 #[cfg(windows)]
 pub mod windows_ipc;
 #[cfg(windows)]
 pub mod windows_wasapi;
 
 pub use bitaria_protocol::SignalPathSnapshot;
+pub use device::{
+    AudioBackendKind, AudioDeviceDescriptor, AudioDeviceEnumerator, EmptyDeviceEnumerator,
+};
 pub use error::OutputError;
 pub use ring::{
     ConsumerLine, MetaLine, PcmReadOutcome, PcmRingConsumer, PcmRingProducer, ProducerLine,
@@ -17,6 +23,11 @@ pub use ring::{
 pub use sink::{
     AudioOutputSink, DisconnectedHostTransport, DualModeAudioOutput, ExternalHostTransport,
     FallbackSharedSink, SilentSharedFallbackSink,
+};
+#[cfg(unix)]
+pub use unix_ipc::{
+    DEFAULT_POSIX_SHM_NAME, DEFAULT_UNIX_CONTROL_SOCKET_NAME, PosixSharedRingHost,
+    UnixExternalHostTransport, default_unix_control_socket_path,
 };
 #[cfg(windows)]
 pub use windows_ipc::WindowsExternalHostTransport;
@@ -32,7 +43,9 @@ pub use wire::{
 
 #[cfg(windows)]
 pub type PlatformExternalHostTransport = WindowsExternalHostTransport;
-#[cfg(not(windows))]
+#[cfg(unix)]
+pub type PlatformExternalHostTransport = UnixExternalHostTransport;
+#[cfg(not(any(windows, unix)))]
 pub type PlatformExternalHostTransport = DisconnectedHostTransport;
 
 #[cfg(windows)]
