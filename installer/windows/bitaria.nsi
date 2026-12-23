@@ -3,6 +3,9 @@ Unicode True
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 
+!ifndef EMBED_DACLOCK
+  !define EMBED_DACLOCK "1"
+!endif
 !ifndef APP_VERSION
   !define APP_VERSION "0.1.0-beta.2"
 !endif
@@ -107,6 +110,7 @@ Section "BitAria 播放器主程序（必选）" SecCore
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 SectionEnd
 
+!if "${EMBED_DACLOCK}" == "1"
 Section "DacLock 后台音频直通引擎（推荐）" SecDacLock
   DetailPrint "正在通过 DacLock 官方安装器静默安装 / 升级至 v${DACLOCK_VERSION}..."
   InitPluginsDir
@@ -119,6 +123,7 @@ Section "DacLock 后台音频直通引擎（推荐）" SecDacLock
     Exec '"$0\daclock.exe" --background'
   ${EndIf}
 SectionEnd
+!endif
 
 Section "VB-Cable 虚拟声卡驱动（离线内置）" SecVirtualAudio
   ClearErrors
@@ -136,7 +141,9 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装 BitAria 高解析度音乐播放器主程序与曲库桥接服务。"
+!if "${EMBED_DACLOCK}" == "1"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDacLock} "内置纯后台无托盘 DacLock 独占音频直通引擎，支持动态采样率锁频。"
+!endif
   !insertmacro MUI_DESCRIPTION_TEXT ${SecVirtualAudio} "安装器离线内置 VB-Cable 虚拟声卡驱动；若系统未安装则自动静默部署，断网亦可一键完成。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 

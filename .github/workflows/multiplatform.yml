@@ -128,10 +128,56 @@ jobs:
           cp -f docs/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt dist/BitAria-Portable/
           powershell.exe -NoProfile -Command \
             "Compress-Archive -Force -Path 'dist/BitAria-Portable/*' -DestinationPath 'dist/release/BitAria-${VERSION}-windows-x64-portable.zip'"
+      - name: Build Windows NSIS installer
+        shell: pwsh
+        env:
+          DACLOCK_SETUP_URL: ${{ vars.DACLOCK_SETUP_URL }}
+          DACLOCK_VERSION: ${{ vars.DACLOCK_VERSION || '0.2.0' }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = $env:GITHUB_REF_NAME.TrimStart("v")
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
+          if (-not $makensis) {
+            $defaultNsis = "C:\Program Files (x86)\NSIS\makensis.exe"
+            if (Test-Path $defaultNsis) {
+              $makensis = $defaultNsis
+            } else {
+              choco install nsis -y --no-progress
+              $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+            }
+          }
+          $stage = Join-Path $PWD "dist\installer-stage"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
+          New-Item -ItemType Directory -Force -Path "$stage\daclock", "$stage\drivers\vbcable", "dist\release" | Out-Null
+          Copy-Item -Force "dist\BitAria-Portable\bitaria.exe" "$stage\bitaria.exe"
+          Copy-Item -Force "dist\BitAria-Portable\bitaria-ncm-bridge.exe" "$stage\bitaria-ncm-bridge.exe"
+          Copy-Item -Force "dist\BitAria-Portable\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" "$stage\"
+          Copy-Item -Force "LICENSE" "$stage\LICENSE"
+          $vbZip = Join-Path $PWD "dist\VBCABLE_Driver_Pack45.zip"
+          Invoke-WebRequest -Uri "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip" -OutFile $vbZip
+          Expand-Archive -Force -Path $vbZip -DestinationPath "$stage\drivers\vbcable"
+          $embedDaclock = "0"
+          if (-not [string]::IsNullOrWhiteSpace($env:DACLOCK_SETUP_URL)) {
+            Invoke-WebRequest -Uri $env:DACLOCK_SETUP_URL -OutFile "$stage\daclock\DacLock-setup.exe"
+            $embedDaclock = "1"
+          }
+          $outExe = Join-Path $PWD "dist\release\BitAria-$version-windows-x64-setup.exe"
+          $iconPath = Join-Path $PWD "apps\desktop\src-tauri\icons\icon.ico"
+          & $makensis `
+            "/DAPP_VERSION=$version" `
+            "/DDACLOCK_VERSION=$($env:DACLOCK_VERSION)" `
+            "/DEMBED_DACLOCK=$embedDaclock" `
+            "/DSTAGE_DIR=$stage" `
+            "/DOUT_FILE=$outExe" `
+            "/DICON_PATH=$iconPath" `
+            "installer\windows\bitaria.nsi"
+          Get-Item $outExe | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: bitaria-windows-artifacts
-          path: dist/release/*.zip
+          path: |
+            dist/release/*.exe
+            dist/release/*.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
