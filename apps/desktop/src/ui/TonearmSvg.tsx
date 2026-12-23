@@ -91,7 +91,6 @@ export function TonearmSvg({ playing, light = false, className = "" }: TonearmSv
         />
         <rect x="-4.5" y="1" width="9" height="10" rx="1.8" fill="#52525b" fillOpacity="0.55" />
         <circle cx="0" cy="18.5" r="2.1" fill="#fbbf24" />
-        <line x1="-8.5" y1="15" x2="-14" y2="18" stroke="#e4e4e7" strokeWidth="1.8" strokeLinecap="round" />
       </g>
     </svg>
   );
