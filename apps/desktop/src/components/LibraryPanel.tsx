@@ -98,9 +98,22 @@ export function LibraryPanel(props: LibraryPanelProps) {
   const [loading, setLoading] = useState<boolean>(false);
   const [roamingMode, setRoamingMode] = useState<string>("DEFAULT");
   const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
+  const [qqAuth, setQqAuth] = useState<AuthSessionStatus | null>(null);
   const [contextMode, setContextMode] = useState<"main" | "playlist" | "album" | "artist" | "podcast">(
     "main",
   );
+
+  useEffect(() => {
+    const syncQqAuth = () => {
+      void bitariaApi
+        .providerAuthStatus("qqmusic")
+        .then((st) => setQqAuth(st))
+        .catch(() => setQqAuth(null));
+    };
+    syncQqAuth();
+    window.addEventListener("bitaria:providers-changed", syncQqAuth);
+    return () => window.removeEventListener("bitaria:providers-changed", syncQqAuth);
+  }, []);
 
   const clearDetails = useCallback(() => {
     setAlbums([]); setActiveArtist(null); setActiveAlbum(null); setActivePlaylist(null);
@@ -716,29 +729,22 @@ export function LibraryPanel(props: LibraryPanelProps) {
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 truncate text-sm font-medium text-zinc-100">
-                          <span
-                            className={`truncate ${
-                              track.requires_vip &&
-                              (track.provider_id !== "netease" || !(auth?.logged_in && (auth.vip_type ?? 0) > 0))
-                                ? "text-zinc-300"
-                                : ""
-                            }`}
-                          >
-                            {track.title}
-                          </span>
+                          <span className="truncate">{track.title}</span>
                           {track.requires_vip && (() => {
                             const hasVip =
-                              track.provider_id === "netease" &&
-                              auth?.logged_in === true &&
-                              (auth.vip_type ?? 0) > 0;
-                            const badgeCls = hasVip
-                              ? "shrink-0 rounded border border-amber-400/20 px-1 py-0.5 " +
-                                "text-[10px] text-amber-300/75"
-                              : "shrink-0 rounded border border-amber-400/35 bg-amber-500/15 " +
-                                "px-1.5 py-0.5 text-[10px] font-medium text-amber-300";
+                              track.provider_id === "qqmusic"
+                                ? qqAuth?.logged_in === true && (qqAuth.vip_type ?? 0) > 0
+                                : auth?.logged_in === true && (auth.vip_type ?? 0) > 0;
+                            if (hasVip) return null;
                             return (
-                              <span title="该曲目需要对应平台会员播放" className={badgeCls}>
-                                {hasVip ? "VIP" : "需会员"}
+                              <span
+                                title="该曲目需要对应平台会员"
+                                className={
+                                  "shrink-0 rounded border border-amber-400/35 bg-amber-500/15 " +
+                                  "px-1.5 py-0.5 text-[10px] font-medium text-amber-300"
+                                }
+                              >
+                                VIP
                               </span>
                             );
                           })()}

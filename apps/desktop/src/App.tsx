@@ -308,6 +308,14 @@ export function App() {
   );
 
   useAppPreferences(settings, auth, setStatusMessage);
+
+  useEffect(() => {
+    const onProvidersChanged = () => {
+      refreshUserPlaylists(auth);
+    };
+    window.addEventListener("bitaria:providers-changed", onProvidersChanged);
+    return () => window.removeEventListener("bitaria:providers-changed", onProvidersChanged);
+  }, [auth, refreshUserPlaylists]);
   useAppShortcuts(progress.phase.state, setProgress, (visible) => {
     setDesktopLyricsVisible(visible);
   });

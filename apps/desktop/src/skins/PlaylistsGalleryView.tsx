@@ -3,6 +3,7 @@ import { usePluginManager } from "../plugins/registry";
 import type { AuthSessionStatus, PlaylistSummary } from "../types";
 import { openContextMenu } from "../ui/GlobalContextMenu";
 import { pushToast } from "../ui/ToastStack";
+import { formatProviderLabel, isSupplementTrack } from "../utils/providerBadges";
 
 interface PlaylistsGalleryViewProps {
   auth: AuthSessionStatus | null;
@@ -28,8 +29,11 @@ export function PlaylistsGalleryView({
   const { activeTheme } = usePluginManager();
   const isLight = activeTheme.colorScheme === "light";
   const userId = auth?.logged_in ? auth.user_id : null;
-  const owned = userId !== null ? playlists.filter((pl) => pl.creator_id === userId) : [];
-  const subscribed = userId !== null ? playlists.filter((pl) => pl.creator_id !== userId) : playlists;
+  const isMergedLiked = (pl: PlaylistSummary) => pl.id === "bitaria:merged-liked";
+  const owned = playlists.filter((pl) => isMergedLiked(pl) || (userId !== null && pl.creator_id === userId));
+  const subscribed = playlists.filter(
+    (pl) => !isMergedLiked(pl) && (userId === null || pl.creator_id !== userId),
+  );
 
   function renderGrid(list: PlaylistSummary[], allowManage: boolean) {
     return (
@@ -134,7 +138,7 @@ export function PlaylistsGalleryView({
                   >
                     <Play className="ml-0.5 h-4 w-4" fill="currentColor" />
                   </button>
-                  {allowManage && (
+                  {allowManage && !isMergedLiked(pl) && pl.provider_id !== "qqmusic" && (
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
@@ -170,7 +174,18 @@ export function PlaylistsGalleryView({
               </div>
             </div>
 
-            <div className="mt-3 truncate text-sm font-semibold text-white">{pl.title}</div>
+            <div className="mt-3 flex items-center gap-1.5 truncate text-sm font-semibold text-white">
+              <span className="truncate">{pl.title}</span>
+              {isMergedLiked(pl) ? (
+                <span className="shrink-0 rounded border border-sky-400/25 px-1 py-0.5 text-[10px] text-sky-300">
+                  跨平台
+                </span>
+              ) : isSupplementTrack(pl.provider_id) ? (
+                <span className="shrink-0 rounded border border-white/10 px-1 py-0.5 text-[10px] text-zinc-400">
+                  {formatProviderLabel(pl.provider_id)}
+                </span>
+              ) : null}
+            </div>
             <div className="mt-0.5 text-xs text-zinc-500">{pl.track_count} 首曲目</div>
           </div>
         ))}

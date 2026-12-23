@@ -92,6 +92,7 @@ export function ProviderAuthConfigPanel({
             setQrErrorText(null);
             setQrStateText("登录成功，已保存加密凭据");
             onNotice(`${providerLabel} 扫码登录成功`);
+            window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
             void refreshStatus();
           } else if (poll.status === "expired") {
             stopPolling();
@@ -127,6 +128,7 @@ export function ProviderAuthConfigPanel({
       setQrImageUrl(null);
       setQrStateText(null);
       onNotice(`已退出 ${providerLabel} 账号`);
+      window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
       void refreshStatus();
     } catch (err) {
       onNotice(`退出登录失败：${String(err)}`);
@@ -141,6 +143,7 @@ export function ProviderAuthConfigPanel({
       await bitariaApi.providerImportCookies(providerId, trimmed);
       setCookieInput("");
       onNotice(`已保存 ${providerLabel} Cookie 凭据`);
+      window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
       void refreshStatus();
     } catch (err) {
       onNotice(`导入 Cookie 失败：${String(err)}`);
