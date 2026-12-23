@@ -167,7 +167,16 @@ pub async fn search_catalog(
 ) -> Result<SearchPage, String> {
     let core = state.core.clone();
     run_core(core, move |c| {
-        if matches!(category, SearchCategory::Track) && c.list_provider_ids().len() > 1 {
+        let active_ids = c.list_provider_ids();
+        if active_ids.is_empty() {
+            return Ok(SearchPage {
+                tracks: Vec::new(),
+                playlists: Vec::new(),
+                total: 0,
+                has_more: false,
+            });
+        }
+        if matches!(category, SearchCategory::Track) {
             return Ok(c.search_across_providers(&keywords, category, limit, offset));
         }
         c.search(&keywords, category, limit, offset)

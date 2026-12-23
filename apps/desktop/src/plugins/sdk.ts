@@ -123,15 +123,22 @@ export interface FeaturePluginRuntimeProps {
   notify: (msg: string) => void;
 }
 
+export interface PluginCustomConfigProps {
+  pluginId: string;
+  onNotice: (msg: string) => void;
+}
+
 export interface FeaturePluginDefinition {
   id: string;
   name: string;
   author: string;
   version: string;
   description: string;
+  category?: "feature" | "provider";
   builtin?: boolean;
   enabledByDefault: boolean;
   settingsSchema?: PluginSettingField[];
+  configComponent?: ComponentType<PluginCustomConfigProps>;
   runtimeComponent: ComponentType<FeaturePluginRuntimeProps>;
 }
 

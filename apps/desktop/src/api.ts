@@ -293,6 +293,8 @@ export const bitariaApi = {
     invoke("set_audio_associations", { extensions }),
   checkForUpdates: (): Promise<UpdateCheckResult> => invoke("check_for_updates"),
   listAudioProviders: (): Promise<AudioProviderStatus[]> => invoke("list_audio_providers"),
+  setNeteaseProviderEnabled: (enabled: boolean): Promise<AudioProviderStatus[]> =>
+    invoke("set_netease_provider_enabled", { enabled }),
   setQqProviderEnabled: (
     enabled: boolean,
     cookie?: string | null,
@@ -300,4 +302,14 @@ export const bitariaApi = {
     invoke("set_qq_provider_enabled", { enabled, cookie: cookie ?? null }),
   setPrimaryAudioProvider: (providerId: string): Promise<AudioProviderStatus[]> =>
     invoke("set_primary_audio_provider", { providerId }),
+  providerQrCreate: (providerId: string): Promise<QrLoginTicket> =>
+    invoke("provider_qr_create", { providerId }),
+  providerQrPoll: (providerId: string, unikey: string): Promise<QrPollState> =>
+    invoke("provider_qr_poll", { providerId, unikey }),
+  providerAuthStatus: (providerId: string): Promise<AuthSessionStatus> =>
+    invoke("provider_auth_status", { providerId }),
+  providerAuthLogout: (providerId: string): Promise<void> =>
+    invoke("provider_auth_logout", { providerId }),
+  providerImportCookies: (providerId: string, cookieSnapshot: string): Promise<void> =>
+    invoke("provider_import_cookies", { providerId, cookieSnapshot }),
 };

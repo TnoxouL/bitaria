@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
-use bitaria_protocol::{DisplayTrackItem, SearchCategory, SearchPage};
-use bitaria_provider::{AudioSourceProvider, ProviderRegistry};
+use bitaria_protocol::{
+    AuthSessionStatus, DisplayTrackItem, QrLoginTicket, QrPollState, SearchCategory, SearchPage,
+};
+use bitaria_provider::{AudioSourceProvider, NETEASE_PROVIDER_ID, ProviderRegistry};
 
 use crate::core::BitAriaCore;
 use crate::error::CoreError;
@@ -14,6 +16,47 @@ impl BitAriaCore {
 
     pub fn hook_pipeline(&self) -> &Arc<HookPipeline> {
         &self.inner.hooks
+    }
+
+    pub fn set_netease_enabled(&self, enabled: bool) -> Result<(), CoreError> {
+        if enabled {
+            let netease: Arc<dyn AudioSourceProvider> = self.inner.provider.clone();
+            self.inner.registry.register(netease)?;
+        } else {
+            let _ = self.inner.registry.unregister(NETEASE_PROVIDER_ID);
+        }
+        Ok(())
+    }
+
+    pub fn provider_qr_create(&self, provider_id: &str) -> Result<QrLoginTicket, CoreError> {
+        Ok(self.inner.registry.qr_create(provider_id)?)
+    }
+
+    pub fn provider_qr_poll(
+        &self,
+        provider_id: &str,
+        unikey: &str,
+    ) -> Result<QrPollState, CoreError> {
+        Ok(self.inner.registry.qr_poll(provider_id, unikey)?)
+    }
+
+    pub fn provider_auth_status(&self, provider_id: &str) -> Result<AuthSessionStatus, CoreError> {
+        Ok(self.inner.registry.auth_status(provider_id)?)
+    }
+
+    pub fn provider_auth_logout(&self, provider_id: &str) -> Result<(), CoreError> {
+        Ok(self.inner.registry.auth_logout(provider_id)?)
+    }
+
+    pub fn provider_import_cookies(
+        &self,
+        provider_id: &str,
+        cookie_snapshot: &str,
+    ) -> Result<(), CoreError> {
+        Ok(self
+            .inner
+            .registry
+            .import_cookies(provider_id, cookie_snapshot)?)
     }
 
     pub fn search_display_tracks(

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ArrowLeft, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { CustomSelect, CustomToggle } from "../components/UiControls";
 import type { PluginSettingField } from "../plugins/sdk";
@@ -10,6 +11,7 @@ interface PluginConfigPageProps {
   description: string;
   kindLabel: string;
   schema: PluginSettingField[];
+  customPanel?: ReactNode;
   values: Record<string, unknown>;
   onChange: (key: string, value: unknown) => void;
   onReset: () => void;
@@ -24,6 +26,7 @@ export function PluginConfigPage({
   description,
   kindLabel,
   schema,
+  customPanel,
   values,
   onChange,
   onReset,
@@ -71,11 +74,14 @@ export function PluginConfigPage({
         <p className="text-xs leading-relaxed text-zinc-400">{description}</p>
       </section>
 
-      <section className="squircle-card surface-card space-y-3 p-5">
-        <div className="text-xs font-semibold text-zinc-200">插件配置项（由宿主统一托管保存）</div>
-        {schema.length === 0 ? (
-          <div className="py-6 text-center text-xs text-zinc-500">该插件暂无可配置项</div>
-        ) : (
+      {customPanel}
+
+      {(schema.length > 0 || !customPanel) && (
+        <section className="squircle-card surface-card space-y-3 p-5">
+          <div className="text-xs font-semibold text-zinc-200">插件配置项（由宿主统一托管保存）</div>
+          {schema.length === 0 ? (
+            <div className="py-6 text-center text-xs text-zinc-500">该插件暂无可配置项</div>
+          ) : (
           <div className="space-y-3">
             {schema.map((field) => {
               const rawVal = values[field.key] ?? field.defaultValue;
@@ -153,8 +159,9 @@ export function PluginConfigPage({
               );
             })}
           </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
     </div>
   );
 }

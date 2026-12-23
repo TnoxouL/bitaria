@@ -1,0 +1,278 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import QRCode from "qrcode";
+import { CheckCircle2, KeyRound, Loader2, LogOut, QrCode, RefreshCw } from "lucide-react";
+import { bitariaApi } from "../api";
+import type { AuthSessionStatus } from "../types";
+
+interface ProviderAuthConfigPanelProps {
+  providerId: string;
+  providerLabel: string;
+  scanHint: string;
+  cookiePlaceholder: string;
+  onNotice: (msg: string) => void;
+}
+
+export function ProviderAuthConfigPanel({
+  providerId,
+  providerLabel,
+  scanHint,
+  cookiePlaceholder,
+  onNotice,
+}: ProviderAuthConfigPanelProps) {
+  const [status, setStatus] = useState<AuthSessionStatus | null>(null);
+  const [loadingStatus, setLoadingStatus] = useState(false);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
+  const [qrStateText, setQrStateText] = useState<string | null>(null);
+  const [cookieInput, setCookieInput] = useState("");
+  const [importing, setImporting] = useState(false);
+  const pollTimerRef = useRef<number | null>(null);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
+  const refreshStatus = useCallback(async () => {
+    setLoadingStatus(true);
+    try {
+      const next = await bitariaApi.providerAuthStatus(providerId);
+      setStatus(next);
+    } catch {
+      setStatus(null);
+    } finally {
+      setLoadingStatus(false);
+    }
+  }, [providerId]);
+
+  useEffect(() => {
+    void refreshStatus();
+    return () => stopPolling();
+  }, [refreshStatus, stopPolling]);
+
+  const startQrLogin = async () => {
+    stopPolling();
+    setQrLoading(true);
+    setQrStateText("正在获取登录二维码...");
+    try {
+      const ticket = await bitariaApi.providerQrCreate(providerId);
+      const dataUrl = ticket.qr_url.startsWith("data:image/")
+        ? ticket.qr_url
+        : await QRCode.toDataURL(ticket.qr_url, { width: 180, margin: 1 });
+      setQrImageUrl(dataUrl);
+      setQrStateText(scanHint);
+
+      pollTimerRef.current = window.setInterval(async () => {
+        try {
+          const poll = await bitariaApi.providerQrPoll(providerId, ticket.unikey);
+          if (poll.status === "waiting_scan") {
+            setQrStateText(scanHint);
+          } else if (poll.status === "waiting_confirm") {
+            setQrStateText(
+              poll.nickname
+                ? `已扫码（${poll.nickname}），请在手机端确认登录`
+                : "已扫码，请在手机端确认登录",
+            );
+          } else if (poll.status === "authorized") {
+            stopPolling();
+            setQrImageUrl(null);
+            setQrStateText("登录成功");
+            onNotice(`${providerLabel} 扫码登录成功`);
+            void refreshStatus();
+          } else if (poll.status === "expired") {
+            stopPolling();
+            setQrStateText("二维码已过期，请重新生成");
+          }
+        } catch (err) {
+          stopPolling();
+          setQrStateText(`轮询失败：${String(err)}`);
+        }
+      }, 2000);
+    } catch (err) {
+      setQrImageUrl(null);
+      setQrStateText(`生成二维码失败：${String(err)}`);
+      onNotice(`${providerLabel} 生成二维码失败：${String(err)}`);
+    } finally {
+      setQrLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    stopPolling();
+    try {
+      await bitariaApi.providerAuthLogout(providerId);
+      setQrImageUrl(null);
+      setQrStateText(null);
+      onNotice(`已退出 ${providerLabel} 账号`);
+      void refreshStatus();
+    } catch (err) {
+      onNotice(`退出登录失败：${String(err)}`);
+    }
+  };
+
+  const handleImportCookie = async () => {
+    const trimmed = cookieInput.trim();
+    if (!trimmed) return;
+    setImporting(true);
+    try {
+      await bitariaApi.providerImportCookies(providerId, trimmed);
+      setCookieInput("");
+      onNotice(`已保存 ${providerLabel} Cookie 凭据`);
+      void refreshStatus();
+    } catch (err) {
+      onNotice(`导入 Cookie 失败：${String(err)}`);
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  return (
+    <section className="squircle-card surface-card space-y-4 p-5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-xs font-semibold text-zinc-100">{providerLabel} 账号与扫码登录</div>
+          <div className="mt-0.5 text-[11px] text-zinc-400">
+            登录凭据仅保存在本机系统加密凭据库，关闭插件后自动停止调用该音源
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={loadingStatus}
+          onClick={() => void refreshStatus()}
+          className={
+            "ba-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white/[0.06] " +
+            "px-3 py-1.5 text-[11px] text-zinc-300 hover:bg-white/[0.12]"
+          }
+        >
+          <RefreshCw className={`h-3 w-3 ${loadingStatus ? "animate-spin" : ""}`} />
+          <span>刷新状态</span>
+        </button>
+      </div>
+
+      <div
+        className={
+          "flex flex-wrap items-center justify-between gap-3 rounded-xl border " +
+          "border-white/[0.07] bg-white/[0.03] px-4 py-3"
+        }
+      >
+        <div className="flex items-center gap-3">
+          {status?.avatar_url ? (
+            <img
+              src={status.avatar_url}
+              alt={status.nickname ?? providerLabel}
+              className="h-9 w-9 rounded-full object-cover ring-1 ring-white/15"
+            />
+          ) : (
+            <div
+              className={
+                "flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.07] text-zinc-400"
+              }
+            >
+              <QrCode className="h-4 w-4" />
+            </div>
+          )}
+          <div>
+            {status?.logged_in ? (
+              <>
+                <div className="flex items-center gap-1.5 font-medium text-zinc-100">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>{status.nickname ?? `${providerLabel} 用户`}</span>
+                </div>
+                <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                  ID: {status.user_id ?? "已授权"}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="font-medium text-zinc-200">未登录（当前可使用免登录搜索与试听）</div>
+                <div className="mt-0.5 text-[11px] text-zinc-400">
+                  扫码登录后可解锁个人曲库、高码率与无损音频解析
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={qrLoading}
+            onClick={() => void startQrLogin()}
+            className={
+              "ba-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-sky-500 " +
+              "px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-400 disabled:opacity-60"
+            }
+          >
+            {qrLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <QrCode className="h-3.5 w-3.5" />
+            )}
+            <span>{status?.logged_in ? "重新扫码" : "扫码登录"}</span>
+          </button>
+          {status?.logged_in && (
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className={
+                "ba-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full border " +
+                "border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/[0.12]"
+              }
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>退出</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {(qrImageUrl || qrStateText) && (
+        <div
+          className={
+            "flex flex-col items-center gap-2.5 rounded-xl border border-sky-400/20 " +
+            "bg-sky-500/[0.06] px-4 py-4"
+          }
+        >
+          {qrImageUrl && (
+            <div className="rounded-xl bg-white p-2.5 shadow-sm">
+              <img src={qrImageUrl} alt={`${providerLabel} 登录二维码`} className="h-40 w-40" />
+            </div>
+          )}
+          {qrStateText && <div className="text-xs text-sky-200">{qrStateText}</div>}
+        </div>
+      )}
+
+      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+        <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
+          <KeyRound className="h-3.5 w-3.5 text-zinc-400" />
+          <span>备选：手动导入 Cookie 快照</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={cookieInput}
+            placeholder={cookiePlaceholder}
+            onChange={(e) => setCookieInput(e.target.value)}
+            className={
+              "min-w-0 flex-1 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-xs text-zinc-100 " +
+              "placeholder-zinc-500 ring-1 ring-white/[0.1] outline-none focus:ring-sky-500/50"
+            }
+          />
+          <button
+            type="button"
+            disabled={importing || !cookieInput.trim()}
+            onClick={() => void handleImportCookie()}
+            className={
+              "ba-btn shrink-0 cursor-pointer rounded-full bg-white/[0.1] px-3.5 py-1.5 " +
+              "text-xs text-zinc-100 hover:bg-white/[0.18] disabled:opacity-40"
+            }
+          >
+            {importing ? "导入中..." : "导入"}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}

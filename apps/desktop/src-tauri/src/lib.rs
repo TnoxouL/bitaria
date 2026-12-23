@@ -318,8 +318,14 @@ pub fn run() {
             audio_assoc::set_audio_associations,
             updater_commands::check_for_updates,
             provider_commands::list_audio_providers,
+            provider_commands::set_netease_provider_enabled,
             provider_commands::set_qq_provider_enabled,
             provider_commands::set_primary_audio_provider,
+            provider_commands::provider_qr_create,
+            provider_commands::provider_qr_poll,
+            provider_commands::provider_auth_status,
+            provider_commands::provider_auth_logout,
+            provider_commands::provider_import_cookies,
         ])
         .build(tauri::generate_context!())
         .expect("build BitAria desktop application");

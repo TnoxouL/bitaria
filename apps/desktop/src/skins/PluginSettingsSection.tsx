@@ -8,7 +8,7 @@ import { PluginConfigPage } from "../ui/PluginConfigPage";
 import { PluginSourcesView } from "../ui/PluginSourcesView";
 
 type ScopeTab = "all" | "installed" | "store";
-type LevelTab = "ALL" | "L1" | "L2" | "L3";
+type LevelTab = "ALL" | "L1" | "L2" | "L3" | "L4";
 
 interface StoreCatalogItem {
   manifest: PluginManifestV1;
@@ -68,7 +68,7 @@ interface UnifiedCard {
   author: string;
   version: string;
   oneLine: string;
-  level: "L1" | "L2" | "L3";
+  level: "L1" | "L2" | "L3" | "L4";
   installed: boolean;
   active: boolean;
   builtin?: boolean;
@@ -175,18 +175,26 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
 
     for (const p of mgr.featurePlugins) {
       installedIds.add(p.id);
+      const isProvider = p.category === "provider";
+      const providerGrad = p.id.includes("netease")
+        ? "linear-gradient(135deg,#450a0a 0%,#b91c1c 55%,#f87171 100%)"
+        : p.id.includes("qqmusic")
+          ? "linear-gradient(135deg,#052e16 0%,#15803d 55%,#4ade80 100%)"
+          : "linear-gradient(135deg,#064e3b 0%,#0d9488 55%,#34d399 100%)";
       cards.push({
         id: p.id,
         name: p.name,
         author: p.author,
         version: p.version,
         oneLine: p.description,
-        level: "L3",
+        level: isProvider ? "L4" : "L3",
         installed: true,
         active: mgr.isFeatureEnabled(p.id),
         builtin: p.builtin,
-        hasConfig: Boolean(p.settingsSchema && p.settingsSchema.length > 0),
-        gradient: "linear-gradient(135deg,#064e3b 0%,#0d9488 55%,#34d399 100%)",
+        hasConfig: Boolean(
+          p.configComponent || (p.settingsSchema && p.settingsSchema.length > 0),
+        ),
+        gradient: providerGrad,
         sourceName: "官方内置",
       });
     }
@@ -248,6 +256,12 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     const featTarget = mgr.featurePlugins.find((p) => p.id === configuringId);
     const target = slotTarget ?? featTarget;
     if (target) {
+      const CustomPanel = featTarget?.configComponent;
+      const kindLabel = slotTarget
+        ? "L2 界面插槽"
+        : featTarget?.category === "provider"
+          ? "L4 音源插件"
+          : "L3 功能插件";
       return (
         <PluginConfigPage
           pluginId={target.id}
@@ -255,8 +269,11 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
           author={target.author}
           version={target.version}
           description={target.description}
-          kindLabel={slotTarget ? "L2 界面插槽" : "L3 功能插件"}
+          kindLabel={kindLabel}
           schema={target.settingsSchema ?? []}
+          customPanel={
+            CustomPanel ? <CustomPanel pluginId={target.id} onNotice={onNotice} /> : undefined
+          }
           values={mgr.pluginSettings[target.id] ?? {}}
           onChange={(k, v) => mgr.updatePluginSetting(target.id, k, v)}
           onReset={() => {
@@ -383,6 +400,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
             ["L1", "L1 主题"],
             ["L2", "L2 界面"],
             ["L3", "L3 功能"],
+            ["L4", "L4 音源"],
           ] as const
         ).map(([val, lbl]) => (
           <button
@@ -456,7 +474,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
 
                 <div className="mt-4 flex items-center justify-between gap-2">
                   {card.installed ? (
-                    card.level === "L3" ? (
+                    card.level === "L3" || card.level === "L4" ? (
                       <CustomToggle
                         checked={card.active}
                         onChange={(next) => {
