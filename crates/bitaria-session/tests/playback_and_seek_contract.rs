@@ -458,6 +458,7 @@ fn make_provider_item(id: &str, title: &str, duration_ms: Option<u64>) -> Playab
             duration_ms,
             is_cloud: false,
             is_podcast: false,
+            requires_vip: false,
         },
     }
 }

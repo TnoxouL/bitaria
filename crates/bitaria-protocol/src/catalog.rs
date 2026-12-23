@@ -107,6 +107,8 @@ pub struct TrackSummary {
     pub duration_ms: Option<u64>,
     pub is_cloud: bool,
     pub is_podcast: bool,
+    #[serde(default)]
+    pub requires_vip: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

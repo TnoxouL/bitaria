@@ -83,6 +83,7 @@ type upstreamSong struct {
 	Duration   int64               `json:"duration"`
 	PicURL     string              `json:"picUrl"`
 	BlurPicURL string              `json:"blurPicUrl"`
+	Fee        int                 `json:"fee"`
 }
 
 type upstreamCreator struct {
@@ -189,8 +190,9 @@ func mapUpstreamSong(raw upstreamSong) (contract.TrackSummary, bool) {
 		AlbumID:    albumID,
 		CoverURL:   coverURL,
 		DurationMs: positiveUint64Ptr(dur),
-		IsCloud:    false,
-		IsPodcast:  false,
+		IsCloud:     false,
+		IsPodcast:   false,
+		RequiresVIP: raw.Fee == 1 || raw.Fee == 4,
 	}, true
 }
 

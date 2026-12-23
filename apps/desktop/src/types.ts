@@ -101,6 +101,7 @@ export interface TrackSummary {
   duration_ms: number | null;
   is_cloud: boolean;
   is_podcast: boolean;
+  requires_vip?: boolean;
 }
 
 export interface DisplayTrackItem {

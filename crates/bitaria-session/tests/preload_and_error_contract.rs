@@ -371,6 +371,7 @@ fn make_track_item(id: &str, title: &str, duration_ms: Option<u64>) -> PlayableI
             duration_ms,
             is_cloud: false,
             is_podcast: false,
+            requires_vip: false,
         },
     }
 }

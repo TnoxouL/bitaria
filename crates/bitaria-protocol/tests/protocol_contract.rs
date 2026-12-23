@@ -165,6 +165,7 @@ fn round_trips_jsonrpc_lines_and_domain_snapshots() {
                 duration_ms: Some(269_000),
                 is_cloud: false,
                 is_podcast: false,
+                requires_vip: false,
             },
         }),
         position_ms: 12_400,

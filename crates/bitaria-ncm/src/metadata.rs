@@ -145,6 +145,7 @@ impl NcmTrackMetadata {
             duration_ms: self.duration_ms,
             is_cloud,
             is_podcast: false,
+            requires_vip: false,
         }
     }
 }

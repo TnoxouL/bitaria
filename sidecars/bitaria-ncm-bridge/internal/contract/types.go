@@ -234,8 +234,9 @@ type TrackSummary struct {
 	AlbumID    *string  `json:"album_id"`
 	CoverURL   *string  `json:"cover_url"`
 	DurationMs *uint64  `json:"duration_ms"`
-	IsCloud    bool     `json:"is_cloud"`
-	IsPodcast  bool     `json:"is_podcast"`
+	IsCloud     bool     `json:"is_cloud"`
+	IsPodcast   bool     `json:"is_podcast"`
+	RequiresVIP bool     `json:"requires_vip,omitempty"`
 }
 
 type PlaylistSummary struct {

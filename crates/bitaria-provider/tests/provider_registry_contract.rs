@@ -73,6 +73,7 @@ fn sample_track(provider_id: &str, id: &str, title: &str) -> TrackSummary {
         duration_ms: Some(210_000),
         is_cloud: false,
         is_podcast: false,
+        requires_vip: false,
     }
 }
 

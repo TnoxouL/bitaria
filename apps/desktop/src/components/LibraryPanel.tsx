@@ -716,7 +716,32 @@ export function LibraryPanel(props: LibraryPanelProps) {
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 truncate text-sm font-medium text-zinc-100">
-                          <span className="truncate">{track.title}</span>
+                          <span
+                            className={`truncate ${
+                              track.requires_vip &&
+                              (track.provider_id !== "netease" || !(auth?.logged_in && (auth.vip_type ?? 0) > 0))
+                                ? "text-zinc-300"
+                                : ""
+                            }`}
+                          >
+                            {track.title}
+                          </span>
+                          {track.requires_vip && (() => {
+                            const hasVip =
+                              track.provider_id === "netease" &&
+                              auth?.logged_in === true &&
+                              (auth.vip_type ?? 0) > 0;
+                            const badgeCls = hasVip
+                              ? "shrink-0 rounded border border-amber-400/20 px-1 py-0.5 " +
+                                "text-[10px] text-amber-300/75"
+                              : "shrink-0 rounded border border-amber-400/35 bg-amber-500/15 " +
+                                "px-1.5 py-0.5 text-[10px] font-medium text-amber-300";
+                            return (
+                              <span title="该曲目需要对应平台会员播放" className={badgeCls}>
+                                {hasVip ? "VIP" : "需会员"}
+                              </span>
+                            );
+                          })()}
                           {isSupplementTrack(track.provider_id) && (
                             <span
                               className={

@@ -30,6 +30,12 @@ function notifyListeners() {
 
 function sanitizeToastMessage(raw: string): string {
   const clean = raw.trim();
+  if (/audio stream is unavailable for track/i.test(clean)) {
+    return "该曲目暂无可用音源（可能需要对应平台会员或暂无版权）";
+  }
+  if (/remote json-rpc error on resolvestream\s*\(code -32098\):\s*/i.test(clean)) {
+    return clean.replace(/^.*remote json-rpc error on resolvestream\s*\(code -32098\):\s*/i, "");
+  }
   if (/error reading http response:\s*end of file|error opening input:\s*end of file/i.test(clean)) {
     return "音频流连接意外中断（CDN EOF），请重试或切换音质";
   }

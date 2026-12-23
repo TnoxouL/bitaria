@@ -573,6 +573,8 @@ globalThis.bitariaProvider = {
         ? "https://y.gtimg.cn/music/photo_new/T002R300x300M000" + albumMid + ".jpg"
         : null;
       const intervalSec = Number(item.interval || 0);
+      const pay = item.pay && typeof item.pay === "object" ? item.pay : null;
+      const requiresVip = Boolean(pay && (Number(pay.pay_play) === 1 || Number(pay.payplay) === 1));
       tracks.push({
         id: mid,
         provider_id: "qqmusic",
@@ -585,6 +587,7 @@ globalThis.bitariaProvider = {
         duration_ms: intervalSec > 0 ? Math.round(intervalSec * 1000) : null,
         is_cloud: false,
         is_podcast: false,
+        requires_vip: requiresVip,
       });
     }
     if (total <= 0) total = tracks.length;
