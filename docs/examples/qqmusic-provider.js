@@ -167,20 +167,68 @@ function requestVkey(mid, uin, filename) {
   return { url: fullUrl, purl: purl };
 }
 
-function exchangeQqConnectSession(redirectUrl, nickname) {
+function parsePtuiCb(body) {
+  const raw = String(body || "").trim();
+  const start = raw.indexOf("ptuiCB(");
+  if (start < 0) return null;
+  const end = raw.lastIndexOf(")");
+  if (end <= start + 7) return null;
+  const inner = raw.slice(start + 7, end);
+  const parts = [];
+  let cur = "";
+  let inQuote = false;
+  let escaped = false;
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (escaped) {
+      cur += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (ch === "'") {
+      if (inQuote) {
+        parts.push(cur);
+        cur = "";
+        inQuote = false;
+      } else {
+        inQuote = true;
+      }
+      continue;
+    }
+    if (inQuote) {
+      cur += ch;
+    }
+  }
+  return parts.length >= 4 ? parts : null;
+}
+
+function exchangeQqConnectSession(redirectUrl, nickname, seedCookies) {
   const cookies = {};
+  if (seedCookies) {
+    for (const k of Object.keys(seedCookies)) {
+      if (seedCookies[k]) cookies[k] = seedCookies[k];
+    }
+  }
   let nextUrl = redirectUrl;
   for (let hop = 0; hop < 3 && nextUrl; hop++) {
+    const reqHeaders = {
+      Referer: "https://xui.ptlogin2.qq.com/",
+      "User-Agent": QQ_UA,
+    };
+    const cookieHeader = formatCookieMap(cookies);
+    if (cookieHeader) {
+      reqHeaders.Cookie = cookieHeader;
+    }
     const hopResp = JSON.parse(
       host.httpRequest(
         JSON.stringify({
           url: nextUrl,
           method: "GET",
-          headers: {
-            Referer: "https://xui.ptlogin2.qq.com/",
-            Cookie: formatCookieMap(cookies),
-            "User-Agent": QQ_UA,
-          },
+          headers: reqHeaders,
           follow_redirects: false,
         }),
       ),
@@ -335,15 +383,14 @@ globalThis.bitariaProvider = {
     if (resp.error) {
       throw new Error("轮询 QQ 扫码状态失败: " + resp.error);
     }
-    const match = String(resp.body || "").match(
-      /ptuiCB\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\)/,
-    );
-    if (!match) {
-      return { status: "waiting_scan" };
+    const parts = parsePtuiCb(resp.body);
+    if (!parts) {
+      throw new Error("无法解析 QQ 扫码轮询响应: " + String(resp.body || "").slice(0, 120));
     }
-    const code = match[1];
-    const redirectUrl = match[3];
-    const nickname = match[6] || null;
+    const code = parts[0] || "";
+    const redirectUrl = parts[2] || "";
+    const msg = parts[4] || "";
+    const nickname = parts[5] || null;
     if (code === "66") {
       return { status: "waiting_scan" };
     }
@@ -354,10 +401,11 @@ globalThis.bitariaProvider = {
       return { status: "expired" };
     }
     if (code === "0" && redirectUrl) {
-      const snapshot = exchangeQqConnectSession(redirectUrl, nickname);
+      const seedCookies = parseSetCookies(resp.set_cookies);
+      const snapshot = exchangeQqConnectSession(redirectUrl, nickname, seedCookies);
       return { status: "authorized", cookie_snapshot: snapshot };
     }
-    return { status: "expired" };
+    throw new Error("QQ 扫码返回异常状态(" + code + "): " + (msg || "请重新生成二维码"));
   },
 
   authStatus() {

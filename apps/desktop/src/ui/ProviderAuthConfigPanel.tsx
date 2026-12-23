@@ -24,13 +24,16 @@ export function ProviderAuthConfigPanel({
   const [qrLoading, setQrLoading] = useState(false);
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
   const [qrStateText, setQrStateText] = useState<string | null>(null);
+  const [qrErrorText, setQrErrorText] = useState<string | null>(null);
   const [cookieInput, setCookieInput] = useState("");
   const [importing, setImporting] = useState(false);
   const pollTimerRef = useRef<number | null>(null);
+  const pollTokenRef = useRef<number>(0);
 
   const stopPolling = useCallback(() => {
+    pollTokenRef.current += 1;
     if (pollTimerRef.current !== null) {
-      window.clearInterval(pollTimerRef.current);
+      window.clearTimeout(pollTimerRef.current);
       pollTimerRef.current = null;
     }
   }, []);
@@ -54,45 +57,63 @@ export function ProviderAuthConfigPanel({
 
   const startQrLogin = async () => {
     stopPolling();
+    const activeToken = pollTokenRef.current;
     setQrLoading(true);
+    setQrErrorText(null);
     setQrStateText("正在获取登录二维码...");
     try {
       const ticket = await bitariaApi.providerQrCreate(providerId);
+      if (pollTokenRef.current !== activeToken) return;
       const dataUrl = ticket.qr_url.startsWith("data:image/")
         ? ticket.qr_url
         : await QRCode.toDataURL(ticket.qr_url, { width: 180, margin: 1 });
+      if (pollTokenRef.current !== activeToken) return;
       setQrImageUrl(dataUrl);
       setQrStateText(scanHint);
 
-      pollTimerRef.current = window.setInterval(async () => {
+      const pollOnce = async () => {
+        if (pollTokenRef.current !== activeToken) return;
         try {
           const poll = await bitariaApi.providerQrPoll(providerId, ticket.unikey);
+          if (pollTokenRef.current !== activeToken) return;
           if (poll.status === "waiting_scan") {
             setQrStateText(scanHint);
+            pollTimerRef.current = window.setTimeout(() => void pollOnce(), 2000);
           } else if (poll.status === "waiting_confirm") {
             setQrStateText(
               poll.nickname
                 ? `已扫码（${poll.nickname}），请在手机端确认登录`
                 : "已扫码，请在手机端确认登录",
             );
+            pollTimerRef.current = window.setTimeout(() => void pollOnce(), 1500);
           } else if (poll.status === "authorized") {
             stopPolling();
             setQrImageUrl(null);
-            setQrStateText("登录成功");
+            setQrErrorText(null);
+            setQrStateText("登录成功，已保存加密凭据");
             onNotice(`${providerLabel} 扫码登录成功`);
             void refreshStatus();
           } else if (poll.status === "expired") {
             stopPolling();
-            setQrStateText("二维码已过期，请重新生成");
+            setQrImageUrl(null);
+            setQrErrorText("二维码已过期，请点击「扫码登录」重新生成");
+            setQrStateText(null);
           }
         } catch (err) {
+          if (pollTokenRef.current !== activeToken) return;
           stopPolling();
-          setQrStateText(`轮询失败：${String(err)}`);
+          const msg = String(err);
+          setQrErrorText(`登录轮询异常：${msg}`);
+          setQrStateText(null);
+          onNotice(`${providerLabel} 扫码登录异常：${msg}`);
         }
-      }, 2000);
+      };
+
+      pollTimerRef.current = window.setTimeout(() => void pollOnce(), 2000);
     } catch (err) {
       setQrImageUrl(null);
-      setQrStateText(`生成二维码失败：${String(err)}`);
+      setQrStateText(null);
+      setQrErrorText(`生成二维码失败：${String(err)}`);
       onNotice(`${providerLabel} 生成二维码失败：${String(err)}`);
     } finally {
       setQrLoading(false);
@@ -228,7 +249,7 @@ export function ProviderAuthConfigPanel({
         </div>
       </div>
 
-      {(qrImageUrl || qrStateText) && (
+      {(qrImageUrl || qrStateText || qrErrorText) && (
         <div
           className={
             "flex flex-col items-center gap-2.5 rounded-xl border border-sky-400/20 " +
@@ -241,6 +262,11 @@ export function ProviderAuthConfigPanel({
             </div>
           )}
           {qrStateText && <div className="text-xs text-sky-200">{qrStateText}</div>}
+          {qrErrorText && (
+            <div className="max-w-full break-all text-center text-xs text-rose-300">
+              {qrErrorText}
+            </div>
+          )}
         </div>
       )}
 

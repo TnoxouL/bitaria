@@ -13,18 +13,14 @@ pub fn qq_music_manifest() -> JsProviderManifest {
         display_name: "QQ 音乐".to_string(),
         version: "1.1.0".to_string(),
         allowed_hosts: vec![
-            "*.y.qq.com".to_string(),
-            "y.qq.com".to_string(),
-            "*.ptlogin2.qq.com".to_string(),
-            "*.graph.qq.com".to_string(),
-            "graph.qq.com".to_string(),
-            "*.qqmusic.qq.com".to_string(),
+            "*.qq.com".to_string(),
+            "qq.com".to_string(),
             "*.gtimg.cn".to_string(),
         ],
         allow_private_network: false,
         private_network_authorized: false,
         memory_limit_bytes: 32 * 1024 * 1024,
-        execution_timeout_ms: 10_000,
+        execution_timeout_ms: 15_000,
     }
 }
 
