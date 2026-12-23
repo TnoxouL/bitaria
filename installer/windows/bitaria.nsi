@@ -45,11 +45,46 @@ SetCompressor zlib
 
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
+!macro KillProcessByName EXE_NAME
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  System::Call 'kernel32::CreateToolhelp32Snapshot(i 2, i 0) p.r0'
+  ${If} $0 != -1
+    System::Call '*(i 556, i 0, i 0, p 0, i 0, i 0, i 0, i 0, i 0, &w260 "") p.r1'
+    System::Call 'kernel32::Process32FirstW(p r0, p r1) i.r2'
+    ${While} $2 != 0
+      System::Call '*$1(i, i, i.r3, p, i, i, i, i, i, &w260 .r4)'
+      ${If} $4 == "${EXE_NAME}"
+        System::Call 'kernel32::OpenProcess(i 0x00100001, i 0, i r3) p.r5'
+        ${If} $5 != 0
+          System::Call 'kernel32::TerminateProcess(p r5, i 0)'
+          System::Call 'kernel32::WaitForSingleObject(p r5, i 2000)'
+          System::Call 'kernel32::CloseHandle(p r5)'
+        ${EndIf}
+      ${EndIf}
+      System::Call 'kernel32::Process32NextW(p r0, p r1) i.r2'
+    ${EndWhile}
+    System::Free $1
+    System::Call 'kernel32::CloseHandle(p r0)'
+  ${EndIf}
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+
 Section "BitAria 播放器主程序（必选）" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
-  nsExec::Exec /TIMEOUT=3000 '"$SYSDIR\taskkill.exe" /F /T /IM bitaria.exe /IM bitaria-ncm-bridge.exe /IM daclock.exe'
-  Sleep 500
+  !insertmacro KillProcessByName "bitaria.exe"
+  !insertmacro KillProcessByName "bitaria-ncm-bridge.exe"
+  !insertmacro KillProcessByName "daclock.exe"
   File "${STAGE_DIR}\bitaria.exe"
   File "${STAGE_DIR}\bitaria-ncm-bridge.exe"
   File "${STAGE_DIR}\LICENSE"
@@ -107,7 +142,8 @@ SectionEnd
 
 Section "un.BitAria 播放器主程序（必选）" UnSecCore
   SectionIn RO
-  nsExec::Exec 'cmd /C taskkill /F /IM bitaria.exe /IM bitaria-ncm-bridge.exe >nul 2>&1'
+  !insertmacro KillProcessByName "bitaria.exe"
+  !insertmacro KillProcessByName "bitaria-ncm-bridge.exe"
   Delete "$DESKTOP\BitAria.lnk"
   Delete "$SMPROGRAMS\BitAria\BitAria.lnk"
   Delete "$SMPROGRAMS\BitAria\卸载 BitAria.lnk"
@@ -129,7 +165,7 @@ Section /o "un.同时卸载 DacLock 后台音频引擎" UnSecDacLock
     IfFileExists "$0\Uninstall.exe" 0 +2
       ExecWait '"$0\Uninstall.exe" /S'
   ${EndIf}
-  nsExec::Exec /TIMEOUT=2500 'cmd /C taskkill /F /IM daclock.exe >nul 2>&1'
+  !insertmacro KillProcessByName "daclock.exe"
   Delete "$INSTDIR\daclock\daclock.exe"
   RMDir "$INSTDIR\daclock"
   DeleteRegValue HKLM "Software\BitAria" "DacLockInstalled"
