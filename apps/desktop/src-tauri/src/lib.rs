@@ -1,3 +1,4 @@
+mod audio_assoc;
 mod commands;
 mod media_keys;
 #[cfg(target_os = "linux")]
@@ -158,6 +159,35 @@ pub fn run() {
                     *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
                 }
             }
+            let setup_cli_core = setup_core.clone();
+            let cli_paths: Vec<PathBuf> = std::env::args_os()
+                .skip(1)
+                .map(PathBuf::from)
+                .filter(|p| {
+                    p.is_file()
+                        && p.extension()
+                            .and_then(|e| e.to_str())
+                            .map(|ext| {
+                                audio_assoc::SUPPORTED_AUDIO_EXTENSIONS
+                                    .contains(&ext.to_lowercase().as_str())
+                            })
+                            .unwrap_or(false)
+                })
+                .collect();
+            if let Some(first_path) = cli_paths.into_iter().next() {
+                let _ = thread::Builder::new()
+                    .name("bitaria-open-args".to_string())
+                    .spawn(move || {
+                        let title = first_path
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .map(ToOwned::to_owned);
+                        let _ = setup_cli_core.play_item_now(bitaria_core::PlayableItem::LocalFile {
+                            path: first_path.to_string_lossy().to_string(),
+                            title,
+                        });
+                    });
+            }
             let handle = app.handle().clone();
             let event_smtc = Arc::clone(&setup_smtc);
             let _ = thread::Builder::new()
@@ -275,6 +305,8 @@ pub fn run() {
             storage_commands::comment_add,
             storage_commands::download_track,
             storage_commands::fetch_image_data_url,
+            audio_assoc::get_audio_associations,
+            audio_assoc::set_audio_associations,
         ])
         .build(tauri::generate_context!())
         .expect("build BitAria desktop application");

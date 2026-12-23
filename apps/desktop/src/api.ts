@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AlbumDetail,
   ArtistDetail,
+  AudioAssociationStatus,
   AudioQualityTier,
   AuthSessionStatus,
   CommentFloorPage,
@@ -285,4 +286,7 @@ export const bitariaApi = {
     coverUrl?: string | null,
   ): Promise<string> => invoke("download_track", { trackId, title, artist, album, coverUrl }),
   fetchImageDataUrl: (url: string): Promise<string> => invoke("fetch_image_data_url", { url }),
+  getAudioAssociations: (): Promise<AudioAssociationStatus> => invoke("get_audio_associations"),
+  setAudioAssociations: (extensions: string[]): Promise<AudioAssociationStatus> =>
+    invoke("set_audio_associations", { extensions }),
 };

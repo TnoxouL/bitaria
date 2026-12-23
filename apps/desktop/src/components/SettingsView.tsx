@@ -20,6 +20,7 @@ import {
 } from "../utils/shortcutsStore";
 import { cancelSleepTimer, startSleepTimer, useSleepTimer } from "../utils/useAppPreferences";
 import { AuthPanel } from "./AuthPanel";
+import { AudioAssociationCard } from "./settings/AudioAssociationCard";
 import { FolderIcon, PlusIcon, RefreshIcon, TrashIcon } from "./Icons";
 import { CustomRadioGroup, CustomSelect, CustomToggle } from "./UiControls";
 
@@ -370,6 +371,7 @@ export function SettingsView({
                 onGlobalMediaKeysChange,
               )}
             </section>
+            <AudioAssociationCard onNotice={onNotice} />
           </div>
         )}
 

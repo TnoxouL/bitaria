@@ -236,6 +236,12 @@ export interface DesktopLyricsState {
   locked: boolean;
 }
 
+export interface AudioAssociationStatus {
+  supported: boolean;
+  available_extensions: string[];
+  registered_extensions: string[];
+}
+
 export type PlayMode = "sequential" | "repeat_all" | "repeat_one" | "shuffle";
 
 export type PlayableItem =
