@@ -77,10 +77,11 @@ jobs:
           cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --release --features custom-protocol
           (cd sidecars/bitaria-ncm-bridge && go build -trimpath -ldflags="-s -w" -o ../../dist/BitAria-Portable/bitaria-ncm-bridge.exe ./cmd/bitaria-ncm-bridge)
           mkdir -p dist/BitAria-Portable dist/release
-          cp -f apps/desktop/src-tauri/target/release/bitaria-desktop.exe dist/BitAria-Portable/bitaria.exe
+          cp -f apps/desktop/src-tauri/target/release/bitaria.exe dist/BitAria-Portable/bitaria.exe
           cp -f LICENSE dist/BitAria-Portable/LICENSE
           cp -f docs/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt dist/BitAria-Portable/
-          (cd dist && zip -qr "release/BitAria-${VERSION}-windows-x64-portable.zip" BitAria-Portable)
+          powershell.exe -NoProfile -Command \
+            "Compress-Archive -Force -Path 'dist/BitAria-Portable/*' -DestinationPath 'dist/release/BitAria-${VERSION}-windows-x64-portable.zip'"
       - uses: actions/upload-artifact@v4
         with:
           name: bitaria-windows-artifacts
