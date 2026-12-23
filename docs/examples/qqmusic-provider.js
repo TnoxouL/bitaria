@@ -132,7 +132,50 @@ function inferContainerAndBitrate(purl) {
   return { container: "m4a", bitrate: 128000 };
 }
 
-function requestVkey(mid, uin, filename) {
+function extractMusicKey(cookie) {
+  if (!cookie) return "";
+  const map = parseCookieString(cookie);
+  return map.qm_keyst || map.qqmusic_key || map.p_skey || map.skey || "";
+}
+
+function fetchMediaMid(songmid, uin, musickey) {
+  const cached = host.storageGet("media_mid", songmid);
+  if (cached) return cached;
+  try {
+    const comm = { uin: uin, format: "json", ct: 24, cv: 0 };
+    if (musickey) {
+      comm.authst = musickey;
+      comm.tmeLoginType = 2;
+    }
+    const data = postMusicu(
+      {
+        comm: comm,
+        songinfo: {
+          method: "get_song_detail_yqq",
+          module: "music.pf_song_detail_svr",
+          param: { song_mid: songmid },
+        },
+      },
+      false,
+    );
+    const file =
+      data &&
+      data.songinfo &&
+      data.songinfo.data &&
+      data.songinfo.data.track_info &&
+      data.songinfo.data.track_info.file
+        ? data.songinfo.data.track_info.file
+        : null;
+    const mediaMid = file && typeof file.media_mid === "string" ? file.media_mid.trim() : "";
+    if (mediaMid) {
+      host.storageSet("media_mid", songmid, mediaMid, 86400000);
+      return mediaMid;
+    }
+  } catch (_e) {}
+  return songmid;
+}
+
+function requestVkey(mid, uin, musickey, filename) {
   const param = {
     guid: "9244517832",
     songmid: [mid],
@@ -144,16 +187,21 @@ function requestVkey(mid, uin, filename) {
   if (filename) {
     param.filename = [filename];
   }
+  const comm = { uin: uin, format: "json", ct: 24, cv: 0 };
+  if (musickey) {
+    comm.authst = musickey;
+    comm.tmeLoginType = 2;
+  }
   const data = postMusicu(
     {
-      comm: { uin: uin, format: "json", ct: 24, cv: 0 },
+      comm: comm,
       req_0: {
         module: "vkey.GetVkeyServer",
         method: "CgiGetVkey",
         param: param,
       },
     },
-    true,
+    false,
   );
   const body = data && data.req_0 && data.req_0.data ? data.req_0.data : null;
   const info = body && Array.isArray(body.midurlinfo) ? body.midurlinfo[0] : null;
@@ -162,7 +210,10 @@ function requestVkey(mid, uin, filename) {
     return null;
   }
   const sipList = Array.isArray(body.sip) ? body.sip.filter((s) => typeof s === "string" && s) : [];
-  const base = sipList.find((s) => s.startsWith("https://")) || "https://isure.stream.qqmusic.qq.com/";
+  const base =
+    sipList.find((s) => s.startsWith("https://")) ||
+    sipList.find((s) => s.startsWith("http://")) ||
+    "https://isure.stream.qqmusic.qq.com/";
   const fullUrl = purl.startsWith("http://") || purl.startsWith("https://") ? purl : base + purl;
   return { url: fullUrl, purl: purl };
 }
@@ -552,25 +603,30 @@ globalThis.bitariaProvider = {
     }
     const cookie = (host.secretGet() || "").trim();
     const uin = extractUin(cookie);
+    const musickey = extractMusicKey(cookie);
+    const mediaMid = fetchMediaMid(mid, uin, musickey);
     const tier = String(req.tier || "lossless").toLowerCase();
     const candidates = [];
-    if (cookie) {
+    if (musickey) {
       if (tier === "hires" || tier === "lossless" || tier === "jymaster" || tier === "sky") {
-        candidates.push("F000" + mid + ".flac");
+        candidates.push("F000" + mediaMid + ".flac");
       }
-      candidates.push("M800" + mid + ".mp3");
-      candidates.push("M500" + mid + ".mp3");
+      candidates.push("M800" + mediaMid + ".mp3");
+      candidates.push("M500" + mediaMid + ".mp3");
     }
     candidates.push(null);
-    candidates.push("C400" + mid + ".m4a");
+    candidates.push("C400" + mediaMid + ".m4a");
+    if (mediaMid !== mid) {
+      candidates.push("C400" + mid + ".m4a");
+    }
 
     let resolved = null;
     for (const filename of candidates) {
-      resolved = requestVkey(mid, uin, filename);
+      resolved = requestVkey(mid, uin, musickey, filename);
       if (resolved) break;
     }
     if (!resolved) {
-      throw new Error("QQ 音乐未返回可播直链（该曲目可能需要 VIP 登录或版权受限）");
+      throw new Error("QQ 音乐未返回可播直链（该曲目需要绿钻 VIP 或版权受限）");
     }
     const guessed = inferContainerAndBitrate(resolved.purl);
     return {
@@ -590,7 +646,13 @@ globalThis.bitariaProvider = {
   getLyric(req) {
     const mid = String(req.track_id || "").trim();
     if (!mid) {
-      return { lrc: "", tlyric: null, romalrc: null, yrc: null };
+      return {
+        original_lrc: "",
+        translated_lrc: null,
+        romanized_lrc: null,
+        word_by_word_yrc: null,
+        word_translated_lrc: null,
+      };
     }
     const url =
       "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=" +
@@ -605,14 +667,21 @@ globalThis.bitariaProvider = {
     );
     const resp = JSON.parse(raw);
     if (resp.error || resp.status >= 400) {
-      return { lrc: "", tlyric: null, romalrc: null, yrc: null };
+      return {
+        original_lrc: "",
+        translated_lrc: null,
+        romanized_lrc: null,
+        word_by_word_yrc: null,
+        word_translated_lrc: null,
+      };
     }
     const data = JSON.parse(resp.body);
     return {
-      lrc: typeof data.lyric === "string" ? data.lyric : "",
-      tlyric: typeof data.trans === "string" && data.trans.trim() ? data.trans : null,
-      romalrc: null,
-      yrc: null,
+      original_lrc: typeof data.lyric === "string" ? data.lyric : "",
+      translated_lrc: typeof data.trans === "string" && data.trans.trim() ? data.trans : null,
+      romanized_lrc: null,
+      word_by_word_yrc: null,
+      word_translated_lrc: null,
     };
   },
 };
