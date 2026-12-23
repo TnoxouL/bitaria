@@ -28,8 +28,23 @@ function notifyListeners() {
   }
 }
 
+function sanitizeToastMessage(raw: string): string {
+  const clean = raw.trim();
+  if (/error reading http response:\s*end of file|error opening input:\s*end of file/i.test(clean)) {
+    return "音频流连接意外中断（CDN EOF），请重试或切换音质";
+  }
+  if (/http 403|403 forbidden/i.test(clean)) {
+    return "音频直链已过期或无权限（403），正在尝试重新获取";
+  }
+  if (/decoder error:\s*ffmpeg exited/i.test(clean)) {
+    const stripped = clean.replace(/https?:\/\/\S+/g, "[音频地址]").slice(0, 110);
+    return `音频解码异常：${stripped}`;
+  }
+  return clean.replace(/https?:\/\/[^\s]{48,}/g, (u) => `${u.slice(0, 32)}…`);
+}
+
 function inferToastKind(message: string): ToastKind {
-  if (/失败|错误|无法|异常|超时/.test(message)) return "error";
+  if (/失败|错误|无法|异常|超时|error|failed|timeout/i.test(message)) return "error";
   if (/请先|跳过|注意|未选择|为空/.test(message)) return "warning";
   if (/已|成功|完成|清空|迁移|切换|开启|更新|保存|下载至/.test(message)) return "success";
   return "info";
@@ -66,7 +81,7 @@ export function dismissToast(id: number) {
 
 export function pushToast(message: string | null, kind?: ToastKind) {
   if (!message || message.trim() === "") return;
-  const clean = message.trim();
+  const clean = sanitizeToastMessage(message);
   const id = nextToastId++;
   const item: ToastItem = {
     id,
@@ -145,7 +160,7 @@ export function ToastStack() {
               }
             >
               {icon}
-              <span className="min-w-0 flex-1 leading-snug">{toast.message}</span>
+              <span className="min-w-0 flex-1 break-words line-clamp-3 leading-snug">{toast.message}</span>
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}

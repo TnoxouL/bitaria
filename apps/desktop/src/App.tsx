@@ -152,9 +152,12 @@ export function App() {
       .catch(() => {});
   }, []);
 
+  const lyricReqSeqRef = useRef(0);
+
   const loadLyricForItem = useCallback((item: PlayableItem | null) => {
+    const reqSeq = ++lyricReqSeqRef.current;
+    setLyric(null);
     if (item === null) {
-      setLyric(null);
       setAvailableQualities(null);
       return;
     }
@@ -175,8 +178,16 @@ export function App() {
     }
     const local = item.source_type === "local_file" ? localTrackMapRef.current.get(item.path) : undefined;
     void resolveItemLyrics(item, local, (id, isCloud) => bitariaApi.getLyric(id, isCloud))
-      .then(setLyric)
-      .catch(() => setLyric(null));
+      .then((bundle) => {
+        if (lyricReqSeqRef.current === reqSeq) {
+          setLyric(bundle);
+        }
+      })
+      .catch(() => {
+        if (lyricReqSeqRef.current === reqSeq) {
+          setLyric(null);
+        }
+      });
   }, []);
 
   const maybeExtendRoaming = useCallback((currentIndex: number | null) => {
