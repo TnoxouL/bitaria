@@ -11,9 +11,15 @@ import type {
 
 function NeteaseProviderRuntime() {
   useEffect(() => {
-    void bitariaApi.setNeteaseProviderEnabled(true).catch(() => {});
+    void bitariaApi
+      .setNeteaseProviderEnabled(true)
+      .then(() => window.dispatchEvent(new CustomEvent("bitaria:providers-changed")))
+      .catch(() => {});
     return () => {
-      void bitariaApi.setNeteaseProviderEnabled(false).catch(() => {});
+      void bitariaApi
+        .setNeteaseProviderEnabled(false)
+        .then(() => window.dispatchEvent(new CustomEvent("bitaria:providers-changed")))
+        .catch(() => {});
     };
   }, []);
   return null;
@@ -33,9 +39,15 @@ function NeteaseProviderConfigPanel({ onNotice }: PluginCustomConfigProps) {
 
 function QqMusicProviderRuntime() {
   useEffect(() => {
-    void bitariaApi.setQqProviderEnabled(true).catch(() => {});
+    void bitariaApi
+      .setQqProviderEnabled(true)
+      .then(() => window.dispatchEvent(new CustomEvent("bitaria:providers-changed")))
+      .catch(() => {});
     return () => {
-      void bitariaApi.setQqProviderEnabled(false).catch(() => {});
+      void bitariaApi
+        .setQqProviderEnabled(false)
+        .then(() => window.dispatchEvent(new CustomEvent("bitaria:providers-changed")))
+        .catch(() => {});
     };
   }, []);
   return null;

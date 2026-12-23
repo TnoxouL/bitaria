@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock};
 use bitaria_protocol::{
     AudioQualityTier, AuthSessionStatus, DEFAULT_LEGACY_PROVIDER_ID, LyricBundle, PlaylistDetail,
     PlaylistSummary, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
-    SearchCategory, SearchPage,
+    SearchCategory, SearchPage, TrackSummary,
 };
 
 use crate::client::NeteaseProviderClient;
@@ -94,6 +94,34 @@ pub trait AudioSourceProvider: Send + Sync {
             capability: "token_login",
         })
     }
+
+    fn daily_recommend(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "daily_recommend",
+        })
+    }
+
+    fn personal_fm(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "personal_fm",
+        })
+    }
+
+    fn recommend_playlists(&self) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "recommend_playlists",
+        })
+    }
+
+    fn toplists(&self) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "toplists",
+        })
+    }
 }
 
 impl AudioSourceProvider for NeteaseProviderClient {
@@ -159,6 +187,22 @@ impl AudioSourceProvider for NeteaseProviderClient {
 
     fn import_cookies(&self, cookie_snapshot: &str) -> Result<(), ProviderHostError> {
         NeteaseProviderClient::import_cookies(self, cookie_snapshot)
+    }
+
+    fn daily_recommend(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        NeteaseProviderClient::daily_recommend(self)
+    }
+
+    fn personal_fm(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        NeteaseProviderClient::personal_fm(self)
+    }
+
+    fn recommend_playlists(&self) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        NeteaseProviderClient::recommend_playlists(self)
+    }
+
+    fn toplists(&self) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        NeteaseProviderClient::toplists(self)
     }
 }
 

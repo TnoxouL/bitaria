@@ -7,9 +7,7 @@ use bitaria_protocol::{
 use crate::config::{PlaybackSettings, resolve_effective_download_dir};
 use crate::core::BitAriaCore;
 use crate::error::CoreError;
-use crate::local_library::{
-    LocalLibrarySnapshot, save_local_library_cache, scan_local_folders,
-};
+use crate::local_library::{LocalLibrarySnapshot, save_local_library_cache, scan_local_folders};
 use crate::queue::CoreEvent;
 
 impl BitAriaCore {
@@ -39,11 +37,17 @@ impl BitAriaCore {
     }
 
     pub fn recommend_playlists(&self) -> Result<Vec<PlaylistSummary>, CoreError> {
-        Ok(self.inner.provider.recommend_playlists()?)
+        let Ok(primary) = self.inner.registry.primary() else {
+            return Ok(Vec::new());
+        };
+        Ok(primary.recommend_playlists()?)
     }
 
     pub fn toplists(&self) -> Result<Vec<PlaylistSummary>, CoreError> {
-        Ok(self.inner.provider.toplists()?)
+        let Ok(primary) = self.inner.registry.primary() else {
+            return Ok(Vec::new());
+        };
+        Ok(primary.toplists()?)
     }
 
     pub fn artist_detail(&self, id: &str, limit: u32) -> Result<ArtistDetail, CoreError> {
@@ -67,7 +71,13 @@ impl BitAriaCore {
     }
 
     pub fn personal_roaming(&self) -> Result<Vec<TrackSummary>, CoreError> {
-        Ok(self.inner.provider.personal_roaming()?)
+        let Ok(primary) = self.inner.registry.primary() else {
+            return Ok(Vec::new());
+        };
+        if primary.provider_id() == bitaria_provider::NETEASE_PROVIDER_ID {
+            return Ok(self.inner.provider.personal_roaming()?);
+        }
+        Ok(primary.personal_fm()?)
     }
 
     pub fn comment_list(
@@ -145,10 +155,16 @@ impl BitAriaCore {
         sub_mode: Option<&str>,
         limit: u32,
     ) -> Result<Vec<TrackSummary>, CoreError> {
-        Ok(self
-            .inner
-            .provider
-            .personal_fm_mode(mode, sub_mode, limit)?)
+        let Ok(primary) = self.inner.registry.primary() else {
+            return Ok(Vec::new());
+        };
+        if primary.provider_id() == bitaria_provider::NETEASE_PROVIDER_ID {
+            return Ok(self
+                .inner
+                .provider
+                .personal_fm_mode(mode, sub_mode, limit)?);
+        }
+        Ok(primary.personal_fm()?)
     }
 
     pub fn fm_trash(&self, id: &str) -> Result<(), CoreError> {
@@ -282,7 +298,10 @@ impl BitAriaCore {
         };
         let _ = std::fs::create_dir_all(&dl_dir);
         let dl_str = dl_dir.to_string_lossy().into_owned();
-        let dl_key = dl_str.trim().trim_end_matches(['/', '\\']).to_ascii_lowercase();
+        let dl_key = dl_str
+            .trim()
+            .trim_end_matches(['/', '\\'])
+            .to_ascii_lowercase();
         let already = folders
             .iter()
             .any(|f| f.trim().trim_end_matches(['/', '\\']).to_ascii_lowercase() == dl_key);

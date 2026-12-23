@@ -88,14 +88,40 @@ export function HomeGalleryView({
   const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
   const [roamingLabel, setRoamingLabel] = useState("默认漫游");
   const [dailyCover, setDailyCover] = useState<string | null>(sessionDailyCover);
+  const [primaryProviderId, setPrimaryProviderId] = useState<string | null>("netease");
+  const [providerSyncSeq, setProviderSyncSeq] = useState(0);
   const [contextMenu, setContextMenu] = useState<TrackContextMenuState | null>(null);
   const noticeRef = useRef(onNotice);
   noticeRef.current = onNotice;
 
+  useEffect(() => {
+    const syncPrimary = () => {
+      void bitariaApi
+        .listAudioProviders()
+        .then((list) => {
+          const primary = list.find((p) => p.enabled && p.is_primary) ?? list.find((p) => p.enabled) ?? null;
+          setPrimaryProviderId((prev) => {
+            const nextId = primary?.provider_id ?? null;
+            if (prev !== nextId) {
+              sessionDeckCache.clear();
+              sessionDailyCover = null;
+              setDailyCover(null);
+            }
+            return nextId;
+          });
+          setProviderSyncSeq((s) => s + 1);
+        })
+        .catch(() => {});
+    };
+    syncPrimary();
+    window.addEventListener("bitaria:providers-changed", syncPrimary);
+    return () => window.removeEventListener("bitaria:providers-changed", syncPrimary);
+  }, []);
+
   const likedPlaylist = playlists[0] ?? null;
   const likedPlaylistId = likedPlaylist?.id ?? null;
   const todayNum = new Date().getDate();
-  const isLoggedIn = auth?.logged_in === true;
+  const isLoggedIn = auth?.logged_in === true || primaryProviderId === "qqmusic";
 
   function setActiveDeck(next: HomeDeckKey) {
     sessionActiveDeck = next;
@@ -104,16 +130,17 @@ export function HomeGalleryView({
 
   const getCacheKey = useCallback(
     (deck: HomeDeckKey, rMode: string, rSub: string | null): string => {
-      if (deck === "liked") return `liked:${likedPlaylistId ?? ""}`;
-      if (deck === "roaming") return `roaming:${rMode}:${rSub ?? ""}`;
-      return deck;
+      const pid = primaryProviderId ?? "local";
+      if (deck === "liked") return `${pid}:liked:${likedPlaylistId ?? ""}`;
+      if (deck === "roaming") return `${pid}:roaming:${rMode}:${rSub ?? ""}`;
+      return `${pid}:${deck}`;
     },
-    [likedPlaylistId],
+    [likedPlaylistId, primaryProviderId],
   );
 
   const loadDeck = useCallback(
     async (deck: HomeDeckKey, rMode: string, rSub: string | null, forceRefresh: boolean) => {
-      if (!isLoggedIn) {
+      if (primaryProviderId === null || !isLoggedIn) {
         setTracks([]);
         return;
       }
@@ -159,12 +186,12 @@ export function HomeGalleryView({
         setLoading(false);
       }
     },
-    [isLoggedIn, likedPlaylistId, getCacheKey, onPlayTracks],
+    [isLoggedIn, primaryProviderId, likedPlaylistId, getCacheKey, onPlayTracks],
   );
 
   useEffect(() => {
     void loadDeck(activeDeck, roamingMode, roamingSubMode, false);
-  }, [activeDeck, roamingMode, roamingSubMode, loadDeck]);
+  }, [activeDeck, roamingMode, roamingSubMode, providerSyncSeq, loadDeck]);
 
   useEffect(() => {
     if (roamingAppendSeq === 0) return;

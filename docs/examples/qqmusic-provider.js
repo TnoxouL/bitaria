@@ -2,29 +2,6 @@ const QQ_API_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg";
 const QQ_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-const SIGN_PART1_IDX = [23, 14, 6, 36, 16, 40, 7, 19];
-const SIGN_PART2_IDX = [16, 1, 32, 12, 19, 27, 8, 5];
-const SIGN_SCRAMBLE = [89, 39, 179, 150, 218, 82, 58, 252, 177, 52, 186, 123, 120, 64, 242, 133, 143, 161, 121, 179];
-
-function zzcSign(payloadStr) {
-  const hash = host.cryptoSha1(payloadStr).toUpperCase();
-  let part1 = "";
-  for (const idx of SIGN_PART1_IDX) {
-    if (idx < hash.length) part1 += hash[idx];
-  }
-  let part2 = "";
-  for (const idx of SIGN_PART2_IDX) {
-    if (idx < hash.length) part2 += hash[idx];
-  }
-  let bin = "";
-  for (let i = 0; i < 20; i++) {
-    const byteVal = parseInt(hash.slice(i * 2, i * 2 + 2), 16) ^ SIGN_SCRAMBLE[i];
-    bin += String.fromCharCode(byteVal);
-  }
-  const b64 = host.base64Encode(bin).replace(/[+/=]/g, "");
-  return ("zzc" + part1 + b64 + part2).toLowerCase();
-}
-
 function hash33(str) {
   let e = 0;
   for (let i = 0; i < str.length; i++) {
@@ -100,12 +77,11 @@ function extractUin(cookie) {
   return match && match[1] ? match[1] : "0";
 }
 
-function postMusicu(payload, withSign) {
+function postMusicu(payload) {
   const bodyStr = JSON.stringify(payload);
-  const url = withSign ? QQ_API_URL + "?sign=" + zzcSign(bodyStr) : QQ_API_URL;
   const raw = host.httpRequest(
     JSON.stringify({
-      url: url,
+      url: QQ_API_URL,
       method: "POST",
       headers: qqHeaders({ "Content-Type": "application/json;charset=utf-8" }),
       body: bodyStr,
@@ -401,13 +377,57 @@ function mapQqTrack(item) {
   };
 }
 
+function fetchQqToplistDetail(topId, num) {
+  const data = postMusicu({
+    comm: { ct: 24, cv: 0 },
+    detail: {
+      module: "musicToplist.ToplistInfoServer",
+      method: "GetDetail",
+      param: { topId: Number(topId) || 26, offset: 0, num: Number(num) || 50 },
+    },
+  });
+  const block = data && data.detail && data.detail.data ? data.detail.data : null;
+  const info = block && block.data ? block.data : null;
+  const songList = block && Array.isArray(block.songInfoList) ? block.songInfoList : [];
+  const tracks = [];
+  for (const item of songList) {
+    const mapped = mapQqTrack(item);
+    if (mapped) tracks.push(mapped);
+  }
+  const cover =
+    info && (info.frontPicUrl || info.mbFrontPicUrl || info.headPicUrl)
+      ? String(info.frontPicUrl || info.mbFrontPicUrl || info.headPicUrl).replace(/^http:\/\//i, "https://")
+      : null;
+  return {
+    summary: {
+      id: "qqmusic:top:" + topId,
+      provider_id: "qqmusic",
+      title: String((info && info.title) || "QQ 音乐榜单"),
+      cover_url: cover,
+      track_count: tracks.length,
+      creator_name: "QQ 音乐巅峰榜",
+      description: info && info.intro ? String(info.intro).replace(/<[^>]+>/g, " ").trim() : null,
+      creator_id: null,
+    },
+    tracks: tracks,
+  };
+}
+
 globalThis.bitariaProvider = {
   handshake() {
     return {
       provider_id: "qqmusic",
       display_name: "QQ 音乐",
       protocol_version: 1,
-      capabilities: ["qr_login", "token_login", "search", "user_playlists", "lrc_lyric"],
+      capabilities: [
+        "qr_login",
+        "token_login",
+        "search",
+        "user_playlists",
+        "daily_recommend",
+        "personal_fm",
+        "lrc_lyric",
+      ],
     };
   },
 
@@ -721,10 +741,16 @@ globalThis.bitariaProvider = {
 
   playlistDetail(req) {
     const rawId = String((req && req.playlist_id) || "").trim();
-    const disstid = rawId.replace(/^qqmusic:/i, "").trim();
-    if (!disstid) {
+    const stripped = rawId.replace(/^qqmusic:/i, "").trim();
+    if (!stripped) {
       throw new Error("QQ 音乐歌单 ID 不能为空");
     }
+    if (stripped.startsWith("top:")) {
+      const topId = Number(stripped.slice(4));
+      const detail = fetchQqToplistDetail(topId, 60);
+      return detail;
+    }
+    const disstid = stripped;
     const cookie = (host.secretGet() || "").trim();
     const map = parseCookieString(cookie);
     const pSkey = map.p_skey || map.skey || "";
@@ -766,6 +792,92 @@ globalThis.bitariaProvider = {
       },
       tracks: tracks,
     };
+  },
+
+  toplists() {
+    const data = postMusicu({
+      comm: { ct: 24, cv: 0 },
+      toplist: {
+        module: "musicToplist.ToplistInfoServer",
+        method: "GetAll",
+        param: {},
+      },
+    });
+    const groups =
+      data && data.toplist && data.toplist.data && Array.isArray(data.toplist.data.group)
+        ? data.toplist.data.group
+        : [];
+    const out = [];
+    const seen = {};
+    for (const grp of groups) {
+      const lists = grp && Array.isArray(grp.toplist) ? grp.toplist : [];
+      for (const item of lists) {
+        if (!item || !item.topId || seen[item.topId]) continue;
+        seen[item.topId] = true;
+        const pic = item.frontPicUrl || item.mbFrontPicUrl || item.headPicUrl || null;
+        out.push({
+          id: "qqmusic:top:" + item.topId,
+          provider_id: "qqmusic",
+          title: String(item.title || "QQ 音乐榜单"),
+          cover_url: pic ? String(pic).replace(/^http:\/\//i, "https://") : null,
+          track_count: Number(item.totalNum) || 100,
+          creator_name: "QQ 音乐巅峰榜",
+          description: item.intro ? String(item.intro).replace(/<[^>]+>/g, " ").trim() : null,
+          creator_id: null,
+        });
+      }
+    }
+    return out;
+  },
+
+  recommendPlaylists() {
+    const data = postMusicu({
+      comm: { ct: 24, cv: 0 },
+      recomPlaylist: {
+        module: "playlist.HotRecommendServer",
+        method: "get_new_hot_recommend",
+        param: { cmd: 5, page: 0, size: 24 },
+      },
+    });
+    const grids =
+      data &&
+      data.recomPlaylist &&
+      data.recomPlaylist.data &&
+      Array.isArray(data.recomPlaylist.data.grids)
+        ? data.recomPlaylist.data.grids
+        : [];
+    const out = [];
+    for (const item of grids) {
+      if (!item || !item.id) continue;
+      out.push({
+        id: "qqmusic:" + item.id,
+        provider_id: "qqmusic",
+        title: String(item.title || "QQ 音乐推荐歌单"),
+        cover_url: item.picurl ? String(item.picurl).replace(/^http:\/\//i, "https://") : null,
+        track_count: Number(item.song_cnt) || 30,
+        creator_name: item.creator && item.creator.nick ? String(item.creator.nick) : "QQ 音乐",
+        description: null,
+        creator_id: null,
+      });
+    }
+    return out;
+  },
+
+  dailyRecommend() {
+    const hot = fetchQqToplistDetail(26, 30);
+    return hot.tracks;
+  },
+
+  personalFm() {
+    const surge = fetchQqToplistDetail(62, 30);
+    const list = surge.tracks.slice();
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = list[i];
+      list[i] = list[j];
+      list[j] = tmp;
+    }
+    return list.slice(0, 15);
   },
 
   resolveStream(req) {

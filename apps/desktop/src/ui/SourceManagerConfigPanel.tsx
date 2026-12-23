@@ -35,6 +35,7 @@ export function SourceManagerConfigPanel({ onNotice }: SourceManagerConfigPanelP
       const next = await bitariaApi.setPrimaryAudioProvider(providerId);
       setProviders(next);
       writeSourceManagerPrefs({ primaryProvider: providerId });
+      window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
       onNotice(`已将「${label}」设为主音源`);
     } catch (err) {
       onNotice(`切换主音源失败：${String(err)}`);

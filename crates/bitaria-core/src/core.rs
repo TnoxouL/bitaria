@@ -610,11 +610,17 @@ impl BitAriaCore {
     }
 
     pub fn daily_recommend(&self) -> Result<Vec<TrackSummary>, CoreError> {
-        Ok(self.inner.provider.daily_recommend()?)
+        let Ok(primary) = self.inner.registry.primary() else {
+            return Ok(Vec::new());
+        };
+        Ok(primary.daily_recommend()?)
     }
 
     pub fn personal_fm(&self) -> Result<Vec<TrackSummary>, CoreError> {
-        Ok(self.inner.provider.personal_fm()?)
+        let Ok(primary) = self.inner.registry.primary() else {
+            return Ok(Vec::new());
+        };
+        Ok(primary.personal_fm()?)
     }
 
     pub fn cloud_tracks(&self, limit: u32, offset: u32) -> Result<SearchPage, CoreError> {

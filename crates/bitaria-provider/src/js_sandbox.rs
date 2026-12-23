@@ -9,6 +9,7 @@ use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use bitaria_protocol::{
     AudioQualityTier, AuthSessionStatus, LyricBundle, PlaylistDetail, PlaylistSummary,
     ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SearchCategory, SearchPage,
+    TrackSummary,
 };
 use hmac::{Hmac, Mac};
 use md5::{Digest as _, Md5};
@@ -663,5 +664,21 @@ impl AudioSourceProvider for JsProviderSandbox {
             json!({ "cookie_snapshot": cookie_snapshot }),
         )?;
         Ok(())
+    }
+
+    fn daily_recommend(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        self.call_method("dailyRecommend", json!({}))
+    }
+
+    fn personal_fm(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        self.call_method("personalFm", json!({}))
+    }
+
+    fn recommend_playlists(&self) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        self.call_method("recommendPlaylists", json!({}))
+    }
+
+    fn toplists(&self) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        self.call_method("toplists", json!({}))
     }
 }
