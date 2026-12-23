@@ -145,6 +145,27 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
   const isPlaying = progress.phase.state === "playing";
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
 
+  const trackKey =
+    item === null
+      ? "empty"
+      : item.source_type === "provider_track"
+        ? `p:${item.track.id}`
+        : `l:${item.path}`;
+  const [discAnim, setDiscAnim] = useState<"idle" | "eject" | "pop">("idle");
+  const prevTrackRef = useRef<string>(trackKey);
+  useEffect(() => {
+    if (prevTrackRef.current === trackKey) return undefined;
+    prevTrackRef.current = trackKey;
+    setDiscAnim("eject");
+    const t1 = window.setTimeout(() => setDiscAnim("pop"), 210);
+    const t2 = window.setTimeout(() => setDiscAnim("idle"), 820);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [trackKey]);
+  const discAnimCls = discAnim === "eject" ? "ba-vinyl-eject" : discAnim === "pop" ? "ba-vinyl-pop" : "";
+
   const bgGradient = isLight
     ? `radial-gradient(circle at 22% 28%, hsl(${hue} 78% 87%) 0%, hsl(${hue} 44% 94%) 54%, hsl(${hue} 34% 97%) 100%)`
     : `radial-gradient(circle at 22% 28%, hsl(${hue} 52% 22%) 0%, hsl(${hue} 32% 10%) 56%, hsl(${hue} 26% 6%) 100%)`;
@@ -167,7 +188,7 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
         style={{ width: sizePx, height: sizePx + 24 }}
       >
         <TonearmSvg
-          playing={isPlaying && vinylSpin}
+          playing={isPlaying && vinylSpin && discAnim === "idle"}
           light={isLight}
           className="absolute -right-8 -top-3 z-20"
         />
@@ -176,7 +197,8 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
           className={
             "relative flex aspect-square shrink-0 items-center justify-center rounded-full p-3 " +
             "shadow-[0_24px_64px_rgba(0,0,0,0.42)] ring-1 " +
-            (isLight ? "bg-black/10 ring-black/10" : "bg-white/[0.06] ring-white/10")
+            (isLight ? "bg-black/10 ring-black/10 " : "bg-white/[0.06] ring-white/10 ") +
+            discAnimCls
           }
           style={{ width: sizePx, height: sizePx }}
         >
@@ -233,8 +255,9 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
           "relative shrink-0 aspect-square overflow-hidden transition-all duration-500 " +
           "[transition-timing-function:var(--ba-ease-s)] " +
           (coverStyle === "elevated"
-            ? "squircle-card shadow-[0_32px_84px_rgba(0,0,0,0.42)]"
-            : "squircle-card shadow-2xl")
+            ? "squircle-card shadow-[0_32px_84px_rgba(0,0,0,0.42)] "
+            : "squircle-card shadow-2xl ") +
+          discAnimCls
         }
         style={{ width: sizePx, height: sizePx }}
       >

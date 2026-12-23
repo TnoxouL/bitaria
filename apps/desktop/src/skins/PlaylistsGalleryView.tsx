@@ -1,4 +1,5 @@
 import { Clock, Copy, Disc3, FolderOpen, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { usePluginManager } from "../plugins/registry";
 import type { AuthSessionStatus, PlaylistSummary } from "../types";
 import { openContextMenu } from "../ui/GlobalContextMenu";
 import { pushToast } from "../ui/ToastStack";
@@ -24,6 +25,8 @@ export function PlaylistsGalleryView({
   onEditPlaylist,
   onDeletePlaylist,
 }: PlaylistsGalleryViewProps) {
+  const { activeTheme } = usePluginManager();
+  const isLight = activeTheme.colorScheme === "light";
   const userId = auth?.logged_in ? auth.user_id : null;
   const owned = userId !== null ? playlists.filter((pl) => pl.creator_id === userId) : [];
   const subscribed = userId !== null ? playlists.filter((pl) => pl.creator_id !== userId) : playlists;
@@ -72,14 +75,18 @@ export function PlaylistsGalleryView({
               <div
                 className={
                   "pointer-events-none absolute right-0 top-1/2 aspect-square w-[78%] -translate-y-1/2 " +
-                  "rounded-full bg-[radial-gradient(circle,#262422_0%,#0b0a09_45%,#1c1a18_65%,#090909_100%)] " +
-                  "shadow-xl ring-1 ring-white/10 transition duration-500 group-hover:translate-x-1.5"
+                  "rounded-full transition duration-500 group-hover:translate-x-2 " +
+                  (isLight
+                    ? "bg-[radial-gradient(circle,#262422_0%,#0b0a09_45%,#1c1a18_65%,#090909_100%)] " +
+                      "shadow-xl ring-1 ring-black/15"
+                    : "bg-[radial-gradient(circle,#ffffff_0%,#e4e4e7_38%,#f4f4f5_60%,#d4d4d8_82%,#a1a1aa_100%)] " +
+                      "shadow-[0_10px_28px_rgba(255,255,255,0.16)] ring-1 ring-white/45")
                 }
               >
                 <div
                   className={
-                    "absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 " +
-                    "rounded-full bg-amber-300/30 ring-2 ring-zinc-950"
+                    "absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full " +
+                    (isLight ? "bg-amber-300/35 ring-2 ring-zinc-950" : "bg-zinc-900/80 ring-2 ring-white/80")
                   }
                 />
               </div>

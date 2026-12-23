@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Copy,
   Disc3,
@@ -59,6 +59,27 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const durationMs = progress.duration_ms ?? providerTrack?.duration_ms ?? localEntry?.duration_ms ?? 0;
   const isPlaying = progress.phase.state === "playing";
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
+
+  const trackKey =
+    item === null
+      ? "empty"
+      : item.source_type === "provider_track"
+        ? `p:${item.track.id}`
+        : `l:${item.path}`;
+  const [discAnim, setDiscAnim] = useState<"idle" | "eject" | "pop">("idle");
+  const prevTrackRef = useRef<string>(trackKey);
+  useEffect(() => {
+    if (prevTrackRef.current === trackKey) return undefined;
+    prevTrackRef.current = trackKey;
+    setDiscAnim("eject");
+    const t1 = window.setTimeout(() => setDiscAnim("pop"), 210);
+    const t2 = window.setTimeout(() => setDiscAnim("idle"), 820);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [trackKey]);
+  const discAnimCls = discAnim === "eject" ? "ba-vinyl-eject" : discAnim === "pop" ? "ba-vinyl-pop" : "";
 
   return (
     <div
@@ -163,11 +184,12 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
         <section className="col-span-6 flex flex-col items-start">
           <div className="relative flex items-center pt-6">
             <TonearmSvg
-              playing={isPlaying}
+              playing={isPlaying && discAnim === "idle"}
               light={isLight}
               className="absolute -top-7 left-[342px] z-20"
             />
 
+            <div className={`relative flex items-center ${discAnimCls}`}>
             <div
               className={
                 "vinyl-spin absolute left-[45%] flex h-[284px] w-[284px] items-center justify-center " +
@@ -209,6 +231,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   <Disc3 className="h-20 w-20 text-stone-600" />
                 </div>
               )}
+            </div>
             </div>
           </div>
 

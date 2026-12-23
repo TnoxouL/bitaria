@@ -499,3 +499,41 @@
   animation-duration: 0.5s;
   animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+@keyframes vinylEjectLeft {
+  0% {
+    opacity: 1;
+    transform: translateX(0) rotate(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-86px) rotate(-12deg) scale(0.84);
+  }
+}
+
+@keyframes vinylPopRight {
+  0% {
+    opacity: 0;
+    transform: translateX(108px) rotate(10deg) scale(0.8);
+  }
+  58% {
+    opacity: 1;
+    transform: translateX(-10px) rotate(-2deg) scale(1.045);
+  }
+  80% {
+    opacity: 1;
+    transform: translateX(4px) rotate(0.8deg) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) rotate(0deg) scale(1);
+  }
+}
+
+.ba-vinyl-eject {
+  animation: vinylEjectLeft 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.ba-vinyl-pop {
+  animation: vinylPopRight 0.58s cubic-bezier(0.34, 1.48, 0.64, 1) forwards;
+}

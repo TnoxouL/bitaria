@@ -140,33 +140,31 @@ export function RightStagePanel({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {providerTrack && (
-            <>
-              <button
-                type="button"
-                onClick={() => actions.toggleLike(providerTrack)}
-                className={`ba-btn flex h-8 w-8 items-center justify-center rounded-full ${
-                  isLiked
-                    ? "bg-rose-500/20 text-rose-400"
-                    : "text-zinc-400 hover:bg-white/8 hover:text-white"
-                }`}
-                title={isLiked ? "取消红心" : "红心喜欢"}
-              >
-                <Heart className="h-4 w-4" fill={isLiked ? "currentColor" : "none"} />
-              </button>
-              <button
-                type="button"
-                onClick={() => actions.openComments(providerTrack)}
-                className={
-                  "ba-btn flex h-8 w-8 items-center justify-center rounded-full " +
-                  "text-zinc-400 hover:bg-white/8 hover:text-white"
-                }
-                title="在左侧打开歌曲评论区"
-              >
-                <MessageSquare className="h-4 w-4" />
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowTranslation((v) => !v)}
+            className={`ba-btn flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] ${
+              showTranslation
+                ? "bg-white/14 text-white"
+                : "bg-white/[0.06] text-zinc-400 hover:text-white"
+            }`}
+            title="切换双语译文"
+          >
+            <Languages className="h-3.5 w-3.5" />
+            <span>译</span>
+          </button>
+          <button
+            type="button"
+            onClick={onToggleDesktopLyrics}
+            className={`ba-btn flex h-8 w-8 items-center justify-center rounded-full ${
+              desktopLyricsVisible
+                ? "bg-sky-500/25 text-sky-300"
+                : "bg-white/[0.06] text-zinc-400 hover:text-white"
+            }`}
+            title="切换桌面悬浮歌词 (Ctrl+Shift+L)"
+          >
+            <Subtitles className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={actions.openNowPlaying}
@@ -195,31 +193,33 @@ export function RightStagePanel({
       <div className="relative z-30 shrink-0 space-y-3 pt-0.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setShowTranslation((v) => !v)}
-              className={`ba-btn flex h-7 items-center gap-1 rounded-full px-2 text-[11px] ${
-                showTranslation
-                  ? "bg-white/14 text-white"
-                  : "bg-white/[0.05] text-zinc-400 hover:text-white"
-              }`}
-              title="切换双语译文"
-            >
-              <Languages className="h-3 w-3" />
-              <span>译</span>
-            </button>
-            <button
-              type="button"
-              onClick={onToggleDesktopLyrics}
-              className={`ba-btn flex h-7 w-7 items-center justify-center rounded-full ${
-                desktopLyricsVisible
-                  ? "bg-sky-500/25 text-sky-300"
-                  : "bg-white/[0.05] text-zinc-400 hover:text-white"
-              }`}
-              title="切换桌面悬浮歌词 (Ctrl+Shift+L)"
-            >
-              <Subtitles className="h-3.5 w-3.5" />
-            </button>
+            {providerTrack && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => actions.toggleLike(providerTrack)}
+                  className={`ba-btn flex h-7 w-7 items-center justify-center rounded-full ${
+                    isLiked
+                      ? "bg-rose-500/20 text-rose-400"
+                      : "bg-white/[0.05] text-zinc-400 hover:bg-white/10 hover:text-white"
+                  }`}
+                  title={isLiked ? "取消红心" : "红心喜欢"}
+                >
+                  <Heart className="h-3.5 w-3.5" fill={isLiked ? "currentColor" : "none"} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => actions.openComments(providerTrack)}
+                  className={
+                    "ba-btn flex h-7 w-7 items-center justify-center rounded-full " +
+                    "bg-white/[0.05] text-zinc-400 hover:bg-white/10 hover:text-white"
+                  }
+                  title="查看歌曲评论"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
           </div>
           <QualityPopover
             currentTier={settings.quality_tier}
