@@ -1,6 +1,7 @@
 pub mod client;
 pub mod error;
 pub mod host;
+pub mod js_sandbox;
 pub mod process;
 pub mod registry;
 pub mod vault;
@@ -9,6 +10,10 @@ pub use bitaria_protocol::ProviderHandshake;
 pub use client::{NETEASE_PROVIDER_ID, NeteaseProviderClient};
 pub use error::ProviderHostError;
 pub use host::StdioProviderHost;
+pub use js_sandbox::{
+    JsProviderManifest, JsProviderSandbox, MemorySandboxStorage, SandboxHttpPolicy,
+    SandboxStorageBridge,
+};
 pub use process::{ProviderLaunchConfig, StdioProviderProcess};
 pub use registry::{AudioSourceProvider, ProviderRegistry};
 #[cfg(windows)]
