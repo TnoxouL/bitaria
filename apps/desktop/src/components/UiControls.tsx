@@ -170,15 +170,15 @@ export function CustomRadioGroup({
             type="button"
             onClick={() => onChange(opt.value)}
             className={
-              `ba-btn flex items-center gap-2.5 rounded-full border px-4 py-2 text-left text-xs ` +
+              `ba-btn flex cursor-pointer items-center gap-2.5 rounded-full border px-4 py-2 text-left text-xs ` +
               (active
-                ? "border-sky-400/50 bg-sky-500/12 font-medium text-white"
+                ? "ba-accent-soft font-medium"
                 : "border-white/8 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]")
             }
           >
             <span
               className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                active ? "border-sky-400 bg-sky-500" : "border-zinc-500"
+                active ? "ba-accent-bar border-transparent" : "border-zinc-500"
               }`}
             >
               {active && <span className="h-1.5 w-1.5 rounded-full bg-white" />}

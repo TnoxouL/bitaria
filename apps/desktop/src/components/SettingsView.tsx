@@ -22,6 +22,7 @@ import {
 } from "../utils/shortcutsStore";
 import { cancelSleepTimer, startSleepTimer, useSleepTimer } from "../utils/useAppPreferences";
 import { AuthPanel } from "./AuthPanel";
+import { AccentColorRow } from "./settings/AccentColorRow";
 import { AudioAssociationCard } from "./settings/AudioAssociationCard";
 import { FolderIcon, PlusIcon, RefreshIcon, TrashIcon } from "./Icons";
 import { CustomRadioGroup, CustomSelect, CustomToggle } from "./UiControls";
@@ -291,6 +292,7 @@ export function SettingsView({
                   onChange={(val) => updateGeneral({ uiFontFamily: val })}
                 />
               </div>
+              <AccentColorRow />
               {renderToggleRow(
                 t.settings.reduceMotionTitle,
                 t.settings.reduceMotionDesc,
@@ -307,7 +309,7 @@ export function SettingsView({
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-zinc-100">定时关闭</h3>
                 {sleepTimer.active && (
-                  <span className="rounded-full bg-sky-500/15 px-3 py-1 text-xs font-medium text-sky-300 tabular-nums">
+                  <span className="ba-accent-soft rounded-full border px-3 py-1 text-xs font-medium tabular-nums">
                     剩余 {formatCountdown(sleepTimer.remainingSeconds)}（
                     {sleepTimer.action === "quit" ? "退出软件" : "暂停播放"}）
                   </span>
@@ -350,7 +352,7 @@ export function SettingsView({
                     startSleepTimer(totalMin, timerAction);
                     onNotice(`已开启定时关闭：${totalMin} 分钟后${timerAction === "quit" ? "退出" : "暂停"}`);
                   }}
-                  className="ba-btn rounded-full bg-sky-600 px-4 py-1.5 font-medium text-white hover:bg-sky-500"
+                  className="ba-btn ba-accent-solid cursor-pointer rounded-full px-4 py-1.5 font-medium"
                 >
                   {sleepTimer.active ? "重置定时" : "开启定时"}
                 </button>
@@ -487,7 +489,7 @@ export function SettingsView({
                         onClick={() => setRecordingId(isRecording ? null : def.id)}
                         className={`ba-btn min-w-[164px] rounded-full border px-4 py-1.5 font-mono text-xs ${
                           isRecording
-                            ? "border-sky-400 bg-sky-500/20 text-sky-300 ring-2 ring-sky-400/30"
+                            ? "ba-accent-soft"
                             : combo
                               ? "border-white/12 bg-white/[0.06] text-zinc-100 hover:bg-white/[0.12]"
                               : "border-dashed border-white/12 bg-transparent text-zinc-500 hover:text-zinc-300"
@@ -540,7 +542,7 @@ export function SettingsView({
                       className={
                         "ba-btn flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs " +
                         (active
-                          ? "border-sky-400/50 bg-sky-500/12 text-white"
+                          ? "ba-accent-soft font-medium"
                           : "border-white/8 bg-zinc-900/45 text-zinc-300 hover:bg-zinc-900/80")
                       }
                     >
@@ -662,8 +664,8 @@ export function SettingsView({
                     disabled={localBusy}
                     onClick={() => void onScanLocalLibrary()}
                     className={
-                      "ba-btn flex items-center gap-1 rounded-full bg-sky-600 px-4 py-1.5 " +
-                      "font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+                      "ba-btn ba-accent-solid flex cursor-pointer items-center gap-1 rounded-full " +
+                      "px-4 py-1.5 font-medium disabled:opacity-40"
                     }
                   >
                     <RefreshIcon size={12} className={localBusy ? "animate-spin" : ""} />

@@ -556,6 +556,34 @@
   );
 }
 
+.ba-accent-solid {
+  background-color: var(--ba-accent) !important;
+  color: var(--ba-accent-contrast) !important;
+  border-color: transparent !important;
+}
+
+.ba-accent-solid:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.ba-accent-soft {
+  background-color: color-mix(in srgb, var(--ba-accent) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ba-accent) 44%, transparent) !important;
+  color: var(--ba-accent) !important;
+}
+
+.ba-accent-soft:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--ba-accent) 22%, transparent) !important;
+}
+
+.ba-accent-bar {
+  background-color: var(--ba-accent) !important;
+}
+
+.ba-accent-text {
+  color: var(--ba-accent) !important;
+}
+
 @keyframes pclToastIn {
   0% {
     opacity: 0;

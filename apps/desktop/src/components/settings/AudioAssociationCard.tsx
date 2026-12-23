@@ -106,9 +106,10 @@ export function AudioAssociationCard({ onNotice }: AudioAssociationCardProps) {
                   type="button"
                   onClick={() => toggleExt(ext)}
                   className={
-                    "ba-btn rounded-full border px-3.5 py-1.5 text-xs font-medium uppercase tracking-wide " +
+                    "ba-btn cursor-pointer rounded-full border px-3.5 py-1.5 text-xs " +
+                    "font-medium uppercase tracking-wide " +
                     (active
-                      ? "border-sky-400/50 bg-sky-500/20 text-sky-200"
+                      ? "ba-accent-soft"
                       : "border-white/10 bg-white/[0.04] text-zinc-400 hover:bg-white/[0.09] hover:text-zinc-100")
                   }
                 >
@@ -126,8 +127,8 @@ export function AudioAssociationCard({ onNotice }: AudioAssociationCardProps) {
               disabled={saving}
               onClick={applyChanges}
               className={
-                "ba-btn rounded-full bg-sky-500 px-4 py-1.5 text-xs " +
-                "font-medium text-white hover:bg-sky-400 disabled:opacity-50"
+                "ba-btn ba-accent-solid cursor-pointer rounded-full px-4 py-1.5 text-xs " +
+                "font-medium disabled:opacity-50"
               }
             >
               {saving ? t.assoc.applying : t.assoc.apply}

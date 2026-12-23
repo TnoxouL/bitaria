@@ -38,9 +38,9 @@ export function RoamingModeBar({ mode, subMode, loading, onSelectMode }: Roaming
               type="button"
               disabled={loading}
               onClick={() => onSelectMode(item.mode, null, item.label)}
-              className={`rounded-full px-3 py-1 text-[11px] transition ${
+              className={`cursor-pointer rounded-full px-3 py-1 text-[11px] transition ${
                 active
-                  ? "bg-sky-600 font-medium text-white"
+                  ? "ba-accent-solid font-medium"
                   : "border border-white/10 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
               }`}
             >

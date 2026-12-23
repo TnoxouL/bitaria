@@ -105,8 +105,8 @@ export function PluginSourcesView({
             type="submit"
             disabled={urlInput.trim() === ""}
             className={
-              "ba-btn flex items-center gap-1 rounded-full bg-sky-600 px-4 py-2 font-medium " +
-              "text-white hover:bg-sky-500 disabled:opacity-40"
+              "ba-btn ba-accent-solid flex cursor-pointer items-center gap-1 rounded-full px-4 py-2 font-medium " +
+              "disabled:opacity-40"
             }
           >
             <Plus className="h-3.5 w-3.5" />
@@ -175,7 +175,7 @@ export function PluginSourcesView({
                 onNotice(res.message);
                 if (res.ok) setJsonOpen(false);
               }}
-              className="ba-btn rounded-full bg-sky-600 px-4 py-1.5 font-medium text-white hover:bg-sky-500"
+              className="ba-btn ba-accent-solid cursor-pointer rounded-full px-4 py-1.5 font-medium"
             >
               校验并安装启用
             </button>

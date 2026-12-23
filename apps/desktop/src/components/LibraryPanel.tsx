@@ -57,7 +57,7 @@ const CLS_DANGER_BTN =
   "flex items-center gap-1 rounded-full bg-rose-500/15 px-3.5 py-1.5 text-xs " +
   "text-rose-300 transition hover:bg-rose-500/25";
 const CLS_DL_BADGE =
-  "inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-sky-500 text-white";
+  "ba-accent-solid inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full";
 const CLS_THUMB_EMPTY =
   "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-500";
 const CLS_INPUT =
@@ -464,7 +464,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
                 >
                   {label}
                   {searchCat === cat && (
-                    <span className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-sky-400" />
+                    <span className="ba-accent-bar absolute inset-x-3 bottom-0 h-[2px] rounded-full" />
                   )}
                 </button>
               ))}
@@ -496,7 +496,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
             type="button"
             disabled={loading || radioIdInput.trim() === ""}
             onClick={() => void loadPodcastById()}
-            className="rounded-lg bg-sky-600 px-3.5 py-1.5 font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+            className="ba-accent-solid cursor-pointer rounded-lg px-3.5 py-1.5 font-medium disabled:opacity-40"
           >
             按 ID 加载
           </button>

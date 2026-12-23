@@ -213,8 +213,8 @@ export function PlaylistModal({
                 type="submit"
                 disabled={busy || name.trim() === ""}
                 className={
-                  "rounded-lg bg-sky-600 px-4 py-1.5 font-medium text-white " +
-                  "hover:bg-sky-500 disabled:opacity-40"
+                  "ba-accent-solid cursor-pointer rounded-lg px-4 py-1.5 font-medium " +
+                  "disabled:opacity-40"
                 }
               >
                 {busy ? "创建中..." : "创建歌单"}
@@ -272,8 +272,8 @@ export function PlaylistModal({
                 type="submit"
                 disabled={busy || name.trim() === ""}
                 className={
-                  "rounded-lg bg-sky-600 px-4 py-1.5 font-medium text-white " +
-                  "hover:bg-sky-500 disabled:opacity-40"
+                  "ba-accent-solid cursor-pointer rounded-lg px-4 py-1.5 font-medium " +
+                  "disabled:opacity-40"
                 }
               >
                 {busy ? "保存中..." : "保存更改"}
@@ -373,8 +373,8 @@ export function PlaylistModal({
                 disabled={busy}
                 onClick={onSwitchToCreate}
                 className={
-                  "flex items-center gap-1 rounded-lg border border-sky-500/30 " +
-                  "bg-sky-500/10 px-3 py-1.5 text-sky-300 hover:bg-sky-500/20"
+                  "ba-accent-soft flex cursor-pointer items-center gap-1 rounded-lg border " +
+                  "px-3 py-1.5"
                 }
               >
                 <PlusIcon size={13} />

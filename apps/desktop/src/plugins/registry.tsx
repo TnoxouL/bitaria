@@ -9,6 +9,7 @@ import {
 } from "react";
 import { bitariaApi } from "../api";
 import { pushToast } from "../ui/ToastStack";
+import { applyAccentPrefToDocument, useAccentPref } from "../utils/accentColorStore";
 import { BUILTIN_FEATURE_PLUGINS } from "./featurePlugins";
 import { extractMonetPalette, type MonetPalette } from "./monet";
 import {
@@ -234,9 +235,12 @@ export function BitAriaPluginProvider({
     };
   }, []);
 
+  const accentPref = useAccentPref();
+
   useEffect(() => {
     applyThemeToDocument(activeTheme);
     const root = document.documentElement;
+    const isLight = activeTheme.colorScheme === "light";
     const isMaterial = activeSlotIds.nowPlaying === "official.material-you-nowplaying";
     if (isMaterial) {
       root.dataset.baSkin = "material-you";
@@ -244,7 +248,6 @@ export function BitAriaPluginProvider({
       delete root.dataset.baSkin;
     }
     if (monetEnabled && monetPalette) {
-      const isLight = activeTheme.colorScheme === "light";
       root.style.setProperty("--ba-accent", isLight ? monetPalette.accentLight : monetPalette.accentDark);
       root.style.setProperty("--ba-bg-base", isLight ? monetPalette.surfaceLight : monetPalette.surfaceDark);
       root.style.setProperty("--ba-bg-elevated", isLight ? monetPalette.elevatedLight : monetPalette.elevatedDark);
@@ -257,7 +260,16 @@ export function BitAriaPluginProvider({
       root.style.removeProperty("--ba-md3-container");
       root.style.removeProperty("--ba-md3-hue");
     }
-  }, [activeTheme, activeSlotIds.nowPlaying, monetEnabled, monetPalette]);
+    applyAccentPrefToDocument(
+      isLight,
+      monetEnabled && monetPalette
+        ? isLight
+          ? monetPalette.accentLight
+          : monetPalette.accentDark
+        : activeTheme.tokens.accent,
+      activeTheme.tokens.accentContrast,
+    );
+  }, [activeTheme, activeSlotIds.nowPlaying, monetEnabled, monetPalette, accentPref]);
 
   const setActiveThemeId = useCallback(
     (id: string) => {

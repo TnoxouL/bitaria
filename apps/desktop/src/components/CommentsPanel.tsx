@@ -188,7 +188,7 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
               onClick={() => setSort(mode)}
               className={`rounded-md px-2.5 py-1 text-[11px] transition ${
                 sort === mode
-                  ? "bg-sky-600 font-medium text-white"
+                  ? "ba-accent-solid font-medium"
                   : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
@@ -293,8 +293,8 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
             type="submit"
             disabled={posting || draft.trim() === ""}
             className={
-              "ba-btn shrink-0 rounded-xl bg-sky-600 px-4 py-2 text-xs " +
-              "font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+              "ba-btn ba-accent-solid shrink-0 cursor-pointer rounded-xl px-4 py-2 text-xs " +
+              "font-medium disabled:opacity-40"
             }
           >
             {posting ? "发送中..." : "发表评论"}

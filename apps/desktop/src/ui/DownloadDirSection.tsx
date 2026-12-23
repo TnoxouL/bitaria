@@ -86,8 +86,8 @@ export function DownloadDirSection({
             disabled={busy}
             onClick={() => void handleChooseDir()}
             className={
-              "ba-btn flex items-center gap-1.5 rounded-full bg-sky-600 px-4 py-2 " +
-              "text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+              "ba-btn ba-accent-solid flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 " +
+              "text-xs font-medium disabled:opacity-40"
             }
           >
             <FolderOpen className="h-3.5 w-3.5" />
@@ -160,7 +160,7 @@ export function DownloadDirSection({
                 type="button"
                 disabled={busy}
                 onClick={() => void applyChange(true)}
-                className="ba-btn rounded-full bg-sky-600 px-4 py-2 font-semibold text-white hover:bg-sky-500"
+                className="ba-btn ba-accent-solid cursor-pointer rounded-full px-4 py-2 font-semibold"
               >
                 {busy ? "迁移中..." : "迁移文件并切换"}
               </button>

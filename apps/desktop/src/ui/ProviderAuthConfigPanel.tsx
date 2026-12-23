@@ -230,8 +230,8 @@ export function ProviderAuthConfigPanel({
             disabled={qrLoading}
             onClick={() => void startQrLogin()}
             className={
-              "ba-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-sky-500 " +
-              "px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-400 disabled:opacity-60"
+              "ba-btn ba-accent-solid inline-flex cursor-pointer items-center gap-1.5 rounded-full " +
+              "px-3.5 py-1.5 text-xs font-medium disabled:opacity-60"
             }
           >
             {qrLoading ? (

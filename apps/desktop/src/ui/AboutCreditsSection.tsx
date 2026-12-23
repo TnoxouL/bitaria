@@ -76,8 +76,8 @@ export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePaths
                 <h3 className="text-base font-semibold tracking-tight text-zinc-100">BitAria</h3>
                 <span
                   className={
-                    "rounded-full border border-sky-400/25 bg-sky-500/15 px-2 py-0.5 " +
-                    "font-mono text-[11px] font-medium text-sky-400"
+                    "ba-accent-soft rounded-full border px-2 py-0.5 " +
+                    "font-mono text-[11px] font-medium"
                   }
                 >
                   v{pkg.version}
@@ -105,9 +105,8 @@ export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePaths
               disabled={checkingUpdate}
               onClick={() => void handleCheckUpdate()}
               className={
-                "ba-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full border " +
-                "border-sky-400/30 bg-sky-500/15 px-3.5 py-1.5 text-xs text-sky-300 " +
-                "hover:bg-sky-500/25 disabled:cursor-wait disabled:opacity-60"
+                "ba-btn ba-accent-soft inline-flex cursor-pointer items-center gap-1.5 rounded-full border " +
+                "px-3.5 py-1.5 text-xs font-medium disabled:cursor-wait disabled:opacity-60"
               }
             >
               {checkingUpdate ? (
@@ -211,8 +210,8 @@ export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePaths
                   target="_blank"
                   rel="noreferrer"
                   className={
-                    "ba-btn inline-flex items-center gap-1.5 rounded-full bg-sky-500 " +
-                    "px-3 py-1 text-[11px] font-medium text-white hover:bg-sky-400"
+                    "ba-btn ba-accent-solid inline-flex items-center gap-1.5 rounded-full " +
+                    "px-3 py-1 text-[11px] font-medium"
                   }
                 >
                   <Download className="h-3.5 w-3.5" />

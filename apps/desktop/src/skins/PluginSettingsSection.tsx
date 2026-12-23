@@ -335,7 +335,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
               onClick={() => setScope(val)}
               className={`ba-btn rounded-full px-3.5 py-1.5 transition ${
                 scope === val
-                  ? "bg-sky-600 font-medium text-white shadow-sm"
+                  ? "ba-accent-solid font-medium shadow-sm"
                   : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
               }`}
             >

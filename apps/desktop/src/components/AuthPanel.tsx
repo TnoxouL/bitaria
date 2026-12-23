@@ -241,8 +241,8 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
               disabled={busy}
               onClick={() => void handleCreateQr()}
               className={
-                "w-full rounded-lg bg-sky-600 px-3 py-2 font-medium text-white " +
-                "transition hover:bg-sky-500 disabled:opacity-50"
+                "ba-accent-solid w-full cursor-pointer rounded-lg px-3 py-2 font-medium " +
+                "transition disabled:opacity-50"
               }
             >
               生成网易云扫码登录二维码
