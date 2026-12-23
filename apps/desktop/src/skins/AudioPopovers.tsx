@@ -192,6 +192,7 @@ function resolveActualPlayingTier(
   fmt: AuthoritativeStreamFormat | null | undefined,
   preferredTier: AudioQualityTier,
   fallbackTier: AudioQualityTier,
+  availableQualities: TrackQualityOption[] | null,
 ): AudioQualityTier {
   if (!fmt) return fallbackTier;
   if (isLossyCodec(fmt.codec_name)) {
@@ -200,17 +201,41 @@ function resolveActualPlayingTier(
     }
     return "exhigh";
   }
+  const hasTier = (tier: AudioQualityTier) =>
+    availableQualities === null ||
+    availableQualities.length === 0 ||
+    availableQualities.some((q) => q.tier === tier);
+
   const highRate = fmt.sample_rate_hz > 48_000;
   const highBits = fmt.valid_bits >= 24;
   if (fmt.sample_rate_hz >= 192_000) {
-    return preferredTier === "jymaster" ? "jymaster" : "hires";
+    return preferredTier === "jymaster" && hasTier("jymaster") ? "jymaster" : "hires";
   }
-  if (highRate || highBits) {
-    if (preferredTier === "jymaster" && fmt.sample_rate_hz >= 96_000) return "jymaster";
-    if (preferredTier === "sky" || preferredTier === "jyeffect" || preferredTier === "vivid") {
+  if (highRate) {
+    if (preferredTier === "jymaster" && fmt.sample_rate_hz >= 96_000 && hasTier("jymaster")) {
+      return "jymaster";
+    }
+    if (
+      (preferredTier === "sky" || preferredTier === "jyeffect" || preferredTier === "vivid") &&
+      hasTier(preferredTier)
+    ) {
       return preferredTier;
     }
-    return "hires";
+    return hasTier("hires") ? "hires" : fallbackTier;
+  }
+  if (highBits) {
+    if (
+      (preferredTier === "sky" ||
+        preferredTier === "jyeffect" ||
+        preferredTier === "vivid" ||
+        preferredTier === "jymaster") &&
+      hasTier(preferredTier)
+    ) {
+      return preferredTier;
+    }
+    if (preferredTier === "hires" && hasTier("hires")) {
+      return "hires";
+    }
   }
   return "lossless";
 }
@@ -267,6 +292,7 @@ export function QualityPopover({
     authoritativeFormat,
     currentTier,
     catalogTier,
+    availableQualities,
   );
   const isDowngraded = effectiveTier !== currentTier;
   const actualLabel = TIER_LABELS[effectiveTier] ?? effectiveTier;
