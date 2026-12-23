@@ -1,6 +1,7 @@
 Unicode True
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "LogicLib.nsh"
 
 !ifndef APP_VERSION
   !define APP_VERSION "0.1.0-beta.2"
@@ -20,7 +21,7 @@ OutFile "${OUT_FILE}"
 InstallDir "$PROGRAMFILES64\BitAria"
 InstallDirRegKey HKLM "Software\BitAria" "InstallDir"
 RequestExecutionLevel admin
-SetCompressor /SOLID lzma
+SetCompressor zlib
 
 !define MUI_ICON "${ICON_PATH}"
 !define MUI_UNICON "${ICON_PATH}"
@@ -44,8 +45,7 @@ SetCompressor /SOLID lzma
 Section "BitAria 播放器主程序（必选）" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
-  nsExec::ExecToLog 'taskkill /F /IM bitaria.exe'
-  nsExec::ExecToLog 'taskkill /F /IM bitaria-ncm-bridge.exe'
+  nsExec::Exec 'cmd /C taskkill /F /IM bitaria.exe /IM bitaria-ncm-bridge.exe /IM daclock.exe >nul 2>&1'
   File "${STAGE_DIR}\bitaria.exe"
   File "${STAGE_DIR}\bitaria-ncm-bridge.exe"
   File "${STAGE_DIR}\LICENSE"
@@ -70,16 +70,22 @@ SectionEnd
 
 Section "DacLock 后台音频直通引擎（推荐）" SecDacLock
   SetOutPath "$INSTDIR\daclock"
-  nsExec::ExecToLog 'taskkill /F /IM daclock.exe'
   File "${STAGE_DIR}\daclock\daclock.exe"
   WriteRegStr HKLM "Software\BitAria" "DacLockInstalled" "1"
 SectionEnd
 
 Section "VB-Cable 虚拟声卡驱动（离线内置）" SecVirtualAudio
-  SetOutPath "$INSTDIR\drivers"
-  File "${STAGE_DIR}\drivers\VBCABLE_Driver_Pack45.zip"
-  DetailPrint "正在检测系统虚拟声卡并执行离线安装..."
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -Command "if (Get-PnpDevice -FriendlyName *VB-Audio* -ErrorAction SilentlyContinue) { Write-Output FOUND; exit 0 }; $$dir = Join-Path $$env:TEMP VBCABLE_Setup; Expand-Archive -Path \"$INSTDIR\drivers\VBCABLE_Driver_Pack45.zip\" -DestinationPath $$dir -Force; $$exe = Join-Path $$dir VBCABLE_Setup_x64.exe; if (Test-Path $$exe) { Start-Process -FilePath $$exe -ArgumentList \"-i -h\" -Wait -NoNewWindow }"'
+  ClearErrors
+  ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\VBAudioVACWDM" "ImagePath"
+  ${If} $0 != ""
+    DetailPrint "检测到系统已安装 VB-Cable 虚拟声卡，跳过重复部署。"
+  ${Else}
+    DetailPrint "正在离线部署 VB-Cable 虚拟声卡驱动..."
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR\vbcable"
+    File /r "${STAGE_DIR}\drivers\vbcable\*.*"
+    nsExec::ExecToLog '"$PLUGINSDIR\vbcable\VBCABLE_Setup_x64.exe" -i -h'
+  ${EndIf}
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -90,8 +96,7 @@ SectionEnd
 
 Section "un.BitAria 播放器主程序（必选）" UnSecCore
   SectionIn RO
-  nsExec::ExecToLog 'taskkill /F /IM bitaria.exe'
-  nsExec::ExecToLog 'taskkill /F /IM bitaria-ncm-bridge.exe'
+  nsExec::Exec 'cmd /C taskkill /F /IM bitaria.exe /IM bitaria-ncm-bridge.exe >nul 2>&1'
   Delete "$DESKTOP\BitAria.lnk"
   Delete "$SMPROGRAMS\BitAria\BitAria.lnk"
   Delete "$SMPROGRAMS\BitAria\卸载 BitAria.lnk"
@@ -108,7 +113,7 @@ Section "un.BitAria 播放器主程序（必选）" UnSecCore
 SectionEnd
 
 Section /o "un.同时卸载 DacLock 后台音频引擎" UnSecDacLock
-  nsExec::ExecToLog 'taskkill /F /IM daclock.exe'
+  nsExec::Exec 'cmd /C taskkill /F /IM daclock.exe >nul 2>&1'
   Delete "$INSTDIR\daclock\daclock.exe"
   RMDir "$INSTDIR\daclock"
   DeleteRegValue HKLM "Software\BitAria" "DacLockInstalled"

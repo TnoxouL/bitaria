@@ -25,14 +25,14 @@ if [[ ! -f "${VBCABLE_ZIP}" ]]; then
 fi
 
 rm -rf "${STAGE_DIR}"
-mkdir -p "${STAGE_DIR}/daclock" "${STAGE_DIR}/drivers" "${RELEASE_DIR}"
+mkdir -p "${STAGE_DIR}/daclock" "${STAGE_DIR}/drivers/vbcable" "${RELEASE_DIR}"
 
 cp -f "${ROOT_DIR}/dist/BitAria-Portable/bitaria.exe" "${STAGE_DIR}/bitaria.exe"
 cp -f "${ROOT_DIR}/dist/BitAria-Portable/bitaria-ncm-bridge.exe" "${STAGE_DIR}/bitaria-ncm-bridge.exe"
 cp -f "${ROOT_DIR}/dist/BitAria-Portable/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" "${STAGE_DIR}/"
 cp -f "${ROOT_DIR}/LICENSE" "${STAGE_DIR}/LICENSE"
 cp -f "${DACLOCK_BIN}" "${STAGE_DIR}/daclock/daclock.exe"
-cp -f "${VBCABLE_ZIP}" "${STAGE_DIR}/drivers/VBCABLE_Driver_Pack45.zip"
+unzip -oq "${VBCABLE_ZIP}" -d "${STAGE_DIR}/drivers/vbcable"
 
 makensis \
   -DAPP_VERSION="${APP_VERSION}" \
