@@ -780,29 +780,67 @@ impl BitAriaCore {
     }
 
     pub fn next_track(&self) -> Result<PlaybackProgressSnapshot, CoreError> {
-        let next_idx = {
-            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
-            resolve_manual_next_index(
-                guard.settings.play_mode,
-                guard.queue.len(),
-                guard.current_index,
-                &guard.shuffle_order,
-            )?
-        };
-        self.play_index(next_idx)
+        self.step_track_with_skip(true)
     }
 
     pub fn prev_track(&self) -> Result<PlaybackProgressSnapshot, CoreError> {
-        let prev_idx = {
-            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
-            resolve_manual_prev_index(
-                guard.settings.play_mode,
-                guard.queue.len(),
-                guard.current_index,
-                &guard.shuffle_order,
-            )?
-        };
-        self.play_index(prev_idx)
+        self.step_track_with_skip(false)
+    }
+
+    fn step_track_with_skip(&self, forward: bool) -> Result<PlaybackProgressSnapshot, CoreError> {
+        let mut visited = std::collections::HashSet::new();
+        let mut skipped: usize = 0;
+
+        loop {
+            let (target_idx, queue_len) = {
+                let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+                let idx = if forward {
+                    resolve_manual_next_index(
+                        guard.settings.play_mode,
+                        guard.queue.len(),
+                        guard.current_index,
+                        &guard.shuffle_order,
+                    )?
+                } else {
+                    resolve_manual_prev_index(
+                        guard.settings.play_mode,
+                        guard.queue.len(),
+                        guard.current_index,
+                        &guard.shuffle_order,
+                    )?
+                };
+                (idx, guard.queue.len())
+            };
+
+            if !visited.insert(target_idx) {
+                return Err(CoreError::Storage(
+                    "队列中连续多首曲目均需 VIP 或暂无可用音源".to_string(),
+                ));
+            }
+
+            match self.play_index(target_idx) {
+                Ok(snap) => {
+                    if skipped > 0 {
+                        self.inner.hub.publish(CoreEvent::CoreError {
+                            message: format!("已自动跳过 {skipped} 首需要 VIP 或暂无音源的曲目"),
+                        });
+                    }
+                    return Ok(snap);
+                }
+                Err(err) => {
+                    if queue_len > 1
+                        && skipped < 10
+                        && crate::playback_flow::is_skippable_track_error(&err)
+                    {
+                        skipped += 1;
+                        let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+                        guard.current_index = Some(target_idx);
+                        continue;
+                    }
+                    return Err(err);
+                }
+            }
+        }
     }
 
     pub fn pause(&self) -> Result<PlaybackProgressSnapshot, CoreError> {

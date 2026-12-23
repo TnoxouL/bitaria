@@ -30,10 +30,37 @@ impl BitAriaCore {
         start_song_id: Option<&str>,
         count: u32,
     ) -> Result<Vec<TrackSummary>, CoreError> {
-        Ok(self
-            .inner
-            .provider
-            .intelligence_list(song_id, playlist_id, start_song_id, count)?)
+        let is_numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        let resolved_pid = if is_numeric(playlist_id) {
+            playlist_id.to_string()
+        } else {
+            let list = self.inner.provider.user_playlists(None, 5, 0)?;
+            list.first()
+                .map(|p| p.id.clone())
+                .ok_or_else(|| CoreError::Storage("未找到网易云红心歌单".to_string()))?
+        };
+        let resolved_song = if is_numeric(song_id) {
+            song_id.to_string()
+        } else {
+            let detail = self.inner.provider.playlist_detail(&resolved_pid)?;
+            detail
+                .tracks
+                .iter()
+                .find(|t| is_numeric(&t.id))
+                .map(|t| t.id.clone())
+                .ok_or_else(|| {
+                    CoreError::Storage("红心歌单中暂无可用于心动模式的曲目".to_string())
+                })?
+        };
+        let resolved_start = start_song_id
+            .filter(|s| is_numeric(s))
+            .unwrap_or(&resolved_song);
+        Ok(self.inner.provider.intelligence_list(
+            &resolved_song,
+            &resolved_pid,
+            Some(resolved_start),
+            count,
+        )?)
     }
 
     pub fn recommend_playlists(&self) -> Result<Vec<PlaylistSummary>, CoreError> {

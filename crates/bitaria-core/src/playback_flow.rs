@@ -341,28 +341,7 @@ pub(crate) fn run_coordinator(
                 }
             }
             SessionEvent::TrackEnded => {
-                let maybe_next = {
-                    let guard = state.lock().unwrap_or_else(|p| p.into_inner());
-                    resolve_auto_next_index(
-                        guard.settings.play_mode,
-                        guard.queue.len(),
-                        guard.current_index,
-                        &guard.shuffle_order,
-                    )
-                    .and_then(|next_idx| {
-                        let item = guard.queue.get(next_idx)?.clone();
-                        Some((next_idx, item, guard.queue.len()))
-                    })
-                };
-                if let Some((next_idx, next_item, queue_len)) = maybe_next
-                    && let Err(err) = load_index_into_session(
-                        &registry, &session, &state, &hub, next_idx, next_item, queue_len, None,
-                    )
-                {
-                    hub.publish(CoreEvent::CoreError {
-                        message: err.to_string(),
-                    });
-                }
+                auto_advance_with_skip(&registry, &session, &state, &hub);
             }
             SessionEvent::StreamFailed {
                 is_http_forbidden,
@@ -380,11 +359,88 @@ pub(crate) fn run_coordinator(
     }
 }
 
-fn handle_preload_window(
+const MAX_AUTO_SKIP_TRACKS: usize = 10;
+
+pub(crate) fn is_skippable_track_error(err: &CoreError) -> bool {
+    let lower = err.to_string().to_ascii_lowercase();
+    lower.contains("unavailable")
+        || lower.contains("vip")
+        || lower.contains("付费")
+        || lower.contains("版权")
+        || lower.contains("无可用音源")
+        || lower.contains("无法播放")
+        || lower.contains("-32098")
+        || lower.contains("403")
+        || lower.contains("vkey")
+}
+
+fn auto_advance_with_skip(
     registry: &ProviderRegistry,
     session: &PlaybackSessionController,
     state: &Mutex<CoreState>,
     hub: &CoreEventHub,
+) {
+    let mut visited = std::collections::HashSet::new();
+    let mut skipped: usize = 0;
+
+    loop {
+        let maybe_next = {
+            let guard = state.lock().unwrap_or_else(|p| p.into_inner());
+            let next_idx = resolve_auto_next_index(
+                guard.settings.play_mode,
+                guard.queue.len(),
+                guard.current_index,
+                &guard.shuffle_order,
+            );
+            next_idx.and_then(|idx| {
+                let item = guard.queue.get(idx)?.clone();
+                Some((idx, item, guard.queue.len(), guard.settings.play_mode))
+            })
+        };
+
+        let Some((next_idx, next_item, queue_len, play_mode)) = maybe_next else {
+            return;
+        };
+        if !visited.insert(next_idx) {
+            return;
+        }
+
+        match load_index_into_session(
+            registry, session, state, hub, next_idx, next_item, queue_len, None,
+        ) {
+            Ok(()) => {
+                if skipped > 0 {
+                    hub.publish(CoreEvent::CoreError {
+                        message: format!("已自动跳过 {skipped} 首需要 VIP 或暂无音源的曲目"),
+                    });
+                }
+                return;
+            }
+            Err(err) => {
+                let can_skip = play_mode != crate::PlayMode::RepeatOne
+                    && queue_len > 1
+                    && skipped < MAX_AUTO_SKIP_TRACKS
+                    && is_skippable_track_error(&err);
+                if can_skip {
+                    skipped += 1;
+                    let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
+                    guard.current_index = Some(next_idx);
+                    continue;
+                }
+                hub.publish(CoreEvent::CoreError {
+                    message: err.to_string(),
+                });
+                return;
+            }
+        }
+    }
+}
+
+fn handle_preload_window(
+    registry: &ProviderRegistry,
+    session: &PlaybackSessionController,
+    state: &Mutex<CoreState>,
+    _hub: &CoreEventHub,
 ) {
     let maybe_target = {
         let guard = state.lock().unwrap_or_else(|p| p.into_inner());
@@ -445,9 +501,14 @@ fn handle_preload_window(
             }
         }
         Err(err) => {
-            hub.publish(CoreEvent::CoreError {
-                message: format!("failed preloading next track: {err}"),
-            });
+            let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
+            if guard.queue_generation == expected_gen {
+                guard.preloaded_index = Some(next_idx);
+            }
+            drop(guard);
+            if !is_skippable_track_error(&err) {
+                let _ = err;
+            }
         }
     }
 }
