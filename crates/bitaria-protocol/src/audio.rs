@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::dsp::DspSignalSummary;
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ContractValidationError {
     #[error("sample rate must be positive, got {0}")]
@@ -164,6 +166,8 @@ pub struct SignalPathSnapshot {
     pub host_state: HostOperatingState,
     pub external_host_connected: bool,
     pub stream_generation: u64,
+    #[serde(default)]
+    pub dsp: DspSignalSummary,
 }
 
 impl Default for SignalPathSnapshot {
@@ -177,6 +181,7 @@ impl Default for SignalPathSnapshot {
             host_state: HostOperatingState::OfflineSharedFallback,
             external_host_connected: false,
             stream_generation: 0,
+            dsp: DspSignalSummary::default(),
         }
     }
 }

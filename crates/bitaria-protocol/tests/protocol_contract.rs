@@ -191,6 +191,7 @@ fn round_trips_jsonrpc_lines_and_domain_snapshots() {
             host_state: HostOperatingState::SilentBypassBitPerfect,
             external_host_connected: true,
             stream_generation: 7,
+            ..Default::default()
         },
     };
     let encoded = serde_json::to_string(&progress).expect("progress serialize");

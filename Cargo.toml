@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/bitaria-protocol",
     "crates/bitaria-decoder",
+    "crates/bitaria-dsp",
     "crates/bitaria-output",
     "crates/bitaria-ncm",
     "crates/bitaria-provider",

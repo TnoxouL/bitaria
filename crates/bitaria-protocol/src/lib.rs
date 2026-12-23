@@ -1,5 +1,6 @@
 pub mod audio;
 pub mod catalog;
+pub mod dsp;
 pub mod jsonrpc;
 pub mod playback;
 
@@ -15,6 +16,10 @@ pub use catalog::{
     ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
     SearchCategory, SearchPage, TrackQualityOption, TrackSummary, format_resource_key,
     parse_resource_key,
+};
+pub use dsp::{
+    AutoEqImportResult, CrossfeedMode, DspConfig, DspPreset, DspSignalSummary, PeqBand,
+    PeqFilterType, default_10band_peq,
 };
 pub use jsonrpc::{
     JSONRPC_VERSION, JsonRpcErrorCode, JsonRpcErrorPayload, JsonRpcFrameError, JsonRpcRequest,

@@ -571,6 +571,7 @@ where
             host_state: state.operating_mode.to_host_operating_state(),
             external_host_connected: true,
             stream_generation: self.active_generation,
+            ..Default::default()
         }
     }
 
@@ -594,6 +595,7 @@ where
             host_state,
             external_host_connected,
             stream_generation: self.active_generation,
+            ..Default::default()
         }
     }
 }

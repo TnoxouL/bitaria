@@ -243,6 +243,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bitaria-dsp"
+version = "0.3.2"
+dependencies = [
+ "bitaria-protocol",
+ "serde",
+]
+
+[[package]]
 name = "bitaria-ncm"
 version = "0.3.2"
 dependencies = [

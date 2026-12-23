@@ -146,6 +146,7 @@ impl TestSink {
             host_state: HostOperatingState::SilentBypassBitPerfect,
             external_host_connected: true,
             stream_generation: guard.generation,
+            ..Default::default()
         }
     }
 }
