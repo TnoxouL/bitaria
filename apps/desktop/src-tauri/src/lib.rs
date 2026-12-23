@@ -47,12 +47,15 @@ pub fn run() {
         })
         .setup(move |app| {
             tray::init_tray(app.handle())?;
-            #[cfg(windows)]
-            if let Some(main_win) = app.get_webview_window("main")
-                && let Ok(hwnd) = main_win.hwnd()
-            {
-                let ctrl = SmtcController::new(hwnd.0 as isize, setup_core.clone());
-                *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
+            if let Some(main_win) = app.get_webview_window("main") {
+                if let Some(icon) = app.default_window_icon().cloned() {
+                    let _ = main_win.set_icon(icon);
+                }
+                #[cfg(windows)]
+                if let Ok(hwnd) = main_win.hwnd() {
+                    let ctrl = SmtcController::new(hwnd.0 as isize, setup_core.clone());
+                    *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
+                }
             }
             let handle = app.handle().clone();
             let event_smtc = Arc::clone(&setup_smtc);
