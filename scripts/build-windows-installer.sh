@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_VERSION="${1:-0.1.0-beta.3}"
 DACLOCK_VERSION="${DACLOCK_VERSION:-0.2.0}"
-DEFAULT_DACLOCK_SETUP="${ROOT_DIR}/../daclock/dist/release/DacLock-${DACLOCK_VERSION}-windows-x64-setup.exe"
+DEFAULT_DACLOCK_SETUP="${ROOT_DIR}/../daclock/dist/release/DacLock-${DACLOCK_VERSION}-windows-x64-setup-lite.exe"
 DACLOCK_SETUP="${DACLOCK_SETUP_BIN:-${DEFAULT_DACLOCK_SETUP}}"
 VBCABLE_ZIP="${VBCABLE_ZIP_PATH:-${ROOT_DIR}/dist/vendor-cache/VBCABLE_Driver_Pack45.zip}"
 STAGE_DIR="${ROOT_DIR}/dist/installer-stage"

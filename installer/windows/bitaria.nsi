@@ -48,8 +48,8 @@ SetCompressor zlib
 Section "BitAria 播放器主程序（必选）" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
-  nsExec::Exec /TIMEOUT=3000 'cmd /C taskkill /F /IM bitaria.exe /IM bitaria-ncm-bridge.exe /IM daclock.exe >nul 2>&1'
-  Sleep 200
+  nsExec::Exec /TIMEOUT=3000 '"$SYSDIR\taskkill.exe" /F /T /IM bitaria.exe /IM bitaria-ncm-bridge.exe /IM daclock.exe'
+  Sleep 500
   File "${STAGE_DIR}\bitaria.exe"
   File "${STAGE_DIR}\bitaria-ncm-bridge.exe"
   File "${STAGE_DIR}\LICENSE"
@@ -79,6 +79,10 @@ Section "DacLock 后台音频直通引擎（推荐）" SecDacLock
   File "${STAGE_DIR}\daclock\DacLock-setup.exe"
   ExecWait '"$PLUGINSDIR\daclock\DacLock-setup.exe" /S'
   WriteRegStr HKLM "Software\BitAria" "DacLockInstalled" "1"
+  ReadRegStr $0 HKLM "Software\DacLock" "InstallDir"
+  ${If} $0 != ""
+    Exec '"$0\daclock.exe" --background'
+  ${EndIf}
 SectionEnd
 
 Section "VB-Cable 虚拟声卡驱动（离线内置）" SecVirtualAudio
