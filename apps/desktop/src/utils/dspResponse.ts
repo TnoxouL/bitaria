@@ -141,7 +141,63 @@ export function computeTotalResponseDb(
       db += bandMagnitudeDb(band, freqHz, sampleRateHz);
     }
   }
+  if (Math.abs(config.bass_boost_db ?? 0) > 1e-4) {
+    db += bandMagnitudeDb(
+      {
+        enabled: true,
+        filter_type: "low_shelf",
+        freq_hz: 100,
+        gain_db: config.bass_boost_db,
+        q: 0.707,
+      },
+      freqHz,
+      sampleRateHz,
+    );
+  }
+  if (Math.abs(config.treble_boost_db ?? 0) > 1e-4) {
+    db += bandMagnitudeDb(
+      {
+        enabled: true,
+        filter_type: "high_shelf",
+        freq_hz: 8000,
+        gain_db: config.treble_boost_db,
+        q: 0.707,
+      },
+      freqHz,
+      sampleRateHz,
+    );
+  }
   return db;
+}
+
+export function parseFreqInput(raw: string): number | null {
+  const cleaned = raw.trim().toLowerCase().replace(/hz$/i, "").trim();
+  if (!cleaned) return null;
+  const isK = cleaned.endsWith("k");
+  const num = Number(isK ? cleaned.slice(0, -1) : cleaned);
+  if (!Number.isFinite(num)) return null;
+  const hz = isK ? num * 1000 : num;
+  return Math.min(20000, Math.max(20, Math.round(hz)));
+}
+
+export function exportConfigToAutoEqText(config: DspConfig): string {
+  const lines = [`Preamp: ${config.preamp_db.toFixed(1)} dB`];
+  const typeMap: Record<PeqFilterType, string> = {
+    peaking: "PK",
+    low_shelf: "LSC",
+    high_shelf: "HSC",
+    low_pass: "LP",
+    high_pass: "HP",
+  };
+  config.peq_bands.forEach((b, idx) => {
+    const state = b.enabled ? "ON" : "OFF";
+    const ftype = typeMap[b.filter_type] ?? "PK";
+    lines.push(
+      `Filter ${idx + 1}: ${state} ${ftype} Fc ${Math.round(b.freq_hz)} Hz ` +
+        `Gain ${b.gain_db.toFixed(1)} dB Q ${b.q.toFixed(2)}`,
+    );
+  });
+  return lines.join("\n");
 }
 
 export function freqToX(freqHz: number, width: number, padX = 28): number {

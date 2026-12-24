@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Maximize2, SlidersHorizontal } from "lucide-react";
 import { bitariaApi } from "../../api";
-import { CustomToggle } from "../../components/UiControls";
+import { CustomSlider, CustomToggle } from "../../components/UiControls";
 import { usePluginManager } from "../../plugins/registry";
 import type { CrossfeedMode, DspConfig, DspPreset, ReplayGainMode } from "../../types";
 import {
@@ -170,13 +170,63 @@ export function DspQuickPopover({
             </div>
           </div>
 
-          <div className="mb-2.5">
+          <div className="mb-2.5 space-y-2">
             <PeqCurveSvg
               config={config}
               isLight={isLight}
               compact
               onClickCanvas={handleExpand}
             />
+            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+              <div>
+                <div className="mb-0.5 flex justify-between text-[10px] tabular-nums">
+                  <span className={subCls}>低音</span>
+                  <span>
+                    {(config.bass_boost_db ?? 0) >= 0 ? "+" : ""}
+                    {(config.bass_boost_db ?? 0).toFixed(1)} dB
+                  </span>
+                </div>
+                <CustomSlider
+                  min={-12}
+                  max={12}
+                  step={0.5}
+                  value={config.bass_boost_db ?? 0}
+                  onChange={(bass_boost_db) =>
+                    void commit({
+                      ...config,
+                      enabled: true,
+                      active_preset_id: null,
+                      bass_boost_db,
+                    })
+                  }
+                  isLight={isLight}
+                />
+              </div>
+              <div>
+                <div className="mb-0.5 flex justify-between text-[10px] tabular-nums">
+                  <span className={subCls}>高音</span>
+                  <span>
+                    {(config.treble_boost_db ?? 0) >= 0 ? "+" : ""}
+                    {(config.treble_boost_db ?? 0).toFixed(1)} dB
+                  </span>
+                </div>
+                <CustomSlider
+                  min={-12}
+                  max={12}
+                  step={0.5}
+                  value={config.treble_boost_db ?? 0}
+                  onChange={(treble_boost_db) =>
+                    void commit({
+                      ...config,
+                      enabled: true,
+                      active_preset_id: null,
+                      treble_boost_db,
+                    })
+                  }
+                  isLight={isLight}
+                />
+              </div>
+            </div>
           </div>
 
           <div className={`border-t pt-2 ${borderCls}`}>

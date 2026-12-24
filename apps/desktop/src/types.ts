@@ -99,6 +99,10 @@ export interface DspConfig {
   replay_gain_preamp_db: number;
   replay_gain_fallback_db: number;
   replay_gain_prevent_clipping: boolean;
+  bass_boost_db: number;
+  treble_boost_db: number;
+  stereo_width: number;
+  mono_downmix: boolean;
 }
 
 export interface DspSignalSummary {
