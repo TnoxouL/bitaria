@@ -152,6 +152,7 @@ pub fn run() {
         None => return,
     };
     app_log::init_startup_log();
+    let _ = bitaria_core::seed_bundled_providers_if_needed();
     let core = BitAriaCore::new(CoreConfig::desktop_default()).expect("initialize BitAriaCore");
     let media_keys_enabled = core.playback_settings().global_media_keys_enabled;
     let media_keys = MediaKeyController::new(core.clone(), media_keys_enabled);

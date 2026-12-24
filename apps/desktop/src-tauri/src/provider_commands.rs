@@ -5,7 +5,8 @@ use std::sync::Arc;
 use bitaria_core::{
     AuthSessionStatus, BitAriaCore, CredentialVault, MemorySandboxStorage, NETEASE_PROVIDER_ID,
     PlatformCredentialVault, ProviderCapabilities, QQ_MUSIC_PROVIDER_ID, QrLoginTicket,
-    QrPollState, SandboxStorageBridge, create_builtin_qq_provider, provider_package_dir,
+    QrPollState, SandboxStorageBridge, clear_provider_uninstalled, create_qq_provider_from_script,
+    mark_provider_uninstalled, provider_package_dir, resolve_installed_qq_provider_script,
 };
 use serde::Serialize;
 use tauri::State;
@@ -52,6 +53,9 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
     let netease_enabled = registered.iter().any(|id| id == NETEASE_PROVIDER_ID);
     let netease_path = core.installed_netease_bridge_path();
     let netease_installed = netease_path.is_some();
+    let qq_enabled = registered.iter().any(|id| id == QQ_MUSIC_PROVIDER_ID);
+    let qq_path = resolve_installed_qq_provider_script();
+    let qq_installed = qq_path.is_some();
 
     vec![
         AudioProviderStatus {
@@ -79,14 +83,14 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
         AudioProviderStatus {
             provider_id: QQ_MUSIC_PROVIDER_ID.to_string(),
             display_name: "QQ 音乐".to_string(),
-            enabled: registered.iter().any(|id| id == QQ_MUSIC_PROVIDER_ID),
-            installed: true,
-            package_path: None,
-            is_primary: primary_id == QQ_MUSIC_PROVIDER_ID,
+            enabled: qq_enabled,
+            installed: qq_installed,
+            package_path: qq_path.map(|p| p.to_string_lossy().into_owned()),
+            is_primary: qq_enabled && primary_id == QQ_MUSIC_PROVIDER_ID,
             has_cookie: qq_has_cookie,
             accent_color: "#16a34a".to_string(),
             scan_hint: "请使用手机 QQ 扫描二维码授权登录".to_string(),
-            capabilities: if registered.iter().any(|id| id == QQ_MUSIC_PROVIDER_ID) {
+            capabilities: if qq_enabled {
                 core.provider_capabilities(QQ_MUSIC_PROVIDER_ID)
             } else {
                 ProviderCapabilities::default()
@@ -137,8 +141,12 @@ pub async fn set_qq_provider_enabled(
             }
         }
         if enabled {
+            let script_path = resolve_installed_qq_provider_script()
+                .ok_or_else(|| "QQ 音乐外置声源包未安装，请先导入声源包".to_string())?;
+            let script = fs::read_to_string(&script_path)
+                .map_err(|err| format!("读取 QQ 音乐外置脚本失败：{err}"))?;
             let storage: Arc<dyn SandboxStorageBridge> = Arc::new(MemorySandboxStorage::default());
-            let sandbox = create_builtin_qq_provider(vault, storage)
+            let sandbox = create_qq_provider_from_script(&script, vault, storage)
                 .map_err(|err| format!("加载 QQ 音乐 JS 音源失败：{err}"))?;
             c.register_provider(Arc::new(sandbox))
                 .map_err(|err| format!("注册 QQ 音乐音源失败：{err}"))?;
@@ -268,13 +276,43 @@ pub async fn provider_invoke_extension(
 pub async fn pick_provider_package_file() -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let picked = rfd::FileDialog::new()
-            .set_title("选择声源插件二进制文件")
-            .add_filter("声源插件程序", &["exe", "bin", "js"])
+            .set_title("选择声源引擎包或脚本文件")
+            .add_filter("声源包 / 程序 / 脚本", &["zip", "exe", "bin", "js"])
             .pick_file();
         Ok(picked.map(|p| p.to_string_lossy().into_owned()))
     })
     .await
     .map_err(|err| format!("打开文件选择器失败：{err}"))?
+}
+
+fn extract_zip_package(zip_path: &std::path::Path, dst_dir: &std::path::Path) -> Result<(), String> {
+    let file = fs::File::open(zip_path).map_err(|err| format!("打开压缩包失败：{err}"))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|err| format!("解析压缩包失败：{err}"))?;
+    for idx in 0..archive.len() {
+        let mut entry = archive
+            .by_index(idx)
+            .map_err(|err| format!("读取压缩包条目失败：{err}"))?;
+        let Some(enclosed) = entry.enclosed_name() else {
+            continue;
+        };
+        let out_path = dst_dir.join(enclosed);
+        if entry.is_dir() {
+            fs::create_dir_all(&out_path).map_err(|err| format!("创建目录失败：{err}"))?;
+            continue;
+        }
+        if let Some(parent) = out_path.parent() {
+            fs::create_dir_all(parent).map_err(|err| format!("创建目录失败：{err}"))?;
+        }
+        let mut out_file =
+            fs::File::create(&out_path).map_err(|err| format!("写入文件失败：{err}"))?;
+        std::io::copy(&mut entry, &mut out_file).map_err(|err| format!("解压文件失败：{err}"))?;
+        #[cfg(unix)]
+        if let Some(mode) = entry.unix_mode() {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&out_path, fs::Permissions::from_mode(mode));
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -286,34 +324,67 @@ pub async fn install_provider_package(
     let core = state.core.clone();
     run_core_blocking(core, move |c| {
         let pid = provider_id.trim();
-        if pid != NETEASE_PROVIDER_ID {
-            return Err(format!("暂不支持外部二进制包安装：{pid}"));
+        if pid != NETEASE_PROVIDER_ID && pid != QQ_MUSIC_PROVIDER_ID {
+            return Err(format!("暂不支持外部包安装：{pid}"));
         }
         let src = PathBuf::from(source_path.trim());
         if !src.is_file() {
             return Err("所选插件包文件不存在".to_string());
         }
-        let _ = c.set_netease_enabled(false);
-        let dst_dir = provider_package_dir(pid);
-        fs::create_dir_all(&dst_dir).map_err(|err| format!("创建插件目录失败：{err}"))?;
-        let target_name = if cfg!(windows) {
-            "bitaria-ncm-bridge.exe"
+        if pid == NETEASE_PROVIDER_ID {
+            let _ = c.set_netease_enabled(false);
         } else {
-            "bitaria-ncm-bridge"
-        };
-        let dst = dst_dir.join(target_name);
-        fs::copy(&src, &dst).map_err(|err| format!("复制声源插件文件失败：{err}"))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            if let Ok(meta) = fs::metadata(&dst) {
-                let mut perms = meta.permissions();
-                perms.set_mode(0o755);
-                let _ = fs::set_permissions(&dst, perms);
+            let _ = c.unregister_provider(QQ_MUSIC_PROVIDER_ID);
+        }
+        let dst_dir = provider_package_dir(pid);
+        if dst_dir.exists() {
+            let _ = fs::remove_dir_all(&dst_dir);
+        }
+        fs::create_dir_all(&dst_dir).map_err(|err| format!("创建插件目录失败：{err}"))?;
+        let is_zip = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("zip"))
+            .unwrap_or(false);
+        if is_zip {
+            extract_zip_package(&src, &dst_dir)?;
+        } else {
+            let target_name = if pid == NETEASE_PROVIDER_ID {
+                if cfg!(windows) {
+                    "bitaria-ncm-bridge.exe"
+                } else {
+                    "bitaria-ncm-bridge"
+                }
+            } else {
+                "qqmusic-provider.js"
+            };
+            let dst = dst_dir.join(target_name);
+            fs::copy(&src, &dst).map_err(|err| format!("复制声源插件文件失败：{err}"))?;
+            #[cfg(unix)]
+            if pid == NETEASE_PROVIDER_ID {
+                use std::os::unix::fs::PermissionsExt;
+                if let Ok(meta) = fs::metadata(&dst) {
+                    let mut perms = meta.permissions();
+                    perms.set_mode(0o755);
+                    let _ = fs::set_permissions(&dst, perms);
+                }
             }
         }
-        c.set_netease_enabled(true)
-            .map_err(|err| format!("启用刚安装的声源插件失败：{err}"))?;
+        clear_provider_uninstalled(pid);
+        if pid == NETEASE_PROVIDER_ID {
+            c.set_netease_enabled(true)
+                .map_err(|err| format!("启用刚安装的声源插件失败：{err}"))?;
+        } else {
+            let script_path = resolve_installed_qq_provider_script()
+                .ok_or_else(|| "安装包中未找到 qqmusic-provider.js".to_string())?;
+            let script = fs::read_to_string(&script_path)
+                .map_err(|err| format!("读取 QQ 音乐外置脚本失败：{err}"))?;
+            let storage: Arc<dyn SandboxStorageBridge> = Arc::new(MemorySandboxStorage::default());
+            let sandbox = create_qq_provider_from_script(&script, qq_vault(), storage)
+                .map_err(|err| format!("加载 QQ 音乐 JS 音源失败：{err}"))?;
+            c.register_provider(Arc::new(sandbox))
+                .map_err(|err| format!("注册 QQ 音乐音源失败：{err}"))?;
+        }
         Ok(build_provider_status_list(&c))
     })
     .await
@@ -329,15 +400,16 @@ pub async fn uninstall_provider_package(
         let pid = provider_id.trim();
         if pid == NETEASE_PROVIDER_ID {
             let _ = c.set_netease_enabled(false);
-            let pkg_dir = provider_package_dir(pid);
-            if pkg_dir.exists() {
-                fs::remove_dir_all(&pkg_dir).map_err(|err| format!("移除插件包目录失败：{err}"))?;
-            }
         } else if pid == QQ_MUSIC_PROVIDER_ID {
             let _ = c.unregister_provider(QQ_MUSIC_PROVIDER_ID);
         } else {
             return Err(format!("未知声源插件：{pid}"));
         }
+        let pkg_dir = provider_package_dir(pid);
+        if pkg_dir.exists() {
+            fs::remove_dir_all(&pkg_dir).map_err(|err| format!("移除插件包目录失败：{err}"))?;
+        }
+        mark_provider_uninstalled(pid);
         Ok(build_provider_status_list(&c))
     })
     .await
