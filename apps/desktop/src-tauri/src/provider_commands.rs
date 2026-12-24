@@ -3,10 +3,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bitaria_core::{
-    AuthSessionStatus, BitAriaCore, CredentialVault, MemorySandboxStorage, NETEASE_PROVIDER_ID,
-    PlatformCredentialVault, ProviderCapabilities, QQ_MUSIC_PROVIDER_ID, QrLoginTicket,
-    QrPollState, SandboxStorageBridge, clear_provider_uninstalled, create_qq_provider_from_script,
-    mark_provider_uninstalled, provider_package_dir, resolve_installed_qq_provider_script,
+    AuthSessionStatus, BitAriaCore, CredentialVault, InstalledSkinPackage, MemorySandboxStorage,
+    NETEASE_PROVIDER_ID, PlatformCredentialVault, ProviderCapabilities, QQ_MUSIC_PROVIDER_ID,
+    QrLoginTicket, QrPollState, SandboxStorageBridge, SkinManifestFile, clear_provider_uninstalled,
+    clear_skin_uninstalled, create_qq_provider_from_script, list_installed_skin_packages,
+    load_skin_package_from_dir, mark_provider_uninstalled, mark_skin_uninstalled,
+    provider_package_dir, resolve_installed_qq_provider_script, skin_package_dir,
+    validate_safe_skin_css, validate_skin_id,
 };
 use serde::Serialize;
 use tauri::State;
@@ -413,4 +416,114 @@ pub async fn uninstall_provider_package(
         Ok(build_provider_status_list(&c))
     })
     .await
+}
+
+#[tauri::command]
+pub async fn list_skin_packages() -> Result<Vec<InstalledSkinPackage>, String> {
+    tauri::async_runtime::spawn_blocking(list_installed_skin_packages)
+        .await
+        .map_err(|err| format!("读取外置皮肤列表失败：{err}"))
+}
+
+#[tauri::command]
+pub async fn pick_skin_package_file() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let picked = rfd::FileDialog::new()
+            .set_title("选择 L1 外置皮肤包 (.zip / .json)")
+            .add_filter("BitAria 皮肤包", &["zip", "json"])
+            .pick_file();
+        Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|err| format!("打开文件选择器失败：{err}"))?
+}
+
+fn copy_dir_recursive_flat(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
+    fs::create_dir_all(dst).map_err(|err| format!("创建皮肤目录失败：{err}"))?;
+    let entries = fs::read_dir(src).map_err(|err| format!("读取暂存目录失败：{err}"))?;
+    for entry in entries.flatten() {
+        let from = entry.path();
+        if !from.is_file() {
+            continue;
+        }
+        let Some(name) = from.file_name() else {
+            continue;
+        };
+        fs::copy(&from, dst.join(name)).map_err(|err| format!("复制皮肤文件失败：{err}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn install_skin_package(source_path: String) -> Result<Vec<InstalledSkinPackage>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let src = PathBuf::from(source_path.trim());
+        if !src.is_file() {
+            return Err("所选皮肤包文件不存在".to_string());
+        }
+        let is_zip = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("zip"))
+            .unwrap_or(false);
+        if is_zip {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let tmp_dir = std::env::temp_dir().join(format!("bitaria-skin-stage-{stamp}"));
+            let _ = fs::remove_dir_all(&tmp_dir);
+            fs::create_dir_all(&tmp_dir).map_err(|err| format!("创建临时解压目录失败：{err}"))?;
+            let res = (|| -> Result<String, String> {
+                extract_zip_package(&src, &tmp_dir)?;
+                let loaded = load_skin_package_from_dir(&tmp_dir)?;
+                let dst_dir = skin_package_dir(&loaded.id)?;
+                if dst_dir.exists() {
+                    let _ = fs::remove_dir_all(&dst_dir);
+                }
+                copy_dir_recursive_flat(&tmp_dir, &dst_dir)?;
+                Ok(loaded.id)
+            })();
+            let _ = fs::remove_dir_all(&tmp_dir);
+            let installed_id = res?;
+            clear_skin_uninstalled(&installed_id);
+        } else {
+            let raw = fs::read_to_string(&src).map_err(|err| format!("读取皮肤清单失败：{err}"))?;
+            let manifest: SkinManifestFile =
+                serde_json::from_str(&raw).map_err(|err| format!("解析皮肤 JSON 失败：{err}"))?;
+            let safe_id = validate_skin_id(&manifest.id)?;
+            if let Some(css) = serde_json::from_str::<serde_json::Value>(&raw)
+                .ok()
+                .and_then(|v| v.get("customCss").and_then(|c| c.as_str()).map(str::to_string))
+            {
+                validate_safe_skin_css(&css)?;
+            }
+            let dst_dir = skin_package_dir(&safe_id)?;
+            if dst_dir.exists() {
+                let _ = fs::remove_dir_all(&dst_dir);
+            }
+            fs::create_dir_all(&dst_dir).map_err(|err| format!("创建皮肤目录失败：{err}"))?;
+            fs::write(dst_dir.join("manifest.json"), raw)
+                .map_err(|err| format!("保存皮肤清单失败：{err}"))?;
+            clear_skin_uninstalled(&safe_id);
+        }
+        Ok(list_installed_skin_packages())
+    })
+    .await
+    .map_err(|err| format!("安装皮肤包任务异常：{err}"))?
+}
+
+#[tauri::command]
+pub async fn uninstall_skin_package(skin_id: String) -> Result<Vec<InstalledSkinPackage>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let safe_id = validate_skin_id(&skin_id)?;
+        let dst_dir = skin_package_dir(&safe_id)?;
+        if dst_dir.exists() {
+            fs::remove_dir_all(&dst_dir).map_err(|err| format!("删除皮肤包目录失败：{err}"))?;
+        }
+        mark_skin_uninstalled(&safe_id);
+        Ok(list_installed_skin_packages())
+    })
+    .await
+    .map_err(|err| format!("卸载皮肤包任务异常：{err}"))?
 }

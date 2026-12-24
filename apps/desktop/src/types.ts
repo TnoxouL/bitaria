@@ -414,6 +414,20 @@ export interface ProviderCapabilities {
   qr_login: boolean;
 }
 
+export interface InstalledSkinPackage {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  description: string;
+  colorScheme: "dark" | "light";
+  tokens?: Record<string, string> | null;
+  darkTokens?: Record<string, string> | null;
+  lightTokens?: Record<string, string> | null;
+  css?: string | null;
+  packagePath: string;
+}
+
 export interface AudioProviderStatus {
   provider_id: string;
   display_name: string;

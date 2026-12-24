@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { bitariaApi } from "../api";
+import type { InstalledSkinPackage } from "../types";
 import { pushToast } from "../ui/ToastStack";
 import { applyAccentPrefToDocument, useAccentPref } from "../utils/accentColorStore";
 import { BUILTIN_FEATURE_PLUGINS } from "./featurePlugins";
@@ -86,6 +87,7 @@ function persistPluginsToDisk(
 
 export interface PluginManagerValue {
   themes: ThemePluginDefinition[];
+  diskSkins: ThemePluginDefinition[];
   activeTheme: ThemePluginDefinition;
   colorScheme: PluginColorScheme;
   setColorScheme: (scheme: PluginColorScheme) => void;
@@ -93,6 +95,9 @@ export interface PluginManagerValue {
   setActiveThemeId: (id: string) => void;
   importThemeManifestJson: (jsonText: string) => { ok: boolean; message: string };
   removeCustomTheme: (id: string) => void;
+  installDiskSkinPackage: () => Promise<{ ok: boolean; message: string }>;
+  uninstallDiskSkinPackage: (skinId: string) => Promise<void>;
+  refreshDiskSkins: () => Promise<void>;
   slotPlugins: SlotPluginDefinition[];
   activeSlotIds: Partial<Record<PluginSlotName, string>>;
   setActiveSlotPlugin: (slot: PluginSlotName, pluginId: string) => void;
@@ -156,6 +161,36 @@ declare global {
   }
 }
 
+function convertInstalledSkinPackage(pkg: InstalledSkinPackage): ThemePluginDefinition {
+  const scheme: PluginColorScheme = pkg.colorScheme === "light" ? "light" : "dark";
+  const baseDark = BUILTIN_THEMES[0].darkTokens ?? BUILTIN_THEMES[0].tokens;
+  const baseLight = BUILTIN_THEMES[0].lightTokens ?? BUILTIN_THEMES[0].tokens;
+  const darkTokens = pkg.darkTokens
+    ? mergeThemeTokens(baseDark, pkg.darkTokens)
+    : pkg.tokens && scheme === "dark"
+      ? mergeThemeTokens(baseDark, pkg.tokens)
+      : undefined;
+  const lightTokens = pkg.lightTokens
+    ? mergeThemeTokens(baseLight, pkg.lightTokens)
+    : pkg.tokens && scheme === "light"
+      ? mergeThemeTokens(baseLight, pkg.tokens)
+      : undefined;
+  const base = scheme === "light" ? baseLight : baseDark;
+  return {
+    id: pkg.id,
+    name: pkg.name,
+    author: pkg.author,
+    version: pkg.version,
+    description: pkg.description || "外置 L1 皮肤包",
+    colorScheme: scheme,
+    builtin: false,
+    tokens: mergeThemeTokens(base, pkg.tokens ?? (scheme === "light" ? pkg.lightTokens : pkg.darkTokens) ?? undefined),
+    darkTokens,
+    lightTokens,
+    customCss: pkg.css ?? undefined,
+  };
+}
+
 export function BitAriaPluginProvider({
   value,
   builtinSlotPlugins,
@@ -163,6 +198,7 @@ export function BitAriaPluginProvider({
   children,
 }: BitAriaPluginProviderProps) {
   const [customThemes, setCustomThemes] = useState<ThemePluginDefinition[]>(loadStoredCustomThemes);
+  const [diskSkins, setDiskSkins] = useState<ThemePluginDefinition[]>([]);
   const [activeThemeId, setActiveThemeIdState] = useState<string>(() => {
     return window.localStorage.getItem(STORAGE_THEME_ID) ?? BUILTIN_THEMES[0].id;
   });
@@ -182,7 +218,13 @@ export function BitAriaPluginProvider({
   );
   const [monetPalette, setMonetPalette] = useState<MonetPalette | null>(null);
 
-  const themes = useMemo(() => [...BUILTIN_THEMES, ...customThemes], [customThemes]);
+  const themes = useMemo(() => {
+    const map = new Map<string, ThemePluginDefinition>();
+    for (const t of BUILTIN_THEMES) map.set(t.id, t);
+    for (const t of customThemes) map.set(t.id, t);
+    for (const t of diskSkins) map.set(t.id, t);
+    return Array.from(map.values());
+  }, [customThemes, diskSkins]);
   const rawActiveTheme = useMemo(
     () => themes.find((t) => t.id === activeThemeId) ?? BUILTIN_THEMES[0],
     [themes, activeThemeId],
@@ -279,9 +321,34 @@ export function BitAriaPluginProvider({
 
   const accentPref = useAccentPref();
 
+  const refreshDiskSkins = useCallback(async () => {
+    try {
+      const pkgs = await bitariaApi.listSkinPackages();
+      setDiskSkins(pkgs.map(convertInstalledSkinPackage));
+    } catch {
+      void 0;
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshDiskSkins();
+  }, [refreshDiskSkins]);
+
   useEffect(() => {
     applyThemeToDocument(activeTheme);
     const root = document.documentElement;
+    root.dataset.bitariaSkin = activeTheme.id;
+    let styleEl = document.getElementById("bitaria-external-skin-css") as HTMLStyleElement | null;
+    if (activeTheme.customCss && activeTheme.customCss.trim().length > 0) {
+      if (!styleEl) {
+        styleEl = document.createElement("style");
+        styleEl.id = "bitaria-external-skin-css";
+        document.head.appendChild(styleEl);
+      }
+      styleEl.textContent = activeTheme.customCss;
+    } else if (styleEl) {
+      styleEl.remove();
+    }
     const isLight = activeTheme.colorScheme === "light";
     const isMaterial = activeSlotIds.nowPlaying === "official.material-you-nowplaying";
     if (isMaterial) {
@@ -355,6 +422,31 @@ export function BitAriaPluginProvider({
       }
     },
     [activeSlotIds, customThemes, pluginSettings],
+  );
+
+  const installDiskSkinPackage = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    try {
+      const picked = await bitariaApi.pickSkinPackageFile();
+      if (!picked) return { ok: false, message: "" };
+      const pkgs = await bitariaApi.installSkinPackage(picked);
+      const converted = pkgs.map(convertInstalledSkinPackage);
+      setDiskSkins(converted);
+      return { ok: true, message: "已导入外置皮肤包" };
+    } catch (err) {
+      return { ok: false, message: `导入皮肤包失败：${String(err)}` };
+    }
+  }, []);
+
+  const uninstallDiskSkinPackage = useCallback(
+    async (skinId: string) => {
+      const pkgs = await bitariaApi.uninstallSkinPackage(skinId);
+      setDiskSkins(pkgs.map(convertInstalledSkinPackage));
+      if (activeThemeId === skinId) {
+        setActiveThemeIdState(BUILTIN_THEMES[0].id);
+        persistPluginsToDisk(BUILTIN_THEMES[0].id, activeSlotIds, customThemes, pluginSettings);
+      }
+    },
+    [activeThemeId, activeSlotIds, customThemes, pluginSettings],
   );
 
   const removeCustomTheme = useCallback(
@@ -440,6 +532,7 @@ export function BitAriaPluginProvider({
   const managerValue = useMemo<PluginManagerValue>(
     () => ({
       themes,
+      diskSkins,
       activeTheme,
       colorScheme,
       setColorScheme,
@@ -447,6 +540,9 @@ export function BitAriaPluginProvider({
       setActiveThemeId,
       importThemeManifestJson,
       removeCustomTheme,
+      installDiskSkinPackage,
+      uninstallDiskSkinPackage,
+      refreshDiskSkins,
       slotPlugins,
       activeSlotIds,
       setActiveSlotPlugin,
@@ -461,6 +557,7 @@ export function BitAriaPluginProvider({
     }),
     [
       themes,
+      diskSkins,
       activeTheme,
       colorScheme,
       setColorScheme,
@@ -468,6 +565,9 @@ export function BitAriaPluginProvider({
       setActiveThemeId,
       importThemeManifestJson,
       removeCustomTheme,
+      installDiskSkinPackage,
+      uninstallDiskSkinPackage,
+      refreshDiskSkins,
       slotPlugins,
       activeSlotIds,
       setActiveSlotPlugin,

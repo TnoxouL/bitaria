@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Download, Globe, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
+import { Check, Download, FolderInput, Globe, RefreshCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { AccentColorRow } from "../components/settings/AccentColorRow";
 import { CustomToggle } from "../components/UiControls";
 import { usePluginManager } from "../plugins/registry";
@@ -70,6 +70,7 @@ interface UnifiedCard {
   version: string;
   oneLine: string;
   level: "L1" | "L2" | "L3";
+  cardKind?: "slot" | "skin" | "feature";
   installed: boolean;
   active: boolean;
   builtin?: boolean;
@@ -165,12 +166,32 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         version: p.version,
         oneLine: p.description,
         level: "L1",
+        cardKind: "slot",
         installed: true,
         active: p.id === activeNowPlayingId,
         builtin: p.builtin,
         hasConfig: Boolean(p.settingsSchema && p.settingsSchema.length > 0),
         gradient: slotGradient(p.id),
         sourceName: "官方内置",
+      });
+    }
+
+    for (const p of mgr.diskSkins) {
+      installedIds.add(p.id);
+      cards.push({
+        id: p.id,
+        name: p.name,
+        author: p.author,
+        version: p.version,
+        oneLine: p.description,
+        level: "L1",
+        cardKind: "skin",
+        installed: true,
+        active: mgr.activeTheme.id === p.id,
+        builtin: false,
+        hasConfig: false,
+        gradient: themeGradient(p.tokens.bgBase, p.tokens.bgElevated, p.tokens.accent),
+        sourceName: "外置皮肤包",
       });
     }
 
@@ -351,6 +372,22 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
 
           <button
             type="button"
+            onClick={() => {
+              void mgr.installDiskSkinPackage().then((res) => {
+                if (res.message) onNotice(res.message);
+              });
+            }}
+            className={
+              "ba-btn flex cursor-pointer items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 py-1.5 " +
+              "text-xs text-zinc-200 hover:bg-white/[0.14]"
+            }
+          >
+            <FolderInput className="h-3.5 w-3.5 text-emerald-400" />
+            <span>导入皮肤包</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSourcesOpen(true)}
             className={
               "ba-btn flex items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 py-1.5 " +
@@ -467,24 +504,46 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                         }}
                       />
                     ) : card.active ? (
-                      <span className="ba-accent-text inline-flex items-center gap-1 text-xs font-medium">
-                        <Check className="h-3.5 w-3.5" />
-                        <span>当前使用中</span>
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="ba-accent-text inline-flex items-center gap-1 text-xs font-medium">
+                          <Check className="h-3.5 w-3.5" />
+                          <span>当前使用中</span>
+                        </span>
+                        {card.cardKind === "skin" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              mgr.setActiveThemeId("builtin.obsidian-gallery");
+                              onNotice("已恢复默认内置配色");
+                            }}
+                            className={
+                              "ba-btn cursor-pointer rounded-full bg-white/[0.06] px-2.5 py-0.5 " +
+                              "text-[11px] text-zinc-300 hover:bg-white/[0.14]"
+                            }
+                          >
+                            恢复默认
+                          </button>
+                        )}
+                      </div>
                     ) : (
                       <button
                         type="button"
                         onClick={() => {
-                          mgr.setActiveSlotPlugin("nowPlaying", card.id);
-                          setReloadPrompt(card.name);
-                          onNotice(`已启用「${card.name}」`);
+                          if (card.cardKind === "skin") {
+                            mgr.setActiveThemeId(card.id);
+                            onNotice(`已应用外置皮肤「${card.name}」`);
+                          } else {
+                            mgr.setActiveSlotPlugin("nowPlaying", card.id);
+                            setReloadPrompt(card.name);
+                            onNotice(`已启用「${card.name}」`);
+                          }
                         }}
                         className={
                           "ba-btn cursor-pointer rounded-full bg-white/[0.09] px-3.5 py-1 text-xs " +
                           "text-zinc-200 hover:bg-white/[0.16]"
                         }
                       >
-                        启用
+                        {card.cardKind === "skin" ? "应用" : "启用"}
                       </button>
                     )
                   ) : (
@@ -492,6 +551,24 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                   )}
 
                   <div className="flex items-center gap-1.5">
+                    {card.installed && card.cardKind === "skin" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void mgr
+                            .uninstallDiskSkinPackage(card.id)
+                            .then(() => onNotice(`已卸载外置皮肤「${card.name}」`))
+                            .catch((err) => onNotice(`卸载皮肤失败：${String(err)}`));
+                        }}
+                        className={
+                          "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-rose-500/15 px-3 py-1.5 " +
+                          "text-xs text-rose-300 hover:bg-rose-500/25"
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>卸载</span>
+                      </button>
+                    )}
                     {card.installed && card.hasConfig && (
                       <button
                         type="button"

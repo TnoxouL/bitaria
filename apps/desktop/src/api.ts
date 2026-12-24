@@ -19,6 +19,7 @@ import type {
   DspConfig,
   DspPreset,
   InitialWorkbenchState,
+  InstalledSkinPackage,
   ListenTogetherRoomInfo,
   ListenTogetherStatus,
   ListenTogetherSyncPlaylist,
@@ -361,4 +362,10 @@ export const bitariaApi = {
     invoke("search_autoeq_headphones", { query }),
   fetchAutoeqProfile: (relPath: string): Promise<AutoEqImportResult> =>
     invoke("fetch_autoeq_profile", { relPath }),
+  listSkinPackages: (): Promise<InstalledSkinPackage[]> => invoke("list_skin_packages"),
+  pickSkinPackageFile: (): Promise<string | null> => invoke("pick_skin_package_file"),
+  installSkinPackage: (sourcePath: string): Promise<InstalledSkinPackage[]> =>
+    invoke("install_skin_package", { sourcePath }),
+  uninstallSkinPackage: (skinId: string): Promise<InstalledSkinPackage[]> =>
+    invoke("uninstall_skin_package", { skinId }),
 };
