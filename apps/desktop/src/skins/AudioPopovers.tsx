@@ -130,7 +130,7 @@ export function SignalPathPopover({
       {open && (
         <div
           className={
-            `liquid-glass absolute z-50 w-72 rounded-2xl p-4 text-zinc-100 ` +
+            `liquid-glass absolute z-50 w-64 rounded-2xl p-3.5 text-zinc-100 ` +
             `${direction === "up" ? "ba-popover-up bottom-full mb-2.5" : "ba-popover-down top-full mt-2.5"} ` +
             `${align === "right" ? "right-0" : "left-0"}`
           }
@@ -145,13 +145,13 @@ export function SignalPathPopover({
                 isDirect ? "bg-emerald-500/20 text-emerald-300" : "bg-white/10 text-zinc-300"
               }`}
             >
-              {isDirect ? "DacLock 独占直通" : "系统默认共享"}
+              {isDirect ? "DacLock 直通" : "系统默认共享"}
             </span>
           </div>
 
-          <div className="mt-3 space-y-2 text-xs">
+          <div className="mt-2.5 space-y-2 text-xs">
             <div className="rounded-xl bg-white/[0.04] px-3 py-2">
-              <div className="text-[10px] text-zinc-500">当前音频规格</div>
+              <div className="text-[10px] text-zinc-500">音频规格</div>
               <div className="mt-0.5 tabular-nums font-medium text-zinc-100">
                 {fmt !== null
                   ? `${fmt.codec_name} · ${formatSampleRate(fmt.sample_rate_hz)} · ${formatStreamBitDepthDetail(
@@ -163,9 +163,16 @@ export function SignalPathPopover({
               </div>
             </div>
 
-            <div className="rounded-xl bg-white/[0.04] px-3 py-2">
+            <div
+              className="rounded-xl bg-white/[0.04] px-3 py-2"
+              title={
+                signalPath.dsp?.active
+                  ? "当前经过 64-bit 浮点 DSP 链路处理"
+                  : "已绕过 DSP，原始 PCM 样本直接输出"
+              }
+            >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-zinc-500">数字信号处理（DSP）</span>
+                <span className="text-[10px] text-zinc-500">DSP</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
                     signalPath.dsp?.active
@@ -176,7 +183,7 @@ export function SignalPathPopover({
                   {signalPath.dsp?.active ? "64-bit 增强" : "位精确直通"}
                 </span>
               </div>
-              {signalPath.dsp?.active && signalPath.dsp.active_nodes.length > 0 ? (
+              {signalPath.dsp?.active && signalPath.dsp.active_nodes.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {signalPath.dsp.active_nodes.map((node, idx) => (
                     <span
@@ -187,19 +194,23 @@ export function SignalPathPopover({
                     </span>
                   ))}
                 </div>
-              ) : (
-                <div className="mt-0.5 text-[11px] text-zinc-400">
-                  已绕过 DSP，原始 PCM 样本零修改直达输出槽
-                </div>
               )}
             </div>
 
-            <div className="px-1 text-[11px] leading-relaxed text-zinc-400">
-              {isDirect
-                ? `已自动接管 DacLock 独占直通输出（硬件时钟 ${formatSampleRate(
-                    signalPath.hardware_sample_rate_hz,
-                  )}）。`
-                : "未检测到运行中的 DacLock 直通组件，当前自动使用系统默认播放设备输出。"}
+            <div
+              className="flex items-center justify-between px-1 text-[11px] text-zinc-400"
+              title={
+                isDirect
+                  ? "DacLock 独占直通已连接"
+                  : signalPath.host_diagnostic || "未检测到运行中的 DacLock"
+              }
+            >
+              <span>输出链路</span>
+              <span className="tabular-nums text-zinc-300">
+                {isDirect
+                  ? `硬件时钟 ${formatSampleRate(signalPath.hardware_sample_rate_hz)}`
+                  : "DacLock 未连接"}
+              </span>
             </div>
           </div>
         </div>
