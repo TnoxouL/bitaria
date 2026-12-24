@@ -10,7 +10,7 @@ use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_STYLE, GetWindowLongPtrW, IsZoomed, NCCALCSIZE_PARAMS, SWP_FRAMECHANGED, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
-    WM_NCCALCSIZE, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_THICKFRAME,
+    WM_NCCALCSIZE, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU, WS_THICKFRAME,
 };
 
 const FRAME_SUBCLASS_ID: usize = 0xB17A_0001;
@@ -25,6 +25,9 @@ unsafe extern "system" fn frame_subclass_proc(
 ) -> LRESULT {
     if msg == WM_NCCALCSIZE && wparam.0 != 0 && lparam.0 != 0 {
         unsafe {
+            let params = &mut *(lparam.0 as *mut NCCALCSIZE_PARAMS);
+            let orig_top = params.rgrc[0].top;
+            let res = DefSubclassProc(hwnd, msg, wparam, lparam);
             if IsZoomed(hwnd).as_bool() {
                 let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
                 let mut info = MONITORINFO {
@@ -32,12 +35,13 @@ unsafe extern "system" fn frame_subclass_proc(
                     ..Default::default()
                 };
                 if GetMonitorInfoW(monitor, &mut info).as_bool() {
-                    let params = &mut *(lparam.0 as *mut NCCALCSIZE_PARAMS);
                     params.rgrc[0] = info.rcWork;
                 }
+            } else {
+                params.rgrc[0].top = orig_top;
             }
+            return res;
         }
-        return LRESULT(0);
     }
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
@@ -46,7 +50,12 @@ pub fn enable_fancyzones_compatible_frame(hwnd_raw: isize) {
     let hwnd = HWND(hwnd_raw as *mut _);
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-        let needed = (WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0 as isize;
+        let needed = (WS_CAPTION
+            | WS_THICKFRAME
+            | WS_MINIMIZEBOX
+            | WS_MAXIMIZEBOX
+            | WS_SYSMENU)
+            .0 as isize;
         let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, style | needed);
         let _ = SetWindowSubclass(hwnd, Some(frame_subclass_proc), FRAME_SUBCLASS_ID, 0);
         let margins = MARGINS {

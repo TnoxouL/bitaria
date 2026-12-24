@@ -224,6 +224,11 @@ export function SignalPathBar({
   return (
     <header
       data-tauri-drag-region
+      onContextMenu={(e) => {
+        if ((e.target as HTMLElement).closest("input, textarea") === null) {
+          e.preventDefault();
+        }
+      }}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).closest("button, input, a") === null) {
           void bitariaApi.windowToggleMaximize().then(setIsMaximized).catch(() => {});
@@ -238,7 +243,7 @@ export function SignalPathBar({
           : "border-b border-[var(--ba-border-subtle)] bg-[var(--ba-bg-base)]/95 backdrop-blur-xl")
       }
     >
-      <div className="flex min-w-0 items-center gap-4">
+      <div data-tauri-drag-region className="flex min-w-0 items-center gap-4">
         <button
           type="button"
           onClick={() => onSelectView("home")}
@@ -313,7 +318,7 @@ export function SignalPathBar({
         )}
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center justify-center gap-3 px-2">
+      <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center justify-center gap-3 px-2">
         {!nowPlayingOpen && (
           <div ref={searchBoxRef} className="relative w-full max-w-md">
             <form

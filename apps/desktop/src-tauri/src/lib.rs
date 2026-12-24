@@ -17,9 +17,10 @@ mod window_commands;
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use bitaria_core::{BitAriaCore, CoreConfig, CoreEvent, LyricBundle};
 use serde::{Deserialize, Serialize};
@@ -62,8 +63,39 @@ fn save_window_state(app: &tauri::AppHandle, state: &PersistedWindowState) {
         let _ = fs::create_dir_all(parent);
     }
     if let Ok(json) = serde_json::to_string_pretty(state) {
-        let _ = fs::write(path, json);
+        let tmp = path.with_extension("json.tmp");
+        if fs::write(&tmp, &json).is_ok() {
+            let _ = fs::rename(&tmp, &path);
+        } else {
+            let _ = fs::write(path, json);
+        }
     }
+}
+
+fn schedule_save_window_state(
+    app: &tauri::AppHandle,
+    slot: &Arc<Mutex<Option<PersistedWindowState>>>,
+    seq: &Arc<AtomicU64>,
+) {
+    let ticket = seq.fetch_add(1, Ordering::AcqRel) + 1;
+    let app_clone = app.clone();
+    let slot_clone = Arc::clone(slot);
+    let seq_clone = Arc::clone(seq);
+    let _ = thread::Builder::new()
+        .name("bitaria-win-save".to_string())
+        .spawn(move || {
+            thread::sleep(Duration::from_millis(250));
+            if seq_clone.load(Ordering::Acquire) != ticket {
+                return;
+            }
+            if let Some(snapshot) = slot_clone
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .clone()
+            {
+                save_window_state(&app_clone, &snapshot);
+            }
+        });
 }
 
 fn capture_window_state(win: &WebviewWindow, slot: &Mutex<Option<PersistedWindowState>>) {
@@ -110,6 +142,7 @@ pub struct AppState {
     pub latest_lyric: Arc<Mutex<Option<LyricBundle>>>,
     pub smtc: Arc<Mutex<Option<SmtcController>>>,
     window_state: Arc<Mutex<Option<PersistedWindowState>>>,
+    window_save_seq: Arc<AtomicU64>,
 }
 
 pub fn run() {
@@ -122,6 +155,7 @@ pub fn run() {
     let latest_lyric: Arc<Mutex<Option<LyricBundle>>> = Arc::new(Mutex::new(None));
     let smtc: Arc<Mutex<Option<SmtcController>>> = Arc::new(Mutex::new(None));
     let window_state: Arc<Mutex<Option<PersistedWindowState>>> = Arc::new(Mutex::new(None));
+    let window_save_seq = Arc::new(AtomicU64::new(0));
     let event_rx = core.subscribe_events();
     let setup_core = core.clone();
     let setup_smtc = Arc::clone(&smtc);
@@ -136,18 +170,11 @@ pub fn run() {
             latest_lyric,
             smtc,
             window_state,
+            window_save_seq,
         })
         .setup(move |app| {
             tray::init_tray(app.handle())?;
             if let Some(main_win) = app.get_webview_window("main") {
-                if let Some(saved) = load_window_state(app.handle()) {
-                    let _ = main_win.set_size(PhysicalSize::new(saved.width, saved.height));
-                    let _ = main_win.set_position(PhysicalPosition::new(saved.x, saved.y));
-                    if saved.maximized {
-                        let _ = main_win.maximize();
-                    }
-                    *setup_win_state.lock().unwrap_or_else(|p| p.into_inner()) = Some(saved);
-                }
                 if let Some(icon) = app.default_window_icon().cloned() {
                     let _ = main_win.set_icon(icon);
                 }
@@ -167,6 +194,14 @@ pub fn run() {
                 {
                     let ctrl = SmtcController::new(0, setup_core.clone());
                     *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
+                }
+                if let Some(saved) = load_window_state(app.handle()) {
+                    let _ = main_win.set_size(PhysicalSize::new(saved.width, saved.height));
+                    let _ = main_win.set_position(PhysicalPosition::new(saved.x, saved.y));
+                    if saved.maximized {
+                        let _ = main_win.maximize();
+                    }
+                    *setup_win_state.lock().unwrap_or_else(|p| p.into_inner()) = Some(saved);
                 }
             }
             let setup_cli_core = setup_core.clone();
@@ -353,6 +388,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 let state = app.state::<AppState>();
                 capture_window_state(&window, &state.window_state);
+                schedule_save_window_state(app, &state.window_state, &state.window_save_seq);
             }
         }
         tauri::RunEvent::WindowEvent {
