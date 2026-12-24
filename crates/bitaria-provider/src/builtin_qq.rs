@@ -24,11 +24,19 @@ pub fn qq_music_manifest() -> JsProviderManifest {
     }
 }
 
+pub fn create_qq_provider_from_script(
+    script: &str,
+    vault: Arc<dyn CredentialVault>,
+    storage: Arc<dyn SandboxStorageBridge>,
+) -> Result<JsProviderSandbox, ProviderHostError> {
+    JsProviderSandbox::new(qq_music_manifest(), script, vault, storage)
+}
+
 pub fn create_builtin_qq_provider(
     vault: Arc<dyn CredentialVault>,
     storage: Arc<dyn SandboxStorageBridge>,
 ) -> Result<JsProviderSandbox, ProviderHostError> {
-    JsProviderSandbox::new(qq_music_manifest(), QQ_MUSIC_PLUGIN_SCRIPT, vault, storage)
+    create_qq_provider_from_script(QQ_MUSIC_PLUGIN_SCRIPT, vault, storage)
 }
 
 #[cfg(test)]

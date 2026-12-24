@@ -289,6 +289,131 @@ pub fn provider_package_dir(provider_id: &str) -> PathBuf {
     provider_plugins_dir().join(provider_id.trim())
 }
 
+fn provider_uninstalled_marker(provider_id: &str) -> PathBuf {
+    provider_plugins_dir().join(format!(".uninstalled-{}", provider_id.trim()))
+}
+
+pub fn mark_provider_uninstalled(provider_id: &str) {
+    let dir = provider_plugins_dir();
+    if std::fs::create_dir_all(&dir).is_ok() {
+        let _ = std::fs::write(provider_uninstalled_marker(provider_id), b"1");
+    }
+}
+
+pub fn clear_provider_uninstalled(provider_id: &str) {
+    let marker = provider_uninstalled_marker(provider_id);
+    if marker.exists() {
+        let _ = std::fs::remove_file(marker);
+    }
+}
+
+fn bundled_providers_search_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Ok(explicit) = std::env::var("BITARIA_BUNDLED_PROVIDERS_DIR") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            roots.push(PathBuf::from(trimmed));
+        }
+    }
+    if let Ok(exe_path) = std::env::current_exe()
+        && let Some(exe_dir) = exe_path.parent()
+    {
+        roots.push(exe_dir.join("bundled-providers"));
+        if let Some(parent) = exe_dir.parent() {
+            roots.push(parent.join("Resources").join("bundled-providers"));
+            roots.push(parent.join("share").join("bitaria").join("bundled-providers"));
+        }
+    }
+    roots
+}
+
+fn copy_dir_entries(src: &std::path::Path, dst: &std::path::Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(src) else {
+        return 0;
+    };
+    if std::fs::create_dir_all(dst).is_err() {
+        return 0;
+    }
+    let mut copied = 0usize;
+    for entry in entries.flatten() {
+        let from = entry.path();
+        if !from.is_file() {
+            continue;
+        }
+        let Some(name) = from.file_name() else {
+            continue;
+        };
+        let to = dst.join(name);
+        if std::fs::copy(&from, &to).is_ok() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if let Ok(meta) = std::fs::metadata(&from) {
+                    let mode = meta.permissions().mode();
+                    let _ = std::fs::set_permissions(&to, std::fs::Permissions::from_mode(mode));
+                }
+            }
+            copied += 1;
+        }
+    }
+    copied
+}
+
+pub fn seed_bundled_providers_if_needed() -> usize {
+    let mut seeded = 0usize;
+    for root in bundled_providers_search_roots() {
+        let Ok(entries) = std::fs::read_dir(&root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let src_dir = entry.path();
+            if !src_dir.is_dir() {
+                continue;
+            }
+            let Some(pid_os) = src_dir.file_name() else {
+                continue;
+            };
+            let pid = pid_os.to_string_lossy();
+            if provider_uninstalled_marker(&pid).exists() {
+                continue;
+            }
+            let dst_dir = provider_package_dir(&pid);
+            let already_present = std::fs::read_dir(&dst_dir)
+                .ok()
+                .and_then(|mut it| it.next())
+                .is_some();
+            if already_present {
+                continue;
+            }
+            if copy_dir_entries(&src_dir, &dst_dir) > 0 {
+                seeded += 1;
+            }
+        }
+    }
+    seeded
+}
+
+pub fn resolve_installed_qq_provider_script() -> Option<PathBuf> {
+    let candidates = ["qqmusic-provider.js", "index.js", "provider.js"];
+    let pkg_dir = provider_package_dir("qqmusic");
+    for name in candidates {
+        let candidate = pkg_dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    for root in bundled_providers_search_roots() {
+        let bundled = root.join("qqmusic");
+        for name in candidates {
+            let candidate = bundled.join(name);
+            if candidate.is_file() && !provider_uninstalled_marker("qqmusic").exists() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
 pub fn resolve_installed_netease_bridge_bin() -> Option<PathBuf> {
     if let Ok(explicit) = std::env::var("BITARIA_SIDECAR_BIN") {
         let p = PathBuf::from(explicit.trim());

@@ -29,13 +29,15 @@ pub use bitaria_provider::{
     AudioSourceProvider, CredentialVault, JsProviderManifest, JsProviderSandbox,
     MemoryCredentialVault, MemorySandboxStorage, NETEASE_PROVIDER_ID, PlatformCredentialVault,
     ProviderLaunchConfig, ProviderRegistry, QQ_MUSIC_PROVIDER_ID, SandboxStorageBridge,
-    create_builtin_qq_provider, qq_music_manifest,
+    create_builtin_qq_provider, create_qq_provider_from_script, qq_music_manifest,
 };
 pub use config::{
     CoreConfig, DEFAULT_PROVIDER_TIMEOUT_SECS, DEFAULT_URL_EXPIRY_MARGIN_MS, PlaybackSettings,
-    default_desktop_config_dir, default_downloads_dir, migrate_directory_files,
-    provider_package_dir, provider_plugins_dir, resolve_default_sidecar_launch,
-    resolve_effective_download_dir, resolve_installed_netease_bridge_bin,
+    clear_provider_uninstalled, default_desktop_config_dir, default_downloads_dir,
+    mark_provider_uninstalled, migrate_directory_files, provider_package_dir, provider_plugins_dir,
+    resolve_default_sidecar_launch, resolve_effective_download_dir,
+    resolve_installed_netease_bridge_bin, resolve_installed_qq_provider_script,
+    seed_bundled_providers_if_needed,
 };
 pub use core::BitAriaCore;
 pub use error::CoreError;

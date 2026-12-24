@@ -9,7 +9,8 @@ pub mod vault;
 
 pub use bitaria_protocol::ProviderHandshake;
 pub use builtin_qq::{
-    QQ_MUSIC_PLUGIN_SCRIPT, QQ_MUSIC_PROVIDER_ID, create_builtin_qq_provider, qq_music_manifest,
+    QQ_MUSIC_PLUGIN_SCRIPT, QQ_MUSIC_PROVIDER_ID, create_builtin_qq_provider,
+    create_qq_provider_from_script, qq_music_manifest,
 };
 pub use client::{NETEASE_PROVIDER_ID, NeteaseProviderClient};
 pub use error::ProviderHostError;
