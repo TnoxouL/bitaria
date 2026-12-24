@@ -20,9 +20,10 @@ pub use bitaria_protocol::{
     ListenTogetherRoomInfo, ListenTogetherStatus, ListenTogetherSyncPlaylist, ListenTogetherUser,
     LyricBundle, OutputRouteKind, PeqBand, PeqFilterType, PlayMode, PlayableItem, PlaybackPhase,
     PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary, ProviderCapability,
-    ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SampleBitDepth,
-    SearchCategory, SearchPage, SignalPathSnapshot, SourceOriginTag, TrackQualityOption,
-    TrackSummary, format_resource_key, parse_resource_key,
+    ProviderHandshake, QrLoginTicket, QrPollState, ReplayGainInfo, ReplayGainMode,
+    ReplayGainScanReport, ResolvedAudioStream, SampleBitDepth, SearchCategory, SearchPage,
+    SignalPathSnapshot, SourceOriginTag, TrackQualityOption, TrackSummary, format_resource_key,
+    parse_resource_key,
 };
 pub use bitaria_provider::{
     AudioSourceProvider, CredentialVault, JsProviderManifest, JsProviderSandbox,

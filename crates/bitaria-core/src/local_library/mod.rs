@@ -10,6 +10,7 @@ use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use bitaria_protocol::ReplayGainInfo;
 use serde::{Deserialize, Serialize};
 
 use aggregate::sort_tracks;
@@ -21,7 +22,7 @@ pub(super) const MAX_TAG_PAYLOAD_BYTES: usize = 4 * 1024 * 1024;
 pub(super) const MAX_OGG_TAIL_SCAN_BYTES: usize = 64 * 1024;
 pub(super) const MAX_MP3_SYNC_SCAN_BYTES: usize = 128 * 1024;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LocalTrackEntry {
     pub path: String,
     pub title: String,
@@ -40,9 +41,11 @@ pub struct LocalTrackEntry {
     pub file_size_bytes: u64,
     #[serde(default)]
     pub cover_data_url: Option<String>,
+    #[serde(default)]
+    pub replay_gain: Option<ReplayGainInfo>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LocalAlbumGroup {
     pub key: String,
     pub title: String,
@@ -60,7 +63,7 @@ pub struct LocalArtistGroup {
     pub album_count: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct LocalLibrarySnapshot {
     #[serde(default)]
     pub folders: Vec<String>,
@@ -318,5 +321,6 @@ fn parse_audio_file(
         channels: parsed.channels,
         file_size_bytes,
         cover_data_url: tag_io::extract_embedded_cover_data_url(path),
+        replay_gain: tag_io::read_replay_gain_tags(path),
     })
 }

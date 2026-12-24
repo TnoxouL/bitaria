@@ -275,6 +275,8 @@ impl SessionEngine {
             }
         };
         self.has_configured_sink = true;
+        self.dsp
+            .set_track_replay_gain(prepared.source.replay_gain.clone());
         self.dsp.prepare(format.sample_rate_hz, format.valid_bits);
         self.dsp.reset_state();
 
@@ -803,6 +805,8 @@ impl SessionEngine {
             }
         };
         self.has_configured_sink = true;
+        self.dsp
+            .set_track_replay_gain(preloaded.prepared_source.source.replay_gain.clone());
         self.dsp.prepare(format.sample_rate_hz, format.valid_bits);
         self.dsp.reset_state();
 

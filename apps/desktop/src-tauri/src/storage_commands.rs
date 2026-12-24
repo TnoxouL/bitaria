@@ -487,3 +487,17 @@ pub fn parse_autoeq_text(
         .parse_autoeq_text(&text)
         .map_err(|e| e.to_string())
 }
+
+#[tauri::command]
+pub async fn scan_local_replay_gain(
+    state: State<'_, AppState>,
+    force_rescan: Option<bool>,
+) -> Result<bitaria_core::ReplayGainScanReport, String> {
+    let core = state.core.clone();
+    let force = force_rescan.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        core.scan_local_replay_gain(force).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|err| format!("background task join error: {err}"))?
+}

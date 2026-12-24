@@ -178,8 +178,11 @@ pub(crate) fn resolve_source_for_item(
 ) -> Result<(SessionMediaSource, Option<u64>), CoreError> {
     match item {
         PlayableItem::LocalFile { path, .. } => {
-            let source =
-                SessionMediaSource::local_file(path).with_optional_ffmpeg_bin(ffmpeg_bin.cloned());
+            let rg =
+                crate::local_library::tag_io::read_replay_gain_tags(std::path::Path::new(path));
+            let source = SessionMediaSource::local_file(path)
+                .with_optional_ffmpeg_bin(ffmpeg_bin.cloned())
+                .with_replay_gain(rg);
             Ok((source, None))
         }
         PlayableItem::ProviderTrack { track } => {

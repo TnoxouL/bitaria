@@ -337,6 +337,7 @@ pub fn run() {
             storage_commands::save_dsp_preset,
             storage_commands::delete_dsp_preset,
             storage_commands::parse_autoeq_text,
+            storage_commands::scan_local_replay_gain,
         ])
         .build(tauri::generate_context!())
         .expect("build BitAria desktop application");

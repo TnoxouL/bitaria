@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use bitaria_decoder::DecodeSourceConfig;
 use bitaria_ncm::{NcmLoopbackLease, NcmLoopbackServer, has_ncm_magic, is_ncm_path};
-use bitaria_protocol::{AudioQualityTier, ResolvedAudioStream, SourceOriginTag};
+use bitaria_protocol::{AudioQualityTier, ReplayGainInfo, ResolvedAudioStream, SourceOriginTag};
 
 use crate::error::SessionError;
 use crate::stream_cache::{StreamCacheHandle, StreamCacheSpec};
@@ -15,13 +15,14 @@ pub enum SessionSourceKind {
     ResolvedStream(ResolvedAudioStream),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SessionMediaSource {
     pub kind: SessionSourceKind,
     pub requested_quality: Option<AudioQualityTier>,
     pub origin_tag: SourceOriginTag,
     pub ffmpeg_bin: Option<PathBuf>,
     pub cache_spec: Option<StreamCacheSpec>,
+    pub replay_gain: Option<ReplayGainInfo>,
 }
 
 impl SessionMediaSource {
@@ -32,6 +33,7 @@ impl SessionMediaSource {
             origin_tag: SourceOriginTag::OfficialOriginal,
             ffmpeg_bin: None,
             cache_spec: None,
+            replay_gain: None,
         }
     }
 
@@ -50,6 +52,7 @@ impl SessionMediaSource {
             origin_tag,
             ffmpeg_bin: None,
             cache_spec: None,
+            replay_gain: None,
         }
     }
 
@@ -79,6 +82,11 @@ impl SessionMediaSource {
 
     pub fn with_cache_spec(mut self, cache_spec: Option<StreamCacheSpec>) -> Self {
         self.cache_spec = cache_spec;
+        self
+    }
+
+    pub fn with_replay_gain(mut self, replay_gain: Option<ReplayGainInfo>) -> Self {
+        self.replay_gain = replay_gain;
         self
     }
 
