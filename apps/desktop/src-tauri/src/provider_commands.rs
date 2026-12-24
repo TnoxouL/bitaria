@@ -1,9 +1,11 @@
+use std::fs;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use bitaria_core::{
     AuthSessionStatus, BitAriaCore, CredentialVault, MemorySandboxStorage, NETEASE_PROVIDER_ID,
     PlatformCredentialVault, ProviderCapabilities, QQ_MUSIC_PROVIDER_ID, QrLoginTicket,
-    QrPollState, SandboxStorageBridge, create_builtin_qq_provider,
+    QrPollState, SandboxStorageBridge, create_builtin_qq_provider, provider_package_dir,
 };
 use serde::Serialize;
 use tauri::State;
@@ -15,6 +17,8 @@ pub struct AudioProviderStatus {
     pub provider_id: String,
     pub display_name: String,
     pub enabled: bool,
+    pub installed: bool,
+    pub package_path: Option<String>,
     pub is_primary: bool,
     pub has_cookie: bool,
     pub accent_color: String,
@@ -46,12 +50,16 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
         .map(|s| !s.trim().is_empty())
         .unwrap_or(false);
     let netease_enabled = registered.iter().any(|id| id == NETEASE_PROVIDER_ID);
+    let netease_path = core.installed_netease_bridge_path();
+    let netease_installed = netease_path.is_some();
 
     vec![
         AudioProviderStatus {
             provider_id: NETEASE_PROVIDER_ID.to_string(),
             display_name: "网易云音乐".to_string(),
             enabled: netease_enabled,
+            installed: netease_installed,
+            package_path: netease_path.map(|p| p.to_string_lossy().into_owned()),
             is_primary: netease_enabled && primary_id == NETEASE_PROVIDER_ID,
             has_cookie: if netease_enabled {
                 core.provider_auth_status(NETEASE_PROVIDER_ID)
@@ -72,6 +80,8 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
             provider_id: QQ_MUSIC_PROVIDER_ID.to_string(),
             display_name: "QQ 音乐".to_string(),
             enabled: registered.iter().any(|id| id == QQ_MUSIC_PROVIDER_ID),
+            installed: true,
+            package_path: None,
             is_primary: primary_id == QQ_MUSIC_PROVIDER_ID,
             has_cookie: qq_has_cookie,
             accent_color: "#16a34a".to_string(),
@@ -250,6 +260,85 @@ pub async fn provider_invoke_extension(
     run_core_blocking(core, move |c| {
         c.provider_invoke_extension(&provider_id, &action, payload)
             .map_err(|err| err.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn pick_provider_package_file() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let picked = rfd::FileDialog::new()
+            .set_title("选择声源插件二进制文件")
+            .add_filter("声源插件程序", &["exe", "bin", "js"])
+            .pick_file();
+        Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|err| format!("打开文件选择器失败：{err}"))?
+}
+
+#[tauri::command]
+pub async fn install_provider_package(
+    state: State<'_, AppState>,
+    provider_id: String,
+    source_path: String,
+) -> Result<Vec<AudioProviderStatus>, String> {
+    let core = state.core.clone();
+    run_core_blocking(core, move |c| {
+        let pid = provider_id.trim();
+        if pid != NETEASE_PROVIDER_ID {
+            return Err(format!("暂不支持外部二进制包安装：{pid}"));
+        }
+        let src = PathBuf::from(source_path.trim());
+        if !src.is_file() {
+            return Err("所选插件包文件不存在".to_string());
+        }
+        let _ = c.set_netease_enabled(false);
+        let dst_dir = provider_package_dir(pid);
+        fs::create_dir_all(&dst_dir).map_err(|err| format!("创建插件目录失败：{err}"))?;
+        let target_name = if cfg!(windows) {
+            "bitaria-ncm-bridge.exe"
+        } else {
+            "bitaria-ncm-bridge"
+        };
+        let dst = dst_dir.join(target_name);
+        fs::copy(&src, &dst).map_err(|err| format!("复制声源插件文件失败：{err}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if let Ok(meta) = fs::metadata(&dst) {
+                let mut perms = meta.permissions();
+                perms.set_mode(0o755);
+                let _ = fs::set_permissions(&dst, perms);
+            }
+        }
+        c.set_netease_enabled(true)
+            .map_err(|err| format!("启用刚安装的声源插件失败：{err}"))?;
+        Ok(build_provider_status_list(&c))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn uninstall_provider_package(
+    state: State<'_, AppState>,
+    provider_id: String,
+) -> Result<Vec<AudioProviderStatus>, String> {
+    let core = state.core.clone();
+    run_core_blocking(core, move |c| {
+        let pid = provider_id.trim();
+        if pid == NETEASE_PROVIDER_ID {
+            let _ = c.set_netease_enabled(false);
+            let pkg_dir = provider_package_dir(pid);
+            if pkg_dir.exists() {
+                fs::remove_dir_all(&pkg_dir).map_err(|err| format!("移除插件包目录失败：{err}"))?;
+            }
+        } else if pid == QQ_MUSIC_PROVIDER_ID {
+            let _ = c.unregister_provider(QQ_MUSIC_PROVIDER_ID);
+        } else {
+            return Err(format!("未知声源插件：{pid}"));
+        }
+        Ok(build_provider_status_list(&c))
     })
     .await
 }
