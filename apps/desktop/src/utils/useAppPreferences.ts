@@ -112,15 +112,19 @@ export function useAppPreferences(
 
   useEffect(() => {
     if (auth === null || !auth.logged_in) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const uidKey = `${AUTO_SIGNIN_KEY}.${auth.user_id ?? "me"}`;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+      now.getDate(),
+    ).padStart(2, "0")}`;
+    const uidKey = `${AUTO_SIGNIN_KEY}.v2.${auth.user_id ?? "me"}`;
     if (window.localStorage.getItem(uidKey) === today) return;
     window.localStorage.setItem(uidKey, today);
     void bitariaApi
       .dailySignin()
       .then((res) => {
-        if (res.ok && !res.already_signed && res.points > 0) {
-          onNotice?.(`每日自动签到成功 (+${res.points} 经验)`);
+        if (res.ok && !res.already_signed && (res.points > 0 || res.vip_signed)) {
+          const suffix = res.points > 0 ? ` (+${res.points} 经验)` : "";
+          onNotice?.(`${res.message || "每日自动签到成功"}${suffix}`);
         }
       })
       .catch(() => {

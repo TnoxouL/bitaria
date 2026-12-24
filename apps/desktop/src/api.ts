@@ -271,6 +271,7 @@ export const bitariaApi = {
     ok: boolean;
     already_signed: boolean;
     points: number;
+    vip_signed?: boolean;
     message: string;
   }> => invoke("daily_signin"),
   cloudUpload: (

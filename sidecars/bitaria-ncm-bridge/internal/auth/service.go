@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,7 +30,10 @@ const (
 	pathAccountGet   = "/weapi/nuser/account/get"
 	pathTokenRefresh = "/weapi/login/token/refresh"
 	pathLogout       = "/weapi/logout"
-	pathDailyTask    = "/weapi/point/dailyTask"
+	pathDailyTask        = "/weapi/point/dailyTask"
+	pathVipSign          = "/weapi/vip-center-bff/task/sign"
+	pathVipCheckinDetail = "/weapi/vipnewcenter/app/level/user/checkin/history/detail"
+	pathVipTaskReward    = "/weapi/vipnewcenter/app/level/task/reward/get"
 )
 
 var canonicalNeteaseOrigin = mustParseOrigin(defaultUpstreamBaseURL)
@@ -69,6 +73,7 @@ type DailySigninResult struct {
 	Ok            bool   `json:"ok"`
 	AlreadySigned bool   `json:"already_signed"`
 	Points        int    `json:"points"`
+	VipSigned     bool   `json:"vip_signed"`
 	Message       string `json:"message"`
 }
 
@@ -194,12 +199,20 @@ func (s *Service) DailySignin(ctx context.Context) (DailySigninResult, error) {
 			alreadySignedCount++
 		}
 	}
-	if totalPoints > 0 {
+	vipSigned := s.performVipCheckin(ctx)
+	if totalPoints > 0 || vipSigned {
+		msg := "每日签到成功"
+		if vipSigned && totalPoints > 0 {
+			msg = "每日签到与黑胶乐签成功"
+		} else if vipSigned {
+			msg = "黑胶 VIP 乐签成功"
+		}
 		return DailySigninResult{
 			Ok:            true,
 			AlreadySigned: false,
 			Points:        totalPoints,
-			Message:       "每日签到成功",
+			VipSigned:     vipSigned,
+			Message:       msg,
 		}, nil
 	}
 	if alreadySignedCount > 0 {
@@ -207,6 +220,7 @@ func (s *Service) DailySignin(ctx context.Context) (DailySigninResult, error) {
 			Ok:            true,
 			AlreadySigned: true,
 			Points:        0,
+			VipSigned:     false,
 			Message:       "今日已签到",
 		}, nil
 	}
@@ -214,8 +228,28 @@ func (s *Service) DailySignin(ctx context.Context) (DailySigninResult, error) {
 		Ok:            true,
 		AlreadySigned: true,
 		Points:        0,
+		VipSigned:     false,
 		Message:       "签到请求已完成",
 	}, nil
+}
+
+func (s *Service) performVipCheckin(ctx context.Context) bool {
+	statusCode, body, err := s.postWeapi(ctx, pathVipSign, map[string]any{})
+	signed := false
+	if err == nil && statusCode >= 200 && statusCode < 300 {
+		var env struct {
+			Code int `json:"code"`
+		}
+		if json.Unmarshal(body, &env) == nil && env.Code == 200 {
+			signed = true
+		}
+	}
+	_, _, _ = s.postWeapi(ctx, pathVipCheckinDetail, map[string]any{
+		"signDayTime": strconv.FormatInt(time.Now().UnixMilli(), 10),
+		"type":        "1",
+	})
+	_, _, _ = s.postWeapi(ctx, pathVipTaskReward, map[string]any{})
+	return signed
 }
 
 func (s *Service) applyDesktopAntiRiskCookies() {
