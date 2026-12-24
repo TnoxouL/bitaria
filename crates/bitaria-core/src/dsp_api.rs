@@ -32,6 +32,10 @@ impl BitAriaCore {
             .sanitized()
     }
 
+    pub fn audio_spectrum(&self) -> bitaria_dsp::AudioSpectrumFrame {
+        self.inner.session.spectrum_snapshot()
+    }
+
     pub fn set_dsp_config(&self, config: DspConfig) -> Result<DspConfig, CoreError> {
         let sanitized = config.sanitized();
         self.inner.session.set_dsp_config(sanitized.clone())?;

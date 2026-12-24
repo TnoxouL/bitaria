@@ -1,7 +1,10 @@
+use std::sync::{Arc, Mutex};
+
 use bitaria_protocol::{DspConfig, DspSignalSummary, PeqBand, PeqFilterType, ReplayGainInfo};
 
 use crate::biquad::{BiquadCoeffs, StereoBiquad};
 use crate::bs2b::Bs2bCrossfeed;
+use crate::spectrum::{AudioSpectrumFrame, SpectrumTap};
 
 const Q31_SCALE: f64 = 2_147_483_648.0;
 const INV_Q31_SCALE: f64 = 1.0 / Q31_SCALE;
@@ -25,6 +28,7 @@ pub struct DspProcessor {
     mono_downmix: bool,
     crossfeed: Bs2bCrossfeed,
     rng_state: u64,
+    spectrum: SpectrumTap,
 }
 
 impl DspProcessor {
@@ -33,6 +37,7 @@ impl DspProcessor {
         let mut proc = Self {
             active: sanitized.is_effectively_active(),
             crossfeed: Bs2bCrossfeed::new(sanitized.crossfeed_mode, 48_000),
+            spectrum: SpectrumTap::new(),
             config: sanitized,
             track_replay_gain: None,
             sample_rate_hz: 48_000,
@@ -55,6 +60,10 @@ impl DspProcessor {
 
     pub fn config(&self) -> &DspConfig {
         &self.config
+    }
+
+    pub fn spectrum_handle(&self) -> Arc<Mutex<AudioSpectrumFrame>> {
+        self.spectrum.shared_handle()
     }
 
     pub fn signal_summary(&self) -> DspSignalSummary {
@@ -92,10 +101,16 @@ impl DspProcessor {
         self.bass_shelf.reset();
         self.treble_shelf.reset();
         self.crossfeed.reset();
+        self.spectrum.reset();
     }
 
     pub fn process_interleaved_i32(&mut self, samples: &mut [i32]) {
-        if !self.active || samples.len() < 2 {
+        if samples.len() < 2 {
+            return;
+        }
+        if !self.active {
+            self.spectrum
+                .observe_interleaved_i32(samples, self.sample_rate_hz);
             return;
         }
         let apply_peq = self.config.peq_enabled && !self.biquads.is_empty();
@@ -158,6 +173,8 @@ impl DspProcessor {
             frame[0] = quantize_q31(l, quant_shift);
             frame[1] = quantize_q31(r, quant_shift);
         }
+        self.spectrum
+            .observe_interleaved_i32(samples, self.sample_rate_hz);
     }
 
     fn rebuild_params(&mut self, reset_delay_lines: bool) {

@@ -414,6 +414,13 @@ export interface ProviderCapabilities {
   qr_login: boolean;
 }
 
+export interface AudioSpectrumFrame {
+  bands: number[];
+  peak_left: number;
+  peak_right: number;
+  active: boolean;
+}
+
 export interface InstalledSkinPackage {
   id: string;
   name: string;

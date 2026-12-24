@@ -4,6 +4,7 @@ pub mod bs2b;
 pub mod loudness;
 pub mod presets;
 pub mod processor;
+pub mod spectrum;
 
 pub use autoeq::{
     build_autoeq_profile_url, parse_autoeq_index, parse_autoeq_text, search_autoeq_entries,
@@ -16,6 +17,7 @@ pub use loudness::{
 };
 pub use presets::builtin_dsp_presets;
 pub use processor::{DspProcessor, compute_frequency_response_db};
+pub use spectrum::{AudioSpectrumFrame, SPECTRUM_BANDS, SpectrumTap};
 
 #[cfg(test)]
 mod tests {

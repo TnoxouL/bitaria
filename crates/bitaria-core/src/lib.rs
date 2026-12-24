@@ -12,7 +12,9 @@ pub mod providers;
 pub mod queue;
 pub mod skins;
 
-pub use bitaria_dsp::{builtin_dsp_presets, compute_frequency_response_db, parse_autoeq_text};
+pub use bitaria_dsp::{
+    AudioSpectrumFrame, builtin_dsp_presets, compute_frequency_response_db, parse_autoeq_text,
+};
 pub use bitaria_protocol::{
     AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, AudioQualityTier, AuthSessionStatus,
     AuthoritativeStreamFormat, AutoEqHeadphoneEntry, AutoEqImportResult, CommentFloorPage,

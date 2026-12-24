@@ -3,9 +3,10 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
+use bitaria_dsp::{AudioSpectrumFrame, DspProcessor};
 use bitaria_ncm::NcmLoopbackServer;
 use bitaria_output::{AudioOutputSink, new_platform_dual_mode_output};
-use bitaria_protocol::{DspConfig, PlayableItem, PlaybackProgressSnapshot};
+use bitaria_protocol::{DspConfig, PlayableItem, PlaybackPhase, PlaybackProgressSnapshot};
 
 use crate::engine::SessionEngine;
 use crate::error::SessionError;
@@ -16,6 +17,7 @@ use crate::track::synthesize_signal_path;
 struct ControllerInner {
     cmd_tx: Sender<EngineCommand>,
     shared: Arc<SharedSessionState>,
+    spectrum: Arc<Mutex<AudioSpectrumFrame>>,
     ncm_server: Arc<NcmLoopbackServer>,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
@@ -71,6 +73,8 @@ impl PlaybackSessionController {
 
         let worker_shared = Arc::clone(&shared);
         let worker_ncm = Arc::clone(&ncm_server);
+        let dsp = DspProcessor::new(DspConfig::default());
+        let spectrum = dsp.spectrum_handle();
 
         let handle = thread::Builder::new()
             .name("bitaria-session-transport".to_string())
@@ -81,6 +85,7 @@ impl PlaybackSessionController {
                     worker_shared,
                     cmd_rx,
                     initial_signal_path,
+                    dsp,
                 );
                 engine.run();
             })?;
@@ -89,6 +94,7 @@ impl PlaybackSessionController {
             inner: Arc::new(ControllerInner {
                 cmd_tx,
                 shared,
+                spectrum,
                 ncm_server,
                 worker: Mutex::new(Some(handle)),
             }),
@@ -155,6 +161,16 @@ impl PlaybackSessionController {
 
     pub fn set_dsp_config(&self, config: DspConfig) -> Result<(), SessionError> {
         self.send_sync_command(|reply| EngineCommand::UpdateDspConfig { config, reply })
+    }
+
+    pub fn spectrum_snapshot(&self) -> AudioSpectrumFrame {
+        if !matches!(self.snapshot().phase, PlaybackPhase::Playing) {
+            return AudioSpectrumFrame::default();
+        }
+        match self.inner.spectrum.lock() {
+            Ok(guard) => guard.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        }
     }
 
     pub fn snapshot(&self) -> PlaybackProgressSnapshot {

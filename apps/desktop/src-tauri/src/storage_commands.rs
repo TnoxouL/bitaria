@@ -443,6 +443,11 @@ pub fn get_dsp_config(state: State<'_, AppState>) -> bitaria_core::DspConfig {
 }
 
 #[tauri::command]
+pub fn get_audio_spectrum(state: State<'_, AppState>) -> bitaria_core::AudioSpectrumFrame {
+    state.core.audio_spectrum()
+}
+
+#[tauri::command]
 pub fn set_dsp_config(
     state: State<'_, AppState>,
     config: bitaria_core::DspConfig,

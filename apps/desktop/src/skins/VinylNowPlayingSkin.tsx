@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  AudioWaveform,
   Copy,
   Disc3,
   HeartPulse,
@@ -34,6 +35,7 @@ import { VinylDisc } from "../ui/VinylDisc";
 import { LyricQuickPopover } from "../ui/LyricQuickPopover";
 import { AmllLyricsView } from "./AmllLyricsView";
 import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
+import { AudioSpectrumCanvas, useVisualizerMode } from "../ui/dsp/AudioSpectrumCanvas";
 import { DspQuickPopover } from "../ui/dsp/DspQuickPopover";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { SmoothScrubBar } from "./SmoothScrubBar";
@@ -56,6 +58,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const isLight = activeTheme.colorScheme === "light";
   const lyricSettings = useLyricSettings();
   const [fluidPalette, setFluidPalette] = useState<CoverVinylPalette | null>(null);
+  const [vizMode, cycleVizMode] = useVisualizerMode();
 
   useEffect(() => {
     if (!lyricMenuOpen) return undefined;
@@ -493,6 +496,23 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                 </div>
 
                 <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={cycleVizMode}
+                    className={
+                      `ba-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ` +
+                      (vizMode === "off" ? ghostIconTone : "ba-accent-soft")
+                    }
+                    title={
+                      vizMode === "bars"
+                        ? "实时频谱：柱状（点击切换波形）"
+                        : vizMode === "wave"
+                          ? "实时频谱：波形（点击关闭）"
+                          : "实时频谱已关闭（点击开启）"
+                    }
+                  >
+                    <AudioWaveform className="h-4 w-4" />
+                  </button>
                   {providerTrack && (
                     <button
                       type="button"
@@ -552,6 +572,12 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
           />
         </section>
       </main>
+
+      {vizMode !== "off" && (
+        <div className="pointer-events-none absolute inset-x-10 bottom-0 z-10 h-16 opacity-55">
+          <AudioSpectrumCanvas isPlaying={isPlaying} mode={vizMode} />
+        </div>
+      )}
     </div>
   );
 }

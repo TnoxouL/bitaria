@@ -9,7 +9,7 @@ use bitaria_dsp::DspProcessor;
 use bitaria_ncm::NcmLoopbackServer;
 use bitaria_output::{AudioOutputSink, OutputError};
 use bitaria_protocol::{
-    DspConfig, PlayableItem, PlaybackPhase, PlaybackProgressSnapshot, SignalPathSnapshot,
+    PlayableItem, PlaybackPhase, PlaybackProgressSnapshot, SignalPathSnapshot,
 };
 
 use crate::error::SessionError;
@@ -55,6 +55,7 @@ impl SessionEngine {
         shared: Arc<SharedSessionState>,
         cmd_rx: Receiver<EngineCommand>,
         initial_signal_path: SignalPathSnapshot,
+        dsp: DspProcessor,
     ) -> Self {
         Self {
             sink,
@@ -72,7 +73,7 @@ impl SessionEngine {
             active: None,
             next_slot: ManagedNextSlot::default(),
             decode_scratch: vec![0_i32; PUMP_CHUNK_SAMPLES],
-            dsp: DspProcessor::new(DspConfig::default()),
+            dsp,
             last_progress_tick: Instant::now(),
             has_configured_sink: false,
             running: true,
