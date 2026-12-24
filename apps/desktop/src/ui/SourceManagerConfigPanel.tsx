@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Disc3, HardDrive, RefreshCw } from "lucide-react";
 import { bitariaApi } from "../api";
+import { CustomToggle, HoverHint } from "../components/UiControls";
+import { usePluginManager } from "../plugins/registry";
 import type { AudioProviderStatus } from "../types";
 import { writeSourceManagerPrefs } from "../utils/providerBadges";
 
@@ -9,8 +11,10 @@ interface SourceManagerConfigPanelProps {
 }
 
 export function SourceManagerConfigPanel({ onNotice }: SourceManagerConfigPanelProps) {
+  const { pluginSettings, updatePluginSetting } = usePluginManager();
   const [providers, setProviders] = useState<AudioProviderStatus[]>([]);
   const [loading, setLoading] = useState(false);
+  const srcSettings = pluginSettings["official.source-manager"] ?? {};
 
   const loadProviders = useCallback(async () => {
     setLoading(true);
@@ -131,6 +135,44 @@ export function SourceManagerConfigPanel({ onNotice }: SourceManagerConfigPanelP
           ))}
         </div>
       )}
+
+      <div className="space-y-2 border-t border-white/[0.07] pt-3">
+        {(
+          [
+            [
+              "showSupplementBadge",
+              "仅对补充源曲目展示极淡轻标",
+              "主音源曲目零标记，仅补充源曲目在标题旁展示轻标",
+            ],
+            [
+              "enableDedupHook",
+              "跨源去重折叠",
+              "将多平台同曲折叠为单行并保留全部备选版本于右键菜单",
+            ],
+            [
+              "enableQualityFirstHook",
+              "播前音质优选",
+              "同一首歌存在更高采样率本地或无损版本时自动优先选用",
+            ],
+            [
+              "enableFallbackHook",
+              "灰歌 / 失败按需换源",
+              "主音源无版权或直链失效时自动尝试从补充音源续播",
+            ],
+          ] as const
+        ).map(([key, label, hint]) => (
+          <div
+            key={key}
+            className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.02] px-3.5 py-2.5"
+          >
+            <HoverHint label={label} hint={hint} className="text-xs font-medium text-zinc-200" />
+            <CustomToggle
+              checked={srcSettings[key] !== false}
+              onChange={(next) => updatePluginSetting("official.source-manager", key, next)}
+            />
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

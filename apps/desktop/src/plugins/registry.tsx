@@ -11,7 +11,7 @@ import { bitariaApi } from "../api";
 import type { InstalledSkinPackage } from "../types";
 import { pushToast } from "../ui/ToastStack";
 import { applyAccentPrefToDocument, useAccentPref } from "../utils/accentColorStore";
-import { BUILTIN_FEATURE_PLUGINS } from "./featurePlugins";
+import { BUILTIN_FEATURE_PLUGINS, SourceManagerRuntime } from "./featurePlugins";
 import { extractMonetPalette, type MonetPalette } from "./monet";
 import {
   PLUGIN_API_VERSION,
@@ -600,6 +600,7 @@ export function BitAriaPluginProvider({
   return (
     <PluginManagerContext.Provider value={managerValue}>
       <PluginDataContext.Provider value={value}>
+        <SourceManagerRuntime settings={pluginSettings["official.source-manager"] ?? {}} />
         {BUILTIN_FEATURE_PLUGINS.map((plugin) => {
           if (!isFeatureEnabled(plugin.id)) return null;
           const Runtime = plugin.runtimeComponent;

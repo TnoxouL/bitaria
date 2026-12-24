@@ -3,6 +3,8 @@ import { RotateCcw, X } from "lucide-react";
 import { bitariaApi } from "../api";
 import { useI18n, type UiLanguagePref } from "../i18n";
 import { PluginSettingsSection } from "../skins/PluginSettingsSection";
+import { SourceManagerConfigPanel } from "../ui/SourceManagerConfigPanel";
+import { DspConfigPanel } from "../ui/dsp/DspConfigPanel";
 import { AboutCreditsSection } from "../ui/AboutCreditsSection";
 import { DownloadDirSection } from "../ui/DownloadDirSection";
 import { LyricSettingsSection } from "./settings/LyricSettingsSection";
@@ -297,6 +299,7 @@ export function SettingsView({
                 (v) => updateGeneral({ reduceMotion: v }),
               )}
             </section>
+            <SourceManagerConfigPanel onNotice={onNotice} />
           </div>
         )}
 
@@ -533,6 +536,7 @@ export function SettingsView({
 
         {section === "audio_cache" && (
           <div className="space-y-5">
+            <DspConfigPanel onNotice={onNotice} />
             <section className="surface-card space-y-4 rounded-2xl p-5">
               <h3 className="text-sm font-semibold text-zinc-100">音质播放设置</h3>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">

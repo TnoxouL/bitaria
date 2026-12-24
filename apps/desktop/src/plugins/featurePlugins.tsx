@@ -1,8 +1,6 @@
 import { useEffect, useRef } from "react";
 import { bitariaApi } from "../api";
-import { DspConfigPanel } from "../ui/dsp/DspConfigPanel";
 import { ProviderAuthConfigPanel } from "../ui/ProviderAuthConfigPanel";
-import { SourceManagerConfigPanel } from "../ui/SourceManagerConfigPanel";
 import { writeSourceManagerPrefs } from "../utils/providerBadges";
 import type {
   FeaturePluginDefinition,
@@ -121,7 +119,7 @@ function QqMusicProviderConfigPanel({ onNotice }: PluginCustomConfigProps) {
   );
 }
 
-function SourceManagerRuntime({ settings }: FeaturePluginRuntimeProps) {
+export function SourceManagerRuntime({ settings }: { settings: Record<string, unknown> }) {
   const showSupplementBadge = settings.showSupplementBadge !== false;
   const enableDedupHook = settings.enableDedupHook !== false;
   const enableQualityFirstHook = settings.enableQualityFirstHook !== false;
@@ -137,31 +135,6 @@ function SourceManagerRuntime({ settings }: FeaturePluginRuntimeProps) {
   }, [showSupplementBadge, enableDedupHook, enableQualityFirstHook, enableFallbackHook]);
 
   return null;
-}
-
-function SourceManagerPluginConfig({ onNotice }: PluginCustomConfigProps) {
-  return <SourceManagerConfigPanel onNotice={onNotice} />;
-}
-
-function DspEngineRuntime() {
-  useEffect(() => {
-    return () => {
-      void bitariaApi
-        .getDspConfig()
-        .then((cfg) => {
-          if (cfg.enabled) {
-            return bitariaApi.setDspConfig({ ...cfg, enabled: false });
-          }
-          return cfg;
-        })
-        .catch(() => {});
-    };
-  }, []);
-  return null;
-}
-
-function DspPluginConfig({ onNotice }: PluginCustomConfigProps) {
-  return <DspConfigPanel onNotice={onNotice} />;
 }
 
 function PlaybackEnhancerRuntime({ ctx, settings, notify }: FeaturePluginRuntimeProps) {
@@ -289,63 +262,6 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
     enabledByDefault: true,
     configComponent: QqMusicProviderConfigPanel,
     runtimeComponent: QqMusicProviderRuntime,
-  },
-  {
-    id: "official.source-manager",
-    name: "音源管理",
-    author: "BitAria Official",
-    version: "1.1.0",
-    description:
-      "编排已启用音源的主次关系、补充源轻标显示，以及跨平台去重、音质优选与灰歌换源；停用全部音源即退化为纯本地播放器。",
-    category: "feature",
-    builtin: true,
-    enabledByDefault: true,
-    configComponent: SourceManagerPluginConfig,
-    settingsSchema: [
-      {
-        key: "showSupplementBadge",
-        label: "仅对补充源曲目展示极淡轻标",
-        description: "保持主界面极简观感：主音源曲目零标记，仅补充源曲目在标题旁展示 10px 轻标",
-        kind: "toggle",
-        defaultValue: true,
-      },
-      {
-        key: "enableDedupHook",
-        label: "启用跨源去重折叠钩子（onSearchResults / onPlaylistTracks）",
-        description: "将多平台同曲折叠为单行并保留全部备选版本于右键菜单",
-        kind: "toggle",
-        defaultValue: true,
-      },
-      {
-        key: "enableQualityFirstHook",
-        label: "启用播前音质优选钩子（onBeforePlayResolve）",
-        description: "同一首歌存在更高采样率本地或无损版本时自动优先选用",
-        kind: "toggle",
-        defaultValue: true,
-      },
-      {
-        key: "enableFallbackHook",
-        label: "启用灰歌/失败按需换源钩子（onPlayFallback）",
-        description: "主音源无版权或直链失效时自动尝试从补充音源续播",
-        kind: "toggle",
-        defaultValue: true,
-      },
-    ],
-    runtimeComponent: SourceManagerRuntime,
-  },
-  {
-    id: "official.dsp-engine",
-    name: "64 位发烧级 DSP 音效引擎",
-    author: "BitAria Official",
-    version: "1.0.0",
-    description:
-      "64 位双精度浮点 DSP 管线：支持 10 段参数均衡器（PEQ）与交互式频响曲线、AutoEQ 耳机曲线导入、" +
-      "BS2B 耳机声场交叉馈送、ReplayGain 2.0 响度统一、防削波限幅与 TPDF 抖动；关闭时零修改位精确直通。",
-    category: "feature",
-    builtin: true,
-    enabledByDefault: true,
-    configComponent: DspPluginConfig,
-    runtimeComponent: DspEngineRuntime,
   },
   {
     id: "official.playback-enhancer",
