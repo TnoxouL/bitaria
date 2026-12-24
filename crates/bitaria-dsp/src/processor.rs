@@ -1,4 +1,4 @@
-use bitaria_protocol::{DspConfig, DspSignalSummary, ReplayGainInfo};
+use bitaria_protocol::{DspConfig, DspSignalSummary, PeqBand, PeqFilterType, ReplayGainInfo};
 
 use crate::biquad::{BiquadCoeffs, StereoBiquad};
 use crate::bs2b::Bs2bCrossfeed;
@@ -17,6 +17,12 @@ pub struct DspProcessor {
     left_gain: f64,
     right_gain: f64,
     biquads: Vec<StereoBiquad>,
+    bass_shelf: StereoBiquad,
+    treble_shelf: StereoBiquad,
+    apply_bass: bool,
+    apply_treble: bool,
+    stereo_width: f64,
+    mono_downmix: bool,
     crossfeed: Bs2bCrossfeed,
     rng_state: u64,
 }
@@ -35,6 +41,12 @@ impl DspProcessor {
             left_gain: 1.0,
             right_gain: 1.0,
             biquads: Vec::new(),
+            bass_shelf: StereoBiquad::new(BiquadCoeffs::identity()),
+            treble_shelf: StereoBiquad::new(BiquadCoeffs::identity()),
+            apply_bass: false,
+            apply_treble: false,
+            stereo_width: 1.0,
+            mono_downmix: false,
             rng_state: 0x9E37_79B9_7F4A_7C15,
         };
         proc.rebuild_params(true);
@@ -77,6 +89,8 @@ impl DspProcessor {
         for bq in &mut self.biquads {
             bq.reset();
         }
+        self.bass_shelf.reset();
+        self.treble_shelf.reset();
         self.crossfeed.reset();
     }
 
@@ -107,6 +121,24 @@ impl DspProcessor {
                 for bq in &mut self.biquads {
                     (l, r) = bq.process_frame(l, r);
                 }
+            }
+
+            if self.apply_bass {
+                (l, r) = self.bass_shelf.process_frame(l, r);
+            }
+            if self.apply_treble {
+                (l, r) = self.treble_shelf.process_frame(l, r);
+            }
+
+            if self.mono_downmix {
+                let m = 0.5 * (l + r);
+                l = m;
+                r = m;
+            } else if (self.stereo_width - 1.0).abs() > 1e-4 {
+                let mid = 0.5 * (l + r);
+                let side = 0.5 * (l - r) * self.stereo_width;
+                l = mid + side;
+                r = mid - side;
             }
 
             (l, r) = self.crossfeed.process_frame(l, r);
@@ -155,6 +187,33 @@ impl DspProcessor {
                 bq.update_coeffs(BiquadCoeffs::from_band(band, self.sample_rate_hz));
             }
         }
+
+        self.apply_bass = self.config.bass_boost_db.abs() > 1e-4;
+        self.apply_treble = self.config.treble_boost_db.abs() > 1e-4;
+        let bass_band = PeqBand {
+            enabled: self.apply_bass,
+            filter_type: PeqFilterType::LowShelf,
+            freq_hz: 100.0,
+            gain_db: self.config.bass_boost_db,
+            q: 0.707,
+        };
+        let treble_band = PeqBand {
+            enabled: self.apply_treble,
+            filter_type: PeqFilterType::HighShelf,
+            freq_hz: 8_000.0,
+            gain_db: self.config.treble_boost_db,
+            q: 0.707,
+        };
+        self.bass_shelf
+            .update_coeffs(BiquadCoeffs::from_band(&bass_band, self.sample_rate_hz));
+        self.treble_shelf
+            .update_coeffs(BiquadCoeffs::from_band(&treble_band, self.sample_rate_hz));
+        if reset_delay_lines {
+            self.bass_shelf.reset();
+            self.treble_shelf.reset();
+        }
+        self.stereo_width = self.config.stereo_width.clamp(0.0, 2.0);
+        self.mono_downmix = self.config.mono_downmix;
 
         self.crossfeed
             .configure(self.config.crossfeed_mode, self.sample_rate_hz);

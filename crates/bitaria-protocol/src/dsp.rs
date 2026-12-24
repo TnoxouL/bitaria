@@ -104,6 +104,10 @@ pub struct DspConfig {
     pub replay_gain_preamp_db: f64,
     pub replay_gain_fallback_db: f64,
     pub replay_gain_prevent_clipping: bool,
+    pub bass_boost_db: f64,
+    pub treble_boost_db: f64,
+    pub stereo_width: f64,
+    pub mono_downmix: bool,
 }
 
 impl Default for DspConfig {
@@ -123,6 +127,10 @@ impl Default for DspConfig {
             replay_gain_preamp_db: 0.0,
             replay_gain_fallback_db: 0.0,
             replay_gain_prevent_clipping: true,
+            bass_boost_db: 0.0,
+            treble_boost_db: 0.0,
+            stereo_width: 1.0,
+            mono_downmix: false,
         }
     }
 }
@@ -153,6 +161,10 @@ impl DspConfig {
             replay_gain_preamp_db: sanitize_f64(self.replay_gain_preamp_db, 0.0, -12.0, 12.0),
             replay_gain_fallback_db: sanitize_f64(self.replay_gain_fallback_db, 0.0, -12.0, 6.0),
             replay_gain_prevent_clipping: self.replay_gain_prevent_clipping,
+            bass_boost_db: sanitize_f64(self.bass_boost_db, 0.0, -12.0, 12.0),
+            treble_boost_db: sanitize_f64(self.treble_boost_db, 0.0, -12.0, 12.0),
+            stereo_width: sanitize_f64(self.stereo_width, 1.0, 0.0, 2.0),
+            mono_downmix: self.mono_downmix,
         }
     }
 
@@ -205,7 +217,9 @@ impl DspConfig {
                     ) || b.gain_db.abs() > 1e-4)
             });
         let has_crossfeed = self.crossfeed_mode != CrossfeedMode::Off;
-        has_gain || has_balance || has_peq || has_crossfeed
+        let has_tone = self.bass_boost_db.abs() > 1e-4 || self.treble_boost_db.abs() > 1e-4;
+        let has_stereo = self.mono_downmix || (self.stereo_width - 1.0).abs() > 1e-4;
+        has_gain || has_balance || has_peq || has_crossfeed || has_tone || has_stereo
     }
 
     pub fn is_effectively_active(&self) -> bool {
@@ -243,6 +257,20 @@ impl DspConfig {
         }
         if self.crossfeed_mode != CrossfeedMode::Off {
             nodes.push(self.crossfeed_mode.label().to_string());
+        }
+        if self.bass_boost_db.abs() > 1e-4 || self.treble_boost_db.abs() > 1e-4 {
+            nodes.push(format!(
+                "音色 B{:+.1}/T{:+.1} dB",
+                self.bass_boost_db, self.treble_boost_db
+            ));
+        }
+        if self.mono_downmix {
+            nodes.push("单声道合并".to_string());
+        } else if (self.stereo_width - 1.0).abs() > 1e-4 {
+            nodes.push(format!(
+                "声场宽度 {}%",
+                (self.stereo_width * 100.0).round() as i32
+            ));
         }
         if self.balance.abs() > 1e-4 {
             let pct = (self.balance.abs() * 100.0).round() as i32;
