@@ -203,7 +203,11 @@ export function RightStagePanel({
             "flex items-center justify-between gap-2 transition-all duration-300 " +
             "pointer-events-none translate-y-1 opacity-0 " +
             "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
-            "group-hover/controls:opacity-100"
+            "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
+            "focus-within:translate-y-0 focus-within:opacity-100 " +
+            "has-[[data-ba-popover-open=true]]:pointer-events-auto " +
+            "has-[[data-ba-popover-open=true]]:translate-y-0 " +
+            "has-[[data-ba-popover-open=true]]:opacity-100"
           }
         >
           <div className="flex items-center gap-0.5">

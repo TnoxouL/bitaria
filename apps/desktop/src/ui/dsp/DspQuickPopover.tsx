@@ -136,13 +136,20 @@ export function DspQuickPopover({
 
       {open && config !== null && (
         <div
+          data-ba-popover-open="true"
           className={
-            `liquid-glass absolute z-50 w-80 rounded-2xl p-3.5 ` +
-            `${isLight ? "text-zinc-800" : "text-zinc-100"} ` +
-            `${direction === "up" ? "ba-popover-up bottom-full mb-2.5" : "ba-popover-down top-full mt-2.5"} ` +
+            `absolute z-50 w-80 ` +
+            `${direction === "up" ? "bottom-full pb-2.5" : "top-full pt-2.5"} ` +
             `${align === "right" ? "right-0" : "left-0"}`
           }
         >
+          <div
+            className={
+              `liquid-glass rounded-2xl p-3.5 ` +
+              `${isLight ? "text-zinc-800" : "text-zinc-100"} ` +
+              `${direction === "up" ? "ba-popover-up" : "ba-popover-down"}`
+            }
+          >
           <div className="flex items-center justify-between gap-2 pb-2.5">
             <div className="min-w-0">
               <div className="text-xs font-semibold">64-bit DSP 控制台</div>
@@ -311,6 +318,7 @@ export function DspQuickPopover({
                 );
               })}
             </div>
+          </div>
           </div>
         </div>
       )}

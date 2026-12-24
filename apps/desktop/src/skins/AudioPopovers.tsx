@@ -129,12 +129,19 @@ export function SignalPathPopover({
 
       {open && (
         <div
+          data-ba-popover-open="true"
           className={
-            `liquid-glass absolute z-50 w-64 rounded-2xl p-3.5 text-zinc-100 ` +
-            `${direction === "up" ? "ba-popover-up bottom-full mb-2.5" : "ba-popover-down top-full mt-2.5"} ` +
+            `absolute z-50 w-64 ` +
+            `${direction === "up" ? "bottom-full pb-2.5" : "top-full pt-2.5"} ` +
             `${align === "right" ? "right-0" : "left-0"}`
           }
         >
+          <div
+            className={
+              `liquid-glass rounded-2xl p-3.5 text-zinc-100 ` +
+              `${direction === "up" ? "ba-popover-up" : "ba-popover-down"}`
+            }
+          >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-semibold">
               <Speaker className="h-3.5 w-3.5 text-zinc-300" />
@@ -212,6 +219,7 @@ export function SignalPathPopover({
                   : "DacLock 未连接"}
               </span>
             </div>
+          </div>
           </div>
         </div>
       )}
@@ -372,12 +380,19 @@ export function QualityPopover({
 
       {open && (
         <div
+          data-ba-popover-open="true"
           className={
-            `liquid-glass absolute z-50 w-80 rounded-2xl p-3.5 text-zinc-100 ` +
-            `${direction === "up" ? "ba-popover-up bottom-full mb-2.5" : "ba-popover-down top-full mt-2.5"} ` +
+            `absolute z-50 w-80 ` +
+            `${direction === "up" ? "bottom-full pb-2.5" : "top-full pt-2.5"} ` +
             `${align === "right" ? "right-0" : "left-0"}`
           }
         >
+          <div
+            className={
+              `liquid-glass rounded-2xl p-3.5 text-zinc-100 ` +
+              `${direction === "up" ? "ba-popover-up" : "ba-popover-down"}`
+            }
+          >
           <div className="mb-2.5 flex items-center justify-between px-1">
             <span className="text-xs font-semibold">实时音质档位</span>
             <button
@@ -462,6 +477,7 @@ export function QualityPopover({
                 </button>
               );
             })}
+          </div>
           </div>
         </div>
       )}
