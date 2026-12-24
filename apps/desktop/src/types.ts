@@ -404,12 +404,23 @@ export interface UpdateCheckResult {
   release_notes: string;
 }
 
+export interface ProviderCapabilities {
+  daily_signin: boolean;
+  cloud_drive: boolean;
+  heartbeat_mode: boolean;
+  personal_roaming: boolean;
+  listen_together: boolean;
+  comments: boolean;
+  qr_login: boolean;
+}
+
 export interface AudioProviderStatus {
   provider_id: string;
   display_name: string;
   enabled: boolean;
   is_primary: boolean;
   has_cookie: boolean;
+  capabilities?: ProviderCapabilities;
 }
 
 export interface DownloadDirChangeResult {

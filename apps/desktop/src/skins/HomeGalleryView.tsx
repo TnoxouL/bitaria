@@ -18,7 +18,13 @@ import { bitariaApi } from "../api";
 import { ArtistTextLink } from "../components/ArtistTextLink";
 import { RoamingModeBar } from "../components/RoamingModeBar";
 import { TrackContextMenu, type TrackContextMenuState } from "../components/TrackContextMenu";
-import type { AuthSessionStatus, PlayableItem, PlaylistSummary, TrackSummary } from "../types";
+import type {
+  AudioProviderStatus,
+  AuthSessionStatus,
+  PlayableItem,
+  PlaylistSummary,
+  TrackSummary,
+} from "../types";
 import { formatDurationMs } from "../utils/format";
 
 export type HomeDeckKey = "liked" | "roaming" | "daily" | "radar";
@@ -88,7 +94,8 @@ export function HomeGalleryView({
   const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
   const [roamingLabel, setRoamingLabel] = useState("默认漫游");
   const [dailyCover, setDailyCover] = useState<string | null>(sessionDailyCover);
-  const [primaryProviderId, setPrimaryProviderId] = useState<string | null>("netease");
+  const [primaryProvider, setPrimaryProvider] = useState<AudioProviderStatus | null>(null);
+  const [hasHeartbeatProvider, setHasHeartbeatProvider] = useState(false);
   const [providerSyncSeq, setProviderSyncSeq] = useState(0);
   const [contextMenu, setContextMenu] = useState<TrackContextMenuState | null>(null);
   const noticeRef = useRef(onNotice);
@@ -99,15 +106,21 @@ export function HomeGalleryView({
       void bitariaApi
         .listAudioProviders()
         .then((list) => {
-          const primary = list.find((p) => p.enabled && p.is_primary) ?? list.find((p) => p.enabled) ?? null;
-          setPrimaryProviderId((prev) => {
+          const primary =
+            list.find((p) => p.enabled && p.is_primary) ??
+            list.find((p) => p.enabled) ??
+            null;
+          setHasHeartbeatProvider(
+            list.some((p) => p.enabled && Boolean(p.capabilities?.heartbeat_mode)),
+          );
+          setPrimaryProvider((prev) => {
             const nextId = primary?.provider_id ?? null;
-            if (prev !== nextId) {
+            if ((prev?.provider_id ?? null) !== nextId) {
               sessionDeckCache.clear();
               sessionDailyCover = null;
               setDailyCover(null);
             }
-            return nextId;
+            return primary;
           });
           setProviderSyncSeq((s) => s + 1);
         })
@@ -118,10 +131,11 @@ export function HomeGalleryView({
     return () => window.removeEventListener("bitaria:providers-changed", syncPrimary);
   }, []);
 
+  const primaryProviderId = primaryProvider?.provider_id ?? null;
   const likedPlaylist = playlists[0] ?? null;
   const likedPlaylistId = likedPlaylist?.id ?? null;
   const todayNum = new Date().getDate();
-  const isLoggedIn = auth?.logged_in === true || primaryProviderId === "qqmusic";
+  const isLoggedIn = auth?.logged_in === true || Boolean(primaryProvider?.has_cookie);
 
   function setActiveDeck(next: HomeDeckKey) {
     sessionActiveDeck = next;
@@ -261,18 +275,20 @@ export function HomeGalleryView({
               {isLoggedIn ? `欢迎回来，${auth?.nickname ?? "聆听者"}` : "开始你的无损聆听"}
             </h1>
           </div>
-          <button
-            type="button"
-            onClick={() => onStartHeartbeat()}
-            className={
-              "preserve-light-text flex items-center gap-2 rounded-full bg-gradient-to-r from-rose-500 to-pink-500 " +
-              "px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/20 " +
-              "transition hover:brightness-110"
-            }
-          >
-            <HeartPulse className="h-3.5 w-3.5" />
-            <span>开启心动模式</span>
-          </button>
+          {hasHeartbeatProvider && (
+            <button
+              type="button"
+              onClick={() => onStartHeartbeat()}
+              className={
+                "preserve-light-text flex cursor-pointer items-center gap-2 rounded-full " +
+                "bg-gradient-to-r from-rose-500 to-pink-500 px-4 py-2 text-xs font-semibold " +
+                "text-white shadow-lg shadow-rose-500/20 transition hover:brightness-110"
+              }
+            >
+              <HeartPulse className="h-3.5 w-3.5" />
+              <span>开启心动模式</span>
+            </button>
+          )}
         </div>
 
         <section className="grid grid-cols-2 gap-5 lg:grid-cols-4">

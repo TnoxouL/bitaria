@@ -49,7 +49,13 @@ function NeteaseProviderRuntime({ settings, notify }: FeaturePluginRuntimeProps)
           if (window.localStorage.getItem(uidKey) === today) return;
           window.localStorage.setItem(uidKey, today);
           void bitariaApi
-            .dailySignin()
+            .providerInvokeExtension<{
+              ok: boolean;
+              already_signed: boolean;
+              points: number;
+              vip_signed?: boolean;
+              message: string;
+            }>("netease", "daily_signin", {})
             .then((res) => {
               if (!alive) return;
               if (res.ok && !res.already_signed && (res.points > 0 || res.vip_signed)) {

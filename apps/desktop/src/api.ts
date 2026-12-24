@@ -318,6 +318,11 @@ export const bitariaApi = {
     invoke("provider_auth_logout", { providerId }),
   providerImportCookies: (providerId: string, cookieSnapshot: string): Promise<void> =>
     invoke("provider_import_cookies", { providerId, cookieSnapshot }),
+  providerInvokeExtension: <T = unknown>(
+    providerId: string,
+    action: string,
+    params: Record<string, unknown> = {},
+  ): Promise<T> => invoke("provider_invoke_extension", { providerId, action, params }),
   logClientEvent: (level: string, category: string, message: string): Promise<void> =>
     invoke("log_client_event", { level, category, message }),
   openLogsDir: (): Promise<string> => invoke("open_logs_dir"),
