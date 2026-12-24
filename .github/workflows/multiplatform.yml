@@ -195,6 +195,8 @@ jobs:
           VERSION="${TAG#v}"
           BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           cd release-assets
+          find . -mindepth 2 -type f -exec mv -f {} . \;
+          find . -mindepth 1 -type d -empty -delete
           sha256sum * > SHA256SUMS.txt
           MACOS_SECTION=""
           if [[ -f "BitAria-${VERSION}-macos-arm64.dmg" && -f "BitAria-${VERSION}-macos-x86_64.dmg" ]]; then
