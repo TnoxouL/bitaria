@@ -18,6 +18,7 @@ pub fn builtin_dsp_presets() -> Vec<DspPreset> {
                 peq_enabled: true,
                 peq_bands: make_10band([0.0; 10]),
                 crossfeed_mode: CrossfeedMode::Off,
+                ..DspConfig::default()
             },
         },
         DspPreset {
@@ -36,6 +37,7 @@ pub fn builtin_dsp_presets() -> Vec<DspPreset> {
                 peq_enabled: true,
                 peq_bands: make_10band([2.5, 3.2, 1.5, -0.5, 0.0, 0.5, 1.8, 2.2, 0.5, -0.5]),
                 crossfeed_mode: CrossfeedMode::Off,
+                ..DspConfig::default()
             },
         },
         DspPreset {
@@ -54,6 +56,7 @@ pub fn builtin_dsp_presets() -> Vec<DspPreset> {
                 peq_enabled: true,
                 peq_bands: make_10band([-1.0, -0.5, 0.0, 1.2, 2.4, 2.8, 2.2, 1.0, 0.5, 0.0]),
                 crossfeed_mode: CrossfeedMode::Off,
+                ..DspConfig::default()
             },
         },
         DspPreset {
@@ -72,6 +75,7 @@ pub fn builtin_dsp_presets() -> Vec<DspPreset> {
                 peq_enabled: true,
                 peq_bands: make_10band([4.5, 4.0, 2.2, 0.5, -0.5, 0.0, 0.5, 1.0, 0.8, 0.5]),
                 crossfeed_mode: CrossfeedMode::Off,
+                ..DspConfig::default()
             },
         },
         DspPreset {
@@ -90,6 +94,7 @@ pub fn builtin_dsp_presets() -> Vec<DspPreset> {
                 peq_enabled: false,
                 peq_bands: make_10band([0.0; 10]),
                 crossfeed_mode: CrossfeedMode::ChuMoy,
+                ..DspConfig::default()
             },
         },
         DspPreset {
@@ -108,6 +113,7 @@ pub fn builtin_dsp_presets() -> Vec<DspPreset> {
                 peq_enabled: true,
                 peq_bands: make_10band([1.2, 0.8, 0.2, 0.0, 0.0, 0.4, 0.8, 1.5, 2.2, 2.6]),
                 crossfeed_mode: CrossfeedMode::Default,
+                ..DspConfig::default()
             },
         },
     ]

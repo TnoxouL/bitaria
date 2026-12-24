@@ -1,12 +1,17 @@
 pub mod autoeq;
 pub mod biquad;
 pub mod bs2b;
+pub mod loudness;
 pub mod presets;
 pub mod processor;
 
 pub use autoeq::parse_autoeq_text;
 pub use biquad::{BiquadCoeffs, StereoBiquad};
 pub use bs2b::Bs2bCrossfeed;
+pub use loudness::{
+    EbuR128Meter, LoudnessAnalysis, REPLAY_GAIN_REFERENCE_LUFS, compute_album_replay_gain,
+    compute_integrated_lufs,
+};
 pub use presets::builtin_dsp_presets;
 pub use processor::{DspProcessor, compute_frequency_response_db};
 
@@ -14,7 +19,9 @@ pub use processor::{DspProcessor, compute_frequency_response_db};
 mod tests {
     use std::f64::consts::PI;
 
-    use bitaria_protocol::{CrossfeedMode, DspConfig, PeqBand, PeqFilterType};
+    use bitaria_protocol::{
+        CrossfeedMode, DspConfig, PeqBand, PeqFilterType, ReplayGainInfo, ReplayGainMode,
+    };
 
     use super::*;
 
@@ -130,5 +137,42 @@ Filter 4: ON HSC Fc 10000 Hz Gain -1.8 dB Q 0.70
             "BS2B should feed low freq to right channel"
         );
         assert!(proc.signal_summary().active);
+    }
+
+    #[test]
+    fn ebu_r128_meter_measures_1khz_reference_sine_and_replay_gain_clip_protection() {
+        let mut meter = EbuR128Meter::new(48_000);
+        let frames = 48_000;
+        let peak_lin = 10.0_f64.powf(-20.0 / 20.0) * 2.0_f64.sqrt();
+        let mut samples = Vec::with_capacity(frames * 2);
+        for i in 0..frames {
+            let v = ((2.0 * PI * 1_000.0 * i as f64 / 48_000.0).sin() * peak_lin * 2_147_483_648.0)
+                as i32;
+            samples.push(v);
+            samples.push(v);
+        }
+        meter.feed_interleaved_i32(&samples);
+        let res = meter.finalize();
+        assert!(
+            (res.integrated_lufs - (-17.03)).abs() < 0.15,
+            "integrated_lufs={}",
+            res.integrated_lufs
+        );
+
+        let mut cfg = DspConfig::default();
+        cfg.enabled = true;
+        cfg.replay_gain_mode = ReplayGainMode::Track;
+        cfg.replay_gain_prevent_clipping = true;
+        let rg = ReplayGainInfo {
+            track_gain_db: Some(6.0),
+            track_peak: Some(0.9),
+            album_gain_db: None,
+            album_peak: None,
+        };
+        let eff = cfg.effective_replay_gain_db(Some(&rg));
+        assert!(
+            eff < 1.0 && eff > 0.8,
+            "clip protection should cap gain, got {eff}"
+        );
     }
 }

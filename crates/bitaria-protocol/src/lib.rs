@@ -19,7 +19,7 @@ pub use catalog::{
 };
 pub use dsp::{
     AutoEqImportResult, CrossfeedMode, DspConfig, DspPreset, DspSignalSummary, PeqBand,
-    PeqFilterType, default_10band_peq,
+    PeqFilterType, ReplayGainInfo, ReplayGainMode, ReplayGainScanReport, default_10band_peq,
 };
 pub use jsonrpc::{
     JSONRPC_VERSION, JsonRpcErrorCode, JsonRpcErrorPayload, JsonRpcFrameError, JsonRpcRequest,

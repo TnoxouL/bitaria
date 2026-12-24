@@ -1,4 +1,4 @@
-use bitaria_protocol::{DspConfig, DspSignalSummary};
+use bitaria_protocol::{DspConfig, DspSignalSummary, ReplayGainInfo};
 
 use crate::biquad::{BiquadCoeffs, StereoBiquad};
 use crate::bs2b::Bs2bCrossfeed;
@@ -9,6 +9,7 @@ const LIMITER_KNEE: f64 = 0.944_060_876_285_923_4;
 
 pub struct DspProcessor {
     config: DspConfig,
+    track_replay_gain: Option<ReplayGainInfo>,
     sample_rate_hz: u32,
     target_bits: u16,
     active: bool,
@@ -27,6 +28,7 @@ impl DspProcessor {
             active: sanitized.is_effectively_active(),
             crossfeed: Bs2bCrossfeed::new(sanitized.crossfeed_mode, 48_000),
             config: sanitized,
+            track_replay_gain: None,
             sample_rate_hz: 48_000,
             target_bits: 24,
             gain_linear: 1.0,
@@ -44,7 +46,13 @@ impl DspProcessor {
     }
 
     pub fn signal_summary(&self) -> DspSignalSummary {
-        self.config.signal_summary()
+        self.config
+            .signal_summary_for(self.track_replay_gain.as_ref())
+    }
+
+    pub fn set_track_replay_gain(&mut self, info: Option<ReplayGainInfo>) {
+        self.track_replay_gain = info;
+        self.rebuild_params(false);
     }
 
     pub fn prepare(&mut self, sample_rate_hz: u32, target_bits: u16) {
@@ -121,8 +129,13 @@ impl DspProcessor {
     }
 
     fn rebuild_params(&mut self, reset_delay_lines: bool) {
-        self.active = self.config.is_effectively_active();
-        let total_db = self.config.preamp_db + self.config.headroom_db;
+        self.active = self
+            .config
+            .is_effectively_active_for(self.track_replay_gain.as_ref());
+        let rg_db = self
+            .config
+            .effective_replay_gain_db(self.track_replay_gain.as_ref());
+        let total_db = self.config.preamp_db + self.config.headroom_db + rg_db;
         self.gain_linear = 10.0_f64.powf(total_db / 20.0);
 
         let bal = self.config.balance.clamp(-1.0, 1.0);
