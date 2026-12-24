@@ -58,6 +58,10 @@ if [[ -d "${ROOT_DIR}/plugins/skins" ]]; then
   mkdir -p "${STAGE_DIR}/bundled-skins"
   cp -rf "${ROOT_DIR}/plugins/skins/." "${STAGE_DIR}/bundled-skins/"
 fi
+if [[ -d "${ROOT_DIR}/plugins/features" ]]; then
+  mkdir -p "${STAGE_DIR}/bundled-features"
+  cp -rf "${ROOT_DIR}/plugins/features/." "${STAGE_DIR}/bundled-features/"
+fi
 
 makensis \
   -DAPP_VERSION="${APP_VERSION}" \

@@ -86,10 +86,14 @@ cp -f \
   "${OUT_DIR}/bitaria.exe"
 
 echo "[4/4] Staging LGPL compliance notice, bundled L1 skins, and optional ffmpeg.exe..."
-rm -rf "${OUT_DIR}/bundled-skins"
+rm -rf "${OUT_DIR}/bundled-skins" "${OUT_DIR}/bundled-features"
 if [[ -d "${ROOT_DIR}/plugins/skins" ]]; then
   mkdir -p "${OUT_DIR}/bundled-skins"
   cp -rf "${ROOT_DIR}/plugins/skins/." "${OUT_DIR}/bundled-skins/"
+fi
+if [[ -d "${ROOT_DIR}/plugins/features" ]]; then
+  mkdir -p "${OUT_DIR}/bundled-features"
+  cp -rf "${ROOT_DIR}/plugins/features/." "${OUT_DIR}/bundled-features/"
 fi
 cp -f \
   "${ROOT_DIR}/docs/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" \

@@ -57,8 +57,10 @@ mkdir -p \
   "${APP_BUNDLE}/Contents/MacOS" \
   "${APP_BUNDLE}/Contents/Resources/bundled-providers/netease" \
   "${APP_BUNDLE}/Contents/Resources/bundled-providers/qqmusic" \
-  "${APP_BUNDLE}/Contents/Resources/bundled-skins"
+  "${APP_BUNDLE}/Contents/Resources/bundled-skins" \
+  "${APP_BUNDLE}/Contents/Resources/bundled-features"
 cp -rf "${ROOT_DIR}/plugins/skins/." "${APP_BUNDLE}/Contents/Resources/bundled-skins/"
+cp -rf "${ROOT_DIR}/plugins/features/." "${APP_BUNDLE}/Contents/Resources/bundled-features/"
 
 install -m 755 "${BIN_PATH}" "${APP_BUNDLE}/Contents/MacOS/bitaria"
 install -m 755 "${STAGE_DIR}/bitaria-ncm-bridge" \

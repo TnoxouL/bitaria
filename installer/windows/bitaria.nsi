@@ -167,10 +167,15 @@ Section "BitAria 播放器主程序" SecCore
 
   SetOutPath "$INSTDIR\bundled-skins"
   File /r "${STAGE_DIR}\bundled-skins\*.*"
+  SetOutPath "$INSTDIR\bundled-features"
+  File /r "${STAGE_DIR}\bundled-features\*.*"
   SetShellVarContext current
   CreateDirectory "$APPDATA\BitAria\plugins\skins"
   SetOutPath "$APPDATA\BitAria\plugins\skins"
   File /r "${STAGE_DIR}\bundled-skins\*.*"
+  CreateDirectory "$APPDATA\BitAria\plugins\features"
+  SetOutPath "$APPDATA\BitAria\plugins\features"
+  File /r "${STAGE_DIR}\bundled-features\*.*"
   SetOutPath "$INSTDIR"
 
 !if "${EMBED_DACLOCK}" == "1"
@@ -209,6 +214,7 @@ Section "un.BitAria 播放器主程序（必选）" UnSecCore
   Delete "$INSTDIR\bitaria-ncm-bridge.exe"
   RMDir /r "$INSTDIR\bundled-providers"
   RMDir /r "$INSTDIR\bundled-skins"
+  RMDir /r "$INSTDIR\bundled-features"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
   Delete "$INSTDIR\drivers\VBCABLE_Driver_Pack45.zip"
