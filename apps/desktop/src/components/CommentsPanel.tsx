@@ -243,7 +243,7 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-white/8 px-5 py-3 text-xs">
+      <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-6 py-3.5 text-xs">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="ba-accent-soft shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium">
@@ -251,18 +251,18 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
             </span>
             <span className="truncate text-sm font-semibold text-zinc-100">{target.title}</span>
           </div>
-          <div className="mt-0.5 tabular-nums text-[11px] text-zinc-500">共 {total} 条评论</div>
+          <div className="mt-1 tabular-nums text-[11px] text-zinc-500">全部评论 · {total}</div>
         </div>
-        <div className="flex shrink-0 gap-1 rounded-lg border border-white/8 bg-zinc-900 p-0.5">
+        <div className="flex shrink-0 gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] p-0.5">
           {(["hot", "latest", "recommend"] as const).map((mode) => (
             <button
               key={mode}
               type="button"
               onClick={() => setSort(mode)}
-              className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] transition ${
+              className={`cursor-pointer rounded-full px-3 py-1 text-[11px] transition ${
                 sort === mode
                   ? "ba-accent-solid font-medium"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  : "text-zinc-400 hover:text-zinc-100"
               }`}
             >
               {mode === "hot" ? "最热" : mode === "latest" ? "最新" : "推荐"}
@@ -271,179 +271,175 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-2">
         {loading && comments.length === 0 && (
-          <div className="py-8 text-center text-xs text-zinc-500">加载评论中...</div>
+          <div className="py-10 text-center text-xs text-zinc-500">加载评论中...</div>
         )}
         {!loading && comments.length === 0 && (
-          <div className="py-8 text-center text-xs text-zinc-500">暂无评论</div>
+          <div className="py-10 text-center text-xs text-zinc-500">暂无评论</div>
         )}
-        {comments.map((item) => {
-          const floor = floorMap[item.comment_id];
-          const isExpanded = Boolean(expandedFloors[item.comment_id]);
-          const isFloorLoading = Boolean(loadingFloors[item.comment_id]);
-          const floorTotal = floor ? Math.max(floor.total, item.reply_count) : item.reply_count;
+        <div className="divide-y divide-white/[0.06]">
+          {comments.map((item) => {
+            const floor = floorMap[item.comment_id];
+            const isExpanded = Boolean(expandedFloors[item.comment_id]);
+            const isFloorLoading = Boolean(loadingFloors[item.comment_id]);
+            const floorTotal = floor ? Math.max(floor.total, item.reply_count) : item.reply_count;
 
-          return (
-            <div
-              key={item.comment_id}
-              className="rounded-xl border border-white/8 bg-zinc-900/60 p-3.5 text-xs"
-            >
-              <div className="flex items-start gap-2.5">
-                <CommentAvatar url={item.avatar_url} name={item.nickname} sizeClass="h-8 w-8 mt-0.5" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="truncate font-medium text-zinc-200">{item.nickname}</span>
-                    <div className="flex shrink-0 items-center gap-2.5 tabular-nums text-[10px] text-zinc-500">
-                      <span>{formatCommentTime(item.time_ms)}</span>
-                      <span className="inline-flex items-center gap-1">
-                        <ThumbsUp className="h-3 w-3" />
-                        <span>{item.liked_count}</span>
+            return (
+              <div key={item.comment_id} className="py-4 text-xs">
+                <div className="flex items-start gap-3">
+                  <CommentAvatar url={item.avatar_url} name={item.nickname} sizeClass="h-10 w-10 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        style={{ color: "var(--ba-accent)" }}
+                        className="truncate text-[12px] font-medium opacity-90"
+                      >
+                        {item.nickname}
                       </span>
                     </div>
-                  </div>
-                  <div className="mt-1.5 whitespace-pre-wrap break-words leading-relaxed text-zinc-200">
-                    {item.content}
-                  </div>
-
-                  {item.reply_count > 0 && (
-                    <div className="mt-2.5 flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isFloorLoading && !isExpanded}
-                        onClick={() => toggleFloor(item.comment_id)}
-                        className={
-                          "inline-flex cursor-pointer items-center gap-1.5 rounded-full " +
-                          "bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-zinc-300 " +
-                          "transition hover:bg-white/[0.10] hover:text-white disabled:opacity-50"
-                        }
-                      >
-                        {isFloorLoading && !isExpanded ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : (
-                          <MessageSquare className="h-3 w-3 opacity-80" />
-                        )}
-                        <span>
-                          {isExpanded ? `收起回复 (${floorTotal})` : `展开回复 (${item.reply_count})`}
-                        </span>
-                        {isExpanded ? (
-                          <ChevronUp className="h-3 w-3 opacity-75" />
-                        ) : (
-                          <ChevronDown className="h-3 w-3 opacity-75" />
-                        )}
-                      </button>
+                    <div className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-zinc-100">
+                      {item.content}
                     </div>
-                  )}
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+                      <span className="tabular-nums">{formatCommentTime(item.time_ms)}</span>
+                      <div className="flex items-center gap-4">
+                        <span className="inline-flex items-center gap-1 tabular-nums text-zinc-400">
+                          <span>{item.liked_count > 0 ? item.liked_count : ""}</span>
+                          <ThumbsUp className="h-3.5 w-3.5" />
+                        </span>
+                        {item.reply_count > 0 && (
+                          <button
+                            type="button"
+                            disabled={isFloorLoading && !isExpanded}
+                            onClick={() => toggleFloor(item.comment_id)}
+                            className={
+                              "inline-flex cursor-pointer items-center gap-1 text-[11px] " +
+                              "text-zinc-400 transition hover:text-zinc-100 disabled:opacity-50"
+                            }
+                          >
+                            {isFloorLoading && !isExpanded ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <MessageSquare className="h-3.5 w-3.5" />
+                            )}
+                            <span className="tabular-nums">
+                              {isExpanded ? `收起 (${floorTotal})` : `${item.reply_count}`}
+                            </span>
+                            {isExpanded ? (
+                              <ChevronUp className="h-3 w-3" />
+                            ) : (
+                              <ChevronDown className="h-3 w-3" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
-                  {isExpanded && floor !== undefined && (
-                    <div
-                      className={
-                        "mt-2.5 rounded-xl border border-white/[0.06] bg-black/25 px-3 py-1"
-                      }
-                    >
-                      {floor.comments.length === 0 ? (
-                        <div className="py-2.5 text-[11px] text-zinc-500">暂无更多楼层回复</div>
-                      ) : (
-                        <div className="divide-y divide-white/[0.05]">
-                          {floor.comments.map((reply) => (
-                            <div key={reply.comment_id} className="flex items-start gap-2.5 py-2.5">
-                              <CommentAvatar
-                                url={reply.avatar_url}
-                                name={reply.nickname}
-                                sizeClass="h-6 w-6 mt-0.5"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center justify-between gap-2 text-[11px]">
-                                  <span className="truncate font-medium text-zinc-300">
+                    {isExpanded && floor !== undefined && (
+                      <div className="mt-3 rounded-xl bg-white/[0.035] px-3.5 py-1">
+                        {floor.comments.length === 0 ? (
+                          <div className="py-2.5 text-[11px] text-zinc-500">暂无更多楼层回复</div>
+                        ) : (
+                          <div className="divide-y divide-white/[0.05]">
+                            {floor.comments.map((reply) => (
+                              <div key={reply.comment_id} className="flex items-start gap-2.5 py-2.5">
+                                <CommentAvatar
+                                  url={reply.avatar_url}
+                                  name={reply.nickname}
+                                  sizeClass="h-7 w-7 mt-0.5"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-[11px] font-medium text-zinc-300">
                                     {reply.nickname}
-                                  </span>
+                                  </div>
                                   <div
                                     className={
-                                      "flex shrink-0 items-center gap-2 tabular-nums " +
-                                      "text-[10px] text-zinc-500"
+                                      "mt-1 whitespace-pre-wrap break-words text-[12px] " +
+                                      "leading-relaxed text-zinc-200"
+                                    }
+                                  >
+                                    {reply.content}
+                                  </div>
+                                  <div
+                                    className={
+                                      "mt-1.5 flex items-center justify-between gap-2 " +
+                                      "tabular-nums text-[10px] text-zinc-500"
                                     }
                                   >
                                     <span>{formatCommentTime(reply.time_ms)}</span>
                                     {reply.liked_count > 0 && (
-                                      <span className="inline-flex items-center gap-0.5">
-                                        <ThumbsUp className="h-2.5 w-2.5" />
+                                      <span className="inline-flex items-center gap-1 text-zinc-400">
                                         <span>{reply.liked_count}</span>
+                                        <ThumbsUp className="h-3 w-3" />
                                       </span>
                                     )}
                                   </div>
                                 </div>
-                                <div
-                                  className={
-                                    "mt-1 whitespace-pre-wrap break-words text-[11px] " +
-                                    "leading-relaxed text-zinc-300"
-                                  }
-                                >
-                                  {reply.content}
-                                </div>
                               </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                            ))}
+                          </div>
+                        )}
 
-                      {(floor.has_more || floor.comments.length > 3) && (
-                        <div
-                          className={
-                            "flex items-center justify-between border-t " +
-                            "border-white/[0.05] py-2 text-[11px]"
-                          }
-                        >
-                          {floor.has_more ? (
-                            <button
-                              type="button"
-                              disabled={isFloorLoading}
-                              onClick={() => void loadFloor(item.comment_id, true)}
-                              style={{ color: "var(--ba-accent)" }}
-                              className={
-                                "inline-flex cursor-pointer items-center gap-1 " +
-                                "hover:underline disabled:opacity-50"
-                              }
-                            >
-                              {isFloorLoading && <Loader2 className="h-3 w-3 animate-spin" />}
-                              <span>
-                                {isFloorLoading
-                                  ? "加载更多回复..."
-                                  : `查看更多回复（已显示 ${floor.comments.length} / ${floorTotal}）`}
-                              </span>
-                            </button>
-                          ) : (
-                            <span className="text-[10px] text-zinc-500">
-                              共 {floor.comments.length} 条回复
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => toggleFloor(item.comment_id)}
+                        {(floor.has_more || floor.comments.length > 3) && (
+                          <div
                             className={
-                              "inline-flex cursor-pointer items-center gap-0.5 " +
-                              "text-zinc-400 hover:text-zinc-200"
+                              "flex items-center justify-between border-t " +
+                              "border-white/[0.05] py-2 text-[11px]"
                             }
                           >
-                            <span>收起</span>
-                            <ChevronUp className="h-3 w-3" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                            {floor.has_more ? (
+                              <button
+                                type="button"
+                                disabled={isFloorLoading}
+                                onClick={() => void loadFloor(item.comment_id, true)}
+                                style={{ color: "var(--ba-accent)" }}
+                                className={
+                                  "inline-flex cursor-pointer items-center gap-1 " +
+                                  "hover:underline disabled:opacity-50"
+                                }
+                              >
+                                {isFloorLoading && <Loader2 className="h-3 w-3 animate-spin" />}
+                                <span>
+                                  {isFloorLoading
+                                    ? "加载更多回复..."
+                                    : `查看更多回复（已显示 ${floor.comments.length} / ${floorTotal}）`}
+                                </span>
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-zinc-500">
+                                共 {floor.comments.length} 条回复
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => toggleFloor(item.comment_id)}
+                              className={
+                                "inline-flex cursor-pointer items-center gap-0.5 " +
+                                "text-zinc-400 hover:text-zinc-200"
+                              }
+                            >
+                              <span>收起</span>
+                              <ChevronUp className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
         {hasMore && (
           <button
             type="button"
             disabled={loading}
             onClick={() => void loadComments(target, sort, pageNo + 1, cursor, true)}
             className={
-              "w-full cursor-pointer rounded-lg border border-white/10 bg-zinc-900 py-2 " +
-              "text-xs text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-40"
+              "my-3 w-full cursor-pointer rounded-full border border-white/[0.08] bg-white/[0.04] py-2 " +
+              "text-xs text-zinc-300 transition hover:bg-white/[0.08] disabled:opacity-40"
             }
           >
             {loading ? "加载中..." : "加载更多评论"}
@@ -456,7 +452,7 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
           e.preventDefault();
           void handlePostComment();
         }}
-        className="shrink-0 border-t border-white/8 px-5 py-3"
+        className="shrink-0 border-t border-white/[0.06] bg-white/[0.02] px-6 py-3"
       >
         <div className="flex items-center gap-2.5">
           <input
@@ -464,21 +460,22 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={140}
-            placeholder="写下你的听歌感受，回车发送..."
+            placeholder="说点什么吧，回车发布..."
             className={
-              "min-w-0 flex-1 rounded-xl border border-white/10 bg-zinc-950 " +
-              "px-3.5 py-2 text-xs text-zinc-100 outline-none focus:border-white/25"
+              "min-w-0 flex-1 rounded-full border border-white/[0.08] bg-white/[0.05] " +
+              "px-4 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none " +
+              "transition focus:border-white/20 focus:bg-white/[0.08]"
             }
           />
           <button
             type="submit"
             disabled={posting || draft.trim() === ""}
             className={
-              "ba-btn ba-accent-solid shrink-0 cursor-pointer rounded-xl px-4 py-2 text-xs " +
+              "ba-btn ba-accent-solid shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs " +
               "font-medium disabled:opacity-40"
             }
           >
-            {posting ? "发送中..." : "发表评论"}
+            {posting ? "发布中..." : "发布"}
           </button>
         </div>
       </form>
