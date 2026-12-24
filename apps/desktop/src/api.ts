@@ -33,6 +33,7 @@ import type {
   QrLoginTicket,
   QrPollState,
   QueueSnapshot,
+  ReplayGainScanReport,
   SearchCategory,
   SearchPage,
   StoragePathsInfo,
@@ -324,4 +325,6 @@ export const bitariaApi = {
   saveDspPreset: (preset: DspPreset): Promise<DspPreset[]> => invoke("save_dsp_preset", { preset }),
   deleteDspPreset: (id: string): Promise<DspPreset[]> => invoke("delete_dsp_preset", { id }),
   parseAutoeqText: (text: string): Promise<AutoEqImportResult> => invoke("parse_autoeq_text", { text }),
+  scanLocalReplayGain: (forceRescan = false): Promise<ReplayGainScanReport> =>
+    invoke("scan_local_replay_gain", { forceRescan }),
 };

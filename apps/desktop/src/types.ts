@@ -68,6 +68,21 @@ export interface PeqBand {
 }
 
 export type CrossfeedMode = "off" | "default" | "chu_moy" | "jan_meier";
+export type ReplayGainMode = "off" | "track" | "album";
+
+export interface ReplayGainInfo {
+  track_gain_db: number | null;
+  track_peak: number | null;
+  album_gain_db: number | null;
+  album_peak: number | null;
+}
+
+export interface ReplayGainScanReport {
+  scanned: number;
+  skipped: number;
+  failed: number;
+  written_tags: number;
+}
 
 export interface DspConfig {
   enabled: boolean;
@@ -80,6 +95,10 @@ export interface DspConfig {
   peq_enabled: boolean;
   peq_bands: PeqBand[];
   crossfeed_mode: CrossfeedMode;
+  replay_gain_mode: ReplayGainMode;
+  replay_gain_preamp_db: number;
+  replay_gain_fallback_db: number;
+  replay_gain_prevent_clipping: boolean;
 }
 
 export interface DspSignalSummary {
@@ -405,6 +424,7 @@ export interface LocalTrackEntry {
   channels: number | null;
   file_size_bytes: number;
   cover_data_url?: string | null;
+  replay_gain?: ReplayGainInfo | null;
 }
 
 export interface LocalAlbumGroup {

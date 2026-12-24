@@ -1,4 +1,4 @@
-import type { CrossfeedMode, DspConfig, PeqBand, PeqFilterType } from "../types";
+import type { CrossfeedMode, DspConfig, PeqBand, PeqFilterType, ReplayGainMode } from "../types";
 
 export const DSP_CHANGED_EVENT = "bitaria:dsp-changed";
 
@@ -11,6 +11,12 @@ export const CROSSFEED_OPTIONS: { value: CrossfeedMode; label: string }[] = [
   { value: "default", label: "BS2B 标准（700 Hz / 4.5 dB）" },
   { value: "chu_moy", label: "BS2B Chu Moy（700 Hz / 6.0 dB）" },
   { value: "jan_meier", label: "BS2B Jan Meier（650 Hz / 9.5 dB）" },
+];
+
+export const REPLAY_GAIN_MODE_OPTIONS: { value: ReplayGainMode; label: string }[] = [
+  { value: "off", label: "关闭" },
+  { value: "track", label: "单曲响度模式（Track）" },
+  { value: "album", label: "专辑响度模式（Album）" },
 ];
 
 export const FILTER_TYPE_OPTIONS: { value: PeqFilterType; label: string }[] = [

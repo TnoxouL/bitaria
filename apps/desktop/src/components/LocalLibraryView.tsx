@@ -1,5 +1,16 @@
 import { useMemo, useState } from "react";
-import { Copy, FileAudio, FolderPlus, HardDriveDownload, ListPlus, Play, RefreshCw, Search, X } from "lucide-react";
+import {
+  AudioWaveform,
+  Copy,
+  FileAudio,
+  FolderPlus,
+  HardDriveDownload,
+  ListPlus,
+  Play,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 import { bitariaApi } from "../api";
 import { usePluginManager } from "../plugins/registry";
 import { openContextMenu } from "../ui/GlobalContextMenu";
@@ -62,6 +73,25 @@ export function LocalLibraryView({
   const [trackFilter, setTrackFilter] = useState<string>("");
   const [manualFolderPath, setManualFolderPath] = useState<string>("");
   const [singleFilePath, setSingleFilePath] = useState<string>("");
+  const [rgScanning, setRgScanning] = useState(false);
+
+  async function handleScanReplayGain() {
+    if (rgScanning || busy) return;
+    setRgScanning(true);
+    try {
+      const report = await bitariaApi.scanLocalReplayGain(false);
+      await onScanLibrary();
+      onNotice(
+        `ReplayGain 2.0 扫描完成：新扫描 ${report.scanned} 首（写入标签 ${report.written_tags} 首），跳过 ${report.skipped} 首${
+          report.failed > 0 ? `，失败 ${report.failed} 首` : ""
+        }`,
+      );
+    } catch (err: unknown) {
+      onNotice(`响度扫描失败: ${String(err)}`);
+    } finally {
+      setRgScanning(false);
+    }
+  }
 
   const selectedAlbum: LocalAlbumGroup | null = useMemo(() => {
     if (selectedAlbumKey === null) return null;
@@ -244,6 +274,19 @@ export function LocalLibraryView({
             {specText ? `${specText} · ` : ""}
             {formatFileSize(track.file_size_bytes)}
           </span>
+          {track.replay_gain?.track_gain_db != null && (
+            <span
+              title={
+                "ReplayGain 2.0：单曲 " +
+                `${track.replay_gain.track_gain_db >= 0 ? "+" : ""}` +
+                `${track.replay_gain.track_gain_db.toFixed(1)} dB`
+              }
+              className="ba-accent-soft shrink-0 rounded px-1 py-0.5 text-[9px] font-medium"
+            >
+              RG {track.replay_gain.track_gain_db >= 0 ? "+" : ""}
+              {track.replay_gain.track_gain_db.toFixed(1)}
+            </span>
+          )}
         </div>
 
         <span className="text-right font-mono text-[11px] tabular-nums text-zinc-400">
@@ -275,6 +318,19 @@ export function LocalLibraryView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busy || rgScanning || snapshot.tracks.length === 0}
+                onClick={() => void handleScanReplayGain()}
+                title="按 EBU R128 标准扫描本地曲库响度并写入 ReplayGain 2.0 标签"
+                className={
+                  "ba-btn flex cursor-pointer items-center gap-1.5 rounded-full bg-white/[0.07] " +
+                  "px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.14] disabled:opacity-40"
+                }
+              >
+                <AudioWaveform className={`h-3.5 w-3.5 ${rgScanning ? "animate-pulse" : ""}`} />
+                <span>{rgScanning ? "响度扫描中..." : "扫描响度"}</span>
+              </button>
               <button
                 type="button"
                 disabled={busy}
