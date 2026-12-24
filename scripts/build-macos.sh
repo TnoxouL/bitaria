@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_VERSION="${1:-0.1.0-beta.3}"
+APP_VERSION="${1:-0.5.0}"
 RAW_ARCH="${MACOS_ARCH:-$(uname -m)}"
 ARCH="arm64"
 GOARCH="arm64"
@@ -53,10 +53,36 @@ BIN_PATH="${ROOT_DIR}/apps/desktop/src-tauri/target/${RUST_TARGET}/release/bitar
 
 echo "[4/4] Assembling BitAria.app and .dmg image..."
 rm -rf "${APP_BUNDLE}"
-mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
+mkdir -p \
+  "${APP_BUNDLE}/Contents/MacOS" \
+  "${APP_BUNDLE}/Contents/Resources/bundled-providers/netease" \
+  "${APP_BUNDLE}/Contents/Resources/bundled-providers/qqmusic"
 
 install -m 755 "${BIN_PATH}" "${APP_BUNDLE}/Contents/MacOS/bitaria"
-install -m 755 "${STAGE_DIR}/bitaria-ncm-bridge" "${APP_BUNDLE}/Contents/MacOS/bitaria-ncm-bridge"
+install -m 755 "${STAGE_DIR}/bitaria-ncm-bridge" \
+  "${APP_BUNDLE}/Contents/Resources/bundled-providers/netease/bitaria-ncm-bridge"
+cat > "${APP_BUNDLE}/Contents/Resources/bundled-providers/netease/manifest.json" <<EOF
+{
+  "id": "official.provider-netease",
+  "provider_id": "netease",
+  "name": "BitAria NetEase Provider Bridge",
+  "version": "${APP_VERSION}",
+  "platform": "macos-${ARCH}",
+  "entry": "bitaria-ncm-bridge"
+}
+EOF
+install -m 644 "${ROOT_DIR}/docs/examples/qqmusic-provider.js" \
+  "${APP_BUNDLE}/Contents/Resources/bundled-providers/qqmusic/qqmusic-provider.js"
+cat > "${APP_BUNDLE}/Contents/Resources/bundled-providers/qqmusic/manifest.json" <<EOF
+{
+  "id": "official.provider-qqmusic",
+  "provider_id": "qqmusic",
+  "name": "BitAria QQ Music Provider Script",
+  "version": "${APP_VERSION}",
+  "platform": "noarch",
+  "entry": "qqmusic-provider.js"
+}
+EOF
 install -m 644 "${ROOT_DIR}/apps/desktop/src-tauri/icons/128x128.png" "${APP_BUNDLE}/Contents/Resources/icon.png"
 install -m 644 "${ROOT_DIR}/LICENSE" "${APP_BUNDLE}/Contents/Resources/LICENSE"
 

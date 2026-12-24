@@ -25,18 +25,44 @@ done
 
 mkdir -p "${OUT_DIR}"
 
+APP_VERSION="${BITARIA_VERSION:-0.5.0}"
+rm -rf "${OUT_DIR}/bundled-providers"
+rm -f "${OUT_DIR}/bitaria-ncm-bridge.exe"
+
 if [[ "${INCLUDE_NCM_BRIDGE}" == "1" ]]; then
-  echo "[1/4] Building Windows Go sidecar (bitaria-ncm-bridge.exe)..."
+  echo "[1/4] Building Windows bundled external providers (netease, qqmusic)..."
+  mkdir -p "${OUT_DIR}/bundled-providers/netease" "${OUT_DIR}/bundled-providers/qqmusic"
   (
     cd "${ROOT_DIR}/sidecars/bitaria-ncm-bridge"
     GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
       go build -trimpath -ldflags="-s -w" \
-      -o "${OUT_DIR}/bitaria-ncm-bridge.exe" \
+      -o "${OUT_DIR}/bundled-providers/netease/bitaria-ncm-bridge.exe" \
       ./cmd/bitaria-ncm-bridge
   )
+  cat > "${OUT_DIR}/bundled-providers/netease/manifest.json" <<EOF
+{
+  "id": "official.provider-netease",
+  "provider_id": "netease",
+  "name": "BitAria NetEase Provider Bridge",
+  "version": "${APP_VERSION}",
+  "platform": "windows-x64",
+  "entry": "bitaria-ncm-bridge.exe"
+}
+EOF
+  cp -f "${ROOT_DIR}/docs/examples/qqmusic-provider.js" \
+    "${OUT_DIR}/bundled-providers/qqmusic/qqmusic-provider.js"
+  cat > "${OUT_DIR}/bundled-providers/qqmusic/manifest.json" <<EOF
+{
+  "id": "official.provider-qqmusic",
+  "provider_id": "qqmusic",
+  "name": "BitAria QQ Music Provider Script",
+  "version": "${APP_VERSION}",
+  "platform": "noarch",
+  "entry": "qqmusic-provider.js"
+}
+EOF
 else
-  echo "[1/4] Skipping bundled bitaria-ncm-bridge.exe (external provider package mode)..."
-  rm -f "${OUT_DIR}/bitaria-ncm-bridge.exe"
+  echo "[1/4] Skipping bundled external providers (pure local mode)..."
 fi
 
 echo "[2/4] Building desktop frontend bundle..."

@@ -2,22 +2,45 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_VERSION="${1:-0.1.0-beta.3}"
+APP_VERSION="${1:-0.5.0}"
 STAGE_DIR="${ROOT_DIR}/dist/linux-stage"
 DEB_DIR="${STAGE_DIR}/deb"
 APPDIR="${STAGE_DIR}/BitAria.AppDir"
+BUNDLED_DIR="${STAGE_DIR}/bundled-providers"
 RELEASE_DIR="${ROOT_DIR}/dist/release"
 
-mkdir -p "${RELEASE_DIR}"
+mkdir -p "${RELEASE_DIR}" "${BUNDLED_DIR}/netease" "${BUNDLED_DIR}/qqmusic"
 
-echo "[1/4] Building Linux Go sidecar (bitaria-ncm-bridge)..."
+echo "[1/4] Building Linux bundled external providers (netease, qqmusic)..."
 (
   cd "${ROOT_DIR}/sidecars/bitaria-ncm-bridge"
   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
     go build -trimpath -ldflags="-s -w" \
-    -o "${STAGE_DIR}/bitaria-ncm-bridge" \
+    -o "${BUNDLED_DIR}/netease/bitaria-ncm-bridge" \
     ./cmd/bitaria-ncm-bridge
 )
+cat > "${BUNDLED_DIR}/netease/manifest.json" <<EOF
+{
+  "id": "official.provider-netease",
+  "provider_id": "netease",
+  "name": "BitAria NetEase Provider Bridge",
+  "version": "${APP_VERSION}",
+  "platform": "linux-x64",
+  "entry": "bitaria-ncm-bridge"
+}
+EOF
+cp -f "${ROOT_DIR}/docs/examples/qqmusic-provider.js" \
+  "${BUNDLED_DIR}/qqmusic/qqmusic-provider.js"
+cat > "${BUNDLED_DIR}/qqmusic/manifest.json" <<EOF
+{
+  "id": "official.provider-qqmusic",
+  "provider_id": "qqmusic",
+  "name": "BitAria QQ Music Provider Script",
+  "version": "${APP_VERSION}",
+  "platform": "noarch",
+  "entry": "qqmusic-provider.js"
+}
+EOF
 
 echo "[2/4] Building desktop frontend bundle..."
 (
@@ -44,10 +67,19 @@ mkdir -p \
   "${DEB_DIR}/usr/bin" \
   "${DEB_DIR}/usr/share/applications" \
   "${DEB_DIR}/usr/share/icons/hicolor/128x128/apps" \
-  "${DEB_DIR}/usr/share/doc/bitaria"
+  "${DEB_DIR}/usr/share/doc/bitaria" \
+  "${DEB_DIR}/usr/share/bitaria/bundled-providers/netease" \
+  "${DEB_DIR}/usr/share/bitaria/bundled-providers/qqmusic"
 
 install -m 755 "${BIN_PATH}" "${DEB_DIR}/usr/bin/bitaria"
-install -m 755 "${STAGE_DIR}/bitaria-ncm-bridge" "${DEB_DIR}/usr/bin/bitaria-ncm-bridge"
+install -m 755 "${BUNDLED_DIR}/netease/bitaria-ncm-bridge" \
+  "${DEB_DIR}/usr/share/bitaria/bundled-providers/netease/bitaria-ncm-bridge"
+install -m 644 "${BUNDLED_DIR}/netease/manifest.json" \
+  "${DEB_DIR}/usr/share/bitaria/bundled-providers/netease/manifest.json"
+install -m 644 "${BUNDLED_DIR}/qqmusic/qqmusic-provider.js" \
+  "${DEB_DIR}/usr/share/bitaria/bundled-providers/qqmusic/qqmusic-provider.js"
+install -m 644 "${BUNDLED_DIR}/qqmusic/manifest.json" \
+  "${DEB_DIR}/usr/share/bitaria/bundled-providers/qqmusic/manifest.json"
 install -m 644 "${ICON_PNG}" "${DEB_DIR}/usr/share/icons/hicolor/128x128/apps/bitaria.png"
 install -m 644 "${ROOT_DIR}/LICENSE" "${DEB_DIR}/usr/share/doc/bitaria/LICENSE"
 install -m 644 \
@@ -86,10 +118,19 @@ dpkg-deb --build --root-owner-group "${DEB_DIR}" "${DEB_OUT}"
 mkdir -p \
   "${APPDIR}/usr/bin" \
   "${APPDIR}/usr/share/applications" \
-  "${APPDIR}/usr/share/icons/hicolor/128x128/apps"
+  "${APPDIR}/usr/share/icons/hicolor/128x128/apps" \
+  "${APPDIR}/usr/share/bitaria/bundled-providers/netease" \
+  "${APPDIR}/usr/share/bitaria/bundled-providers/qqmusic"
 
 install -m 755 "${BIN_PATH}" "${APPDIR}/usr/bin/bitaria"
-install -m 755 "${STAGE_DIR}/bitaria-ncm-bridge" "${APPDIR}/usr/bin/bitaria-ncm-bridge"
+install -m 755 "${BUNDLED_DIR}/netease/bitaria-ncm-bridge" \
+  "${APPDIR}/usr/share/bitaria/bundled-providers/netease/bitaria-ncm-bridge"
+install -m 644 "${BUNDLED_DIR}/netease/manifest.json" \
+  "${APPDIR}/usr/share/bitaria/bundled-providers/netease/manifest.json"
+install -m 644 "${BUNDLED_DIR}/qqmusic/qqmusic-provider.js" \
+  "${APPDIR}/usr/share/bitaria/bundled-providers/qqmusic/qqmusic-provider.js"
+install -m 644 "${BUNDLED_DIR}/qqmusic/manifest.json" \
+  "${APPDIR}/usr/share/bitaria/bundled-providers/qqmusic/manifest.json"
 install -m 644 "${ICON_PNG}" "${APPDIR}/bitaria.png"
 install -m 644 "${ICON_PNG}" "${APPDIR}/usr/share/icons/hicolor/128x128/apps/bitaria.png"
 install -m 644 "${DEB_DIR}/usr/share/applications/bitaria.desktop" "${APPDIR}/bitaria.desktop"
@@ -122,10 +163,22 @@ contents:
     dst: /usr/bin/bitaria
     file_info:
       mode: 0755
-  - src: ${STAGE_DIR}/bitaria-ncm-bridge
-    dst: /usr/bin/bitaria-ncm-bridge
+  - src: ${BUNDLED_DIR}/netease/bitaria-ncm-bridge
+    dst: /usr/share/bitaria/bundled-providers/netease/bitaria-ncm-bridge
     file_info:
       mode: 0755
+  - src: ${BUNDLED_DIR}/netease/manifest.json
+    dst: /usr/share/bitaria/bundled-providers/netease/manifest.json
+    file_info:
+      mode: 0644
+  - src: ${BUNDLED_DIR}/qqmusic/qqmusic-provider.js
+    dst: /usr/share/bitaria/bundled-providers/qqmusic/qqmusic-provider.js
+    file_info:
+      mode: 0644
+  - src: ${BUNDLED_DIR}/qqmusic/manifest.json
+    dst: /usr/share/bitaria/bundled-providers/qqmusic/manifest.json
+    file_info:
+      mode: 0644
   - src: ${ICON_PNG}
     dst: /usr/share/icons/hicolor/128x128/apps/bitaria.png
     file_info:

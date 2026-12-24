@@ -147,11 +147,21 @@ Section "BitAria 播放器主程序" SecCore
   File "${STAGE_DIR}\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
 
 !if "${INCLUDE_NCM_BRIDGE}" == "1"
+  SetOutPath "$INSTDIR\bundled-providers\netease"
+  File "${STAGE_DIR}\bundled-providers\netease\bitaria-ncm-bridge.exe"
+  File "${STAGE_DIR}\bundled-providers\netease\manifest.json"
+  SetOutPath "$INSTDIR\bundled-providers\qqmusic"
+  File "${STAGE_DIR}\bundled-providers\qqmusic\qqmusic-provider.js"
+  File "${STAGE_DIR}\bundled-providers\qqmusic\manifest.json"
   SetShellVarContext current
   CreateDirectory "$APPDATA\BitAria\plugins\providers\netease"
   SetOutPath "$APPDATA\BitAria\plugins\providers\netease"
-  File "${STAGE_DIR}\providers\netease\bitaria-ncm-bridge.exe"
-  File "${STAGE_DIR}\providers\netease\manifest.json"
+  File "${STAGE_DIR}\bundled-providers\netease\bitaria-ncm-bridge.exe"
+  File "${STAGE_DIR}\bundled-providers\netease\manifest.json"
+  CreateDirectory "$APPDATA\BitAria\plugins\providers\qqmusic"
+  SetOutPath "$APPDATA\BitAria\plugins\providers\qqmusic"
+  File "${STAGE_DIR}\bundled-providers\qqmusic\qqmusic-provider.js"
+  File "${STAGE_DIR}\bundled-providers\qqmusic\manifest.json"
   SetOutPath "$INSTDIR"
 !endif
 
@@ -189,6 +199,7 @@ Section "un.BitAria 播放器主程序（必选）" UnSecCore
   RMDir "$SMPROGRAMS\BitAria"
   Delete "$INSTDIR\bitaria.exe"
   Delete "$INSTDIR\bitaria-ncm-bridge.exe"
+  RMDir /r "$INSTDIR\bundled-providers"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
   Delete "$INSTDIR\drivers\VBCABLE_Driver_Pack45.zip"

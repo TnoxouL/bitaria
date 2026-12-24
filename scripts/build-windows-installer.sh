@@ -25,10 +25,10 @@ mkdir -p "${STAGE_DIR}/daclock" "${RELEASE_DIR}"
 
 cp -f "${ROOT_DIR}/dist/BitAria-Portable/bitaria.exe" "${STAGE_DIR}/bitaria.exe"
 if [[ "${INCLUDE_NCM_BRIDGE}" == "1" ]]; then
-  mkdir -p "${STAGE_DIR}/providers/netease"
-  cp -f "${ROOT_DIR}/dist/BitAria-Portable/bitaria-ncm-bridge.exe" \
-    "${STAGE_DIR}/providers/netease/bitaria-ncm-bridge.exe"
-  cat > "${STAGE_DIR}/providers/netease/manifest.json" <<EOF
+  mkdir -p "${STAGE_DIR}/bundled-providers/netease" "${STAGE_DIR}/bundled-providers/qqmusic"
+  cp -f "${ROOT_DIR}/dist/BitAria-Portable/bundled-providers/netease/bitaria-ncm-bridge.exe" \
+    "${STAGE_DIR}/bundled-providers/netease/bitaria-ncm-bridge.exe"
+  cat > "${STAGE_DIR}/bundled-providers/netease/manifest.json" <<EOF
 {
   "id": "official.provider-netease",
   "provider_id": "netease",
@@ -36,6 +36,18 @@ if [[ "${INCLUDE_NCM_BRIDGE}" == "1" ]]; then
   "version": "${APP_VERSION}",
   "platform": "windows-x64",
   "entry": "bitaria-ncm-bridge.exe"
+}
+EOF
+  cp -f "${ROOT_DIR}/docs/examples/qqmusic-provider.js" \
+    "${STAGE_DIR}/bundled-providers/qqmusic/qqmusic-provider.js"
+  cat > "${STAGE_DIR}/bundled-providers/qqmusic/manifest.json" <<EOF
+{
+  "id": "official.provider-qqmusic",
+  "provider_id": "qqmusic",
+  "name": "BitAria QQ Music Provider Script",
+  "version": "${APP_VERSION}",
+  "platform": "noarch",
+  "entry": "qqmusic-provider.js"
 }
 EOF
 fi

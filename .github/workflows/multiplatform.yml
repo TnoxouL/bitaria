@@ -50,6 +50,8 @@ jobs:
           (cd apps/desktop && pnpm install --frozen-lockfile)
           VERSION="${GITHUB_REF_NAME#v}"
           ./scripts/build-linux.sh "${VERSION}"
+          ./scripts/build-provider-netease.sh "${VERSION}" linux-x64
+          ./scripts/build-provider-qqmusic.sh "${VERSION}"
       - uses: actions/upload-artifact@v4
         with:
           name: bitaria-linux-artifacts
@@ -58,6 +60,7 @@ jobs:
             dist/release/*.rpm
             dist/release/*.pkg.tar.zst
             dist/release/*.AppImage
+            dist/release/providers/*.zip
 
   windows:
     runs-on: windows-latest
@@ -87,13 +90,41 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           (cd apps/desktop && pnpm install --frozen-lockfile && pnpm build)
           cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --release --features custom-protocol
-          (cd sidecars/bitaria-ncm-bridge && go build -trimpath -ldflags="-s -w" -o ../../dist/BitAria-Portable/bitaria-ncm-bridge.exe ./cmd/bitaria-ncm-bridge)
-          mkdir -p dist/BitAria-Portable dist/release
+          mkdir -p dist/BitAria-Portable/bundled-providers/netease \
+            dist/BitAria-Portable/bundled-providers/qqmusic \
+            dist/release/providers
+          (cd sidecars/bitaria-ncm-bridge && go build -trimpath -ldflags="-s -w" \
+            -o ../../dist/BitAria-Portable/bundled-providers/netease/bitaria-ncm-bridge.exe \
+            ./cmd/bitaria-ncm-bridge)
+          cat > dist/BitAria-Portable/bundled-providers/netease/manifest.json <<EOF
+          {
+            "id": "official.provider-netease",
+            "provider_id": "netease",
+            "name": "BitAria NetEase Provider Bridge",
+            "version": "${VERSION}",
+            "platform": "windows-x64",
+            "entry": "bitaria-ncm-bridge.exe"
+          }
+          EOF
+          cp -f docs/examples/qqmusic-provider.js \
+            dist/BitAria-Portable/bundled-providers/qqmusic/qqmusic-provider.js
+          cat > dist/BitAria-Portable/bundled-providers/qqmusic/manifest.json <<EOF
+          {
+            "id": "official.provider-qqmusic",
+            "provider_id": "qqmusic",
+            "name": "BitAria QQ Music Provider Script",
+            "version": "${VERSION}",
+            "platform": "noarch",
+            "entry": "qqmusic-provider.js"
+          }
+          EOF
           cp -f apps/desktop/src-tauri/target/release/bitaria.exe dist/BitAria-Portable/bitaria.exe
           cp -f LICENSE dist/BitAria-Portable/LICENSE
           cp -f docs/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt dist/BitAria-Portable/
           powershell.exe -NoProfile -Command \
             "Compress-Archive -Force -Path 'dist/BitAria-Portable/*' -DestinationPath 'dist/release/BitAria-${VERSION}-windows-x64-portable.zip'"
+          powershell.exe -NoProfile -Command \
+            "Compress-Archive -Force -Path 'dist/BitAria-Portable/bundled-providers/netease/*' -DestinationPath 'dist/release/providers/bitaria-provider-netease-${VERSION}-windows-x64.zip'"
       - name: Build Windows NSIS installer
         shell: pwsh
         env:
@@ -114,9 +145,10 @@ jobs:
           }
           $stage = Join-Path $PWD "dist\installer-stage"
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
-          New-Item -ItemType Directory -Force -Path "$stage\daclock", "dist\release" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage\daclock", "$stage\bundled-providers\netease", "$stage\bundled-providers\qqmusic", "dist\release" | Out-Null
           Copy-Item -Force "dist\BitAria-Portable\bitaria.exe" "$stage\bitaria.exe"
-          Copy-Item -Force "dist\BitAria-Portable\bitaria-ncm-bridge.exe" "$stage\bitaria-ncm-bridge.exe"
+          Copy-Item -Force "dist\BitAria-Portable\bundled-providers\netease\*" "$stage\bundled-providers\netease\"
+          Copy-Item -Force "dist\BitAria-Portable\bundled-providers\qqmusic\*" "$stage\bundled-providers\qqmusic\"
           Copy-Item -Force "dist\BitAria-Portable\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" "$stage\"
           Copy-Item -Force "LICENSE" "$stage\LICENSE"
           $embedDaclock = "0"
@@ -141,6 +173,7 @@ jobs:
           path: |
             dist/release/*.exe
             dist/release/*.zip
+            dist/release/providers/*.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
