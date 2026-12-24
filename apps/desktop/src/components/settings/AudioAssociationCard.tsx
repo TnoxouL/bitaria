@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { bitariaApi } from "../../api";
+import { HoverHint } from "../UiControls";
 import { useI18n } from "../../i18n";
 import type { AudioAssociationStatus } from "../../types";
 
@@ -51,10 +52,9 @@ export function AudioAssociationCard({ onNotice }: AudioAssociationCardProps) {
   return (
     <section className="surface-card space-y-3.5 rounded-2xl p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-zinc-100">{t.assoc.title}</h3>
-          <p className="mt-0.5 text-[11px] text-zinc-400">{t.assoc.desc}</p>
-        </div>
+        <h3 className="text-sm font-semibold text-zinc-100">
+          <HoverHint label={t.assoc.title} hint={t.assoc.desc} />
+        </h3>
         {status.supported && (
           <div className="flex items-center gap-2">
             <button

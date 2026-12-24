@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, HelpCircle } from "lucide-react";
 
 interface CustomToggleProps {
   checked: boolean;
@@ -288,5 +288,31 @@ export function CustomSlider({
         }
       />
     </div>
+  );
+}
+
+interface HoverHintProps {
+  label: string;
+  hint: string;
+  className?: string;
+}
+
+export function HoverHint({ label, hint, className = "" }: HoverHintProps) {
+  return (
+    <span className={`group/hint relative inline-flex items-center gap-1.5 ${className}`}>
+      <span>{label}</span>
+      <HelpCircle className="h-3.5 w-3.5 shrink-0 opacity-40 transition-opacity group-hover/hint:opacity-90" />
+      <span
+        role="tooltip"
+        className={
+          "pointer-events-none invisible absolute bottom-full left-0 z-50 mb-2 w-64 " +
+          "rounded-xl border border-white/12 bg-zinc-950/95 px-3 py-2 text-[11px] " +
+          "font-normal leading-relaxed text-zinc-200 opacity-0 shadow-xl backdrop-blur-xl " +
+          "transition-all duration-150 group-hover/hint:visible group-hover/hint:opacity-100"
+        }
+      >
+        {hint}
+      </span>
+    </span>
   );
 }

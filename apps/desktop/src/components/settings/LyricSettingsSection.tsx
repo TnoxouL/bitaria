@@ -1,6 +1,6 @@
 import { RotateCcw } from "lucide-react";
 import { bitariaApi } from "../../api";
-import { CustomSelect, CustomSlider, CustomToggle } from "../UiControls";
+import { CustomSelect, CustomSlider, CustomToggle, HoverHint } from "../UiControls";
 import { VinylDisc } from "../../ui/VinylDisc";
 import type { DesktopLyricsState } from "../../types";
 import {
@@ -249,13 +249,10 @@ export function LyricSettingsSection({
     <div
       className={
         "flex items-center justify-between gap-4 rounded-xl " +
-        "border border-white/6 bg-zinc-900/45 px-4 py-3"
+        "border border-white/6 bg-zinc-900/45 px-4 py-2.5"
       }
     >
-      <div className="min-w-0">
-        <div className="text-xs font-medium text-zinc-100">{title}</div>
-        <div className="mt-0.5 text-[11px] text-zinc-400">{desc}</div>
-      </div>
+      <HoverHint label={title} hint={desc} className="text-xs font-medium text-zinc-100" />
       <CustomToggle checked={checked} onChange={onChange} />
     </div>
   );
@@ -264,12 +261,12 @@ export function LyricSettingsSection({
     <div className="space-y-4">
       <section className="surface-card space-y-4 rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold text-zinc-100">沉浸式与侧栏歌词</h3>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
-              所有排版、字体、景深与动效实时同步至全部播放皮肤，并支持在沉浸页右上角快捷微调
-            </p>
-          </div>
+          <h3 className="text-sm font-semibold text-zinc-100">
+            <HoverHint
+              label="沉浸式与侧栏歌词"
+              hint="所有排版、字体、景深与动效实时同步至全部播放皮肤，并支持在沉浸页右上角快捷微调"
+            />
+          </h3>
           <button
             type="button"
             onClick={() => {
@@ -555,12 +552,12 @@ export function LyricSettingsSection({
       </section>
 
       <section className="surface-card space-y-4 rounded-2xl p-5">
-        <div>
-          <h3 className="text-sm font-semibold text-zinc-100">沉浸黑胶与动态背景外观</h3>
-          <p className="mt-0.5 text-[11px] text-zinc-400">
-            自动提取当前专辑封面主色与高光，为旋转黑胶盘片施加不同工艺着色，同时完整保留 48 圈精密音轨纹理
-          </p>
-        </div>
+        <h3 className="text-sm font-semibold text-zinc-100">
+          <HoverHint
+            label="沉浸黑胶与动态背景外观"
+            hint="自动提取当前专辑封面主色与高光，为旋转黑胶盘片施加不同工艺着色，同时完整保留 48 圈精密音轨纹理"
+          />
+        </h3>
 
         <LyricSegmentedRow<ImmersiveBgStyle>
           label="沉浸播放页动态背景"

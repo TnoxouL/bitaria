@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { LogOut, QrCode, RefreshCw, X } from "lucide-react";
 import { bitariaApi } from "../api";
+import { HoverHint } from "./UiControls";
 import type { AudioProviderStatus, AuthSessionStatus, QrLoginTicket } from "../types";
 import { UserIcon } from "./Icons";
 
@@ -188,12 +189,12 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
   return (
     <section className="surface-card space-y-3 rounded-2xl p-5 text-xs">
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-zinc-100">音源平台账号</h3>
-          <p className="mt-0.5 text-[11px] text-zinc-400">
-            各平台登录凭据均经本地加密保存，已启用的音源插件会自动出现在下方
-          </p>
-        </div>
+        <h3 className="text-sm font-semibold text-zinc-100">
+          <HoverHint
+            label="音源平台账号"
+            hint="各平台登录凭据均经本地加密保存，已启用的音源插件会自动出现在下方"
+          />
+        </h3>
         <button
           type="button"
           disabled={loading}

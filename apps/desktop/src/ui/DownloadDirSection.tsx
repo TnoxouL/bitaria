@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowRightLeft, FolderOpen, HardDriveDownload } from "lucide-react";
 import { bitariaApi } from "../api";
-import { CustomSelect } from "../components/UiControls";
+import { CustomSelect, HoverHint } from "../components/UiControls";
 import type { StoragePathsInfo } from "../types";
 
 const NAMING_OPTIONS = [
@@ -72,15 +72,13 @@ export function DownloadDirSection({
     <>
       <section className="surface-card space-y-3 rounded-2xl p-5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-              <HardDriveDownload className="h-4 w-4 text-sky-400" />
-              <span>音乐下载路径</span>
-            </h3>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
-              下载的音频自动保存至此目录，并默认纳入「本地与已下载」曲库扫描范围
-            </p>
-          </div>
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+            <HardDriveDownload className="h-4 w-4 text-sky-400" />
+            <HoverHint
+              label="音乐下载路径"
+              hint="下载的音频自动保存至此目录，并默认纳入「本地与已下载」曲库扫描范围"
+            />
+          </h3>
           <button
             type="button"
             disabled={busy}
@@ -108,12 +106,11 @@ export function DownloadDirSection({
             "border border-white/6 bg-white/[0.03] px-3.5 py-2.5"
           }
         >
-          <div>
-            <div className="font-medium text-zinc-100">下载文件命名格式</div>
-            <div className="mt-0.5 text-[11px] text-zinc-400">
-              下载时自动按所选格式命名，并内嵌标题、艺人、专辑与封面元数据
-            </div>
-          </div>
+          <HoverHint
+            label="下载文件命名格式"
+            hint="下载时自动按所选格式命名，并内嵌标题、艺人、专辑与封面元数据"
+            className="font-medium text-zinc-100"
+          />
           <CustomSelect
             value={namingFormat || "artist_title"}
             options={NAMING_OPTIONS}

@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { bitariaApi } from "../../api";
-import { CustomSelect, CustomSlider, CustomToggle } from "../../components/UiControls";
+import { CustomSelect, CustomSlider, CustomToggle, HoverHint } from "../../components/UiControls";
 import { usePluginManager } from "../../plugins/registry";
 import type {
   CrossfeedMode,
@@ -632,12 +632,11 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
 
           {activeModule === "replay_gain" && (
             <div className={`${panelCls} space-y-4`}>
-              <div>
-                <div className="text-sm font-semibold">回放增益 2.0（EBU R128 / -18 LUFS）</div>
-                <p className={`mt-1 text-xs ${subText}`}>
-                  自动读取本地无损曲库响度标签统一切歌音量；
-                  可在「本地与已下载」页点击「扫描响度」批量写入。
-                </p>
+              <div className="text-sm font-semibold">
+                <HoverHint
+                  label="回放增益 2.0（EBU R128 / -18 LUFS）"
+                  hint="自动读取本地无损曲库响度标签统一切歌音量；可在「本地与已下载」页点击「扫描响度」批量写入。"
+                />
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
@@ -653,10 +652,11 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
                   />
                 </div>
                 <div className="flex items-center justify-between pt-4">
-                  <div>
-                    <div className="text-xs font-medium">峰值防削波保护</div>
-                    <div className={`text-[11px] ${subText}`}>依据曲目峰值自动限制正向增益</div>
-                  </div>
+                  <HoverHint
+                    label="峰值防削波保护"
+                    hint="依据曲目峰值自动限制正向增益"
+                    className="text-xs font-medium"
+                  />
                   <CustomToggle
                     checked={config.replay_gain_prevent_clipping}
                     onChange={(replay_gain_prevent_clipping) =>
@@ -708,11 +708,11 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
 
           {activeModule === "headroom" && (
             <div className={`${panelCls} space-y-4`}>
-              <div>
-                <div className="text-sm font-semibold">前级增益与数字余量管理（Headroom）</div>
-                <p className={`mt-1 text-xs ${subText}`}>
-                  在进入多段均衡器前预留负余量，防止高频或低频大幅提升导致 0 dBFS 数字削波失真。
-                </p>
+              <div className="text-sm font-semibold">
+                <HoverHint
+                  label="前级增益与数字余量管理"
+                  hint="在进入多段均衡器前预留负余量，防止高频或低频大幅提升导致 0 dBFS 数字削波失真。"
+                />
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
@@ -756,11 +756,11 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
 
           {activeModule === "crossfeed" && (
             <div className={`${panelCls} space-y-4`}>
-              <div>
-                <div className="text-sm font-semibold">耳机声场交叉馈送（BS2B）</div>
-                <p className={`mt-1 text-xs ${subText}`}>
-                  模拟音箱听音时的耳间低频串扰与自然时间差，显著缓解耳机久听疲劳与头中效应。
-                </p>
+              <div className="text-sm font-semibold">
+                <HoverHint
+                  label="耳机声场交叉馈送（BS2B）"
+                  hint="模拟音箱听音时的耳间低频串扰与自然时间差，显著缓解耳机久听疲劳与头中效应。"
+                />
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {CROSSFEED_OPTIONS.map((opt) => {
@@ -813,20 +813,22 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-medium">防削波软限幅（Soft-Knee Limiter）</div>
-                  <div className={`text-[11px] ${subText}`}>超过 -0.5 dBFS 时平滑压缩，杜绝数字破音</div>
-                </div>
+                <HoverHint
+                  label="防削波软限幅（Soft-Knee Limiter）"
+                  hint="超过 -0.5 dBFS 时平滑压缩，杜绝数字破音"
+                  className="text-xs font-medium"
+                />
                 <CustomToggle
                   checked={config.limiter_enabled}
                   onChange={(limiter_enabled) => commitConfig({ ...config, limiter_enabled }, true)}
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-medium">TPDF 三角概率抖动</div>
-                  <div className={`text-[11px] ${subText}`}>64 位转 16/24 位输出时消除量化谐波失真</div>
-                </div>
+                <HoverHint
+                  label="TPDF 三角概率抖动"
+                  hint="64 位转 16/24 位输出时消除量化谐波失真"
+                  className="text-xs font-medium"
+                />
                 <CustomToggle
                   checked={config.dither_enabled}
                   onChange={(dither_enabled) => commitConfig({ ...config, dither_enabled }, true)}

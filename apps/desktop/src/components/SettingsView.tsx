@@ -24,7 +24,7 @@ import { cancelSleepTimer, startSleepTimer, useSleepTimer } from "../utils/useAp
 import { AuthPanel } from "./AuthPanel";
 import { AudioAssociationCard } from "./settings/AudioAssociationCard";
 import { FolderIcon, PlusIcon, RefreshIcon, TrashIcon } from "./Icons";
-import { CustomRadioGroup, CustomSelect, CustomToggle } from "./UiControls";
+import { CustomRadioGroup, CustomSelect, CustomSlider, CustomToggle, HoverHint } from "./UiControls";
 
 interface SettingsViewProps {
   settings: PlaybackSettings;
@@ -208,13 +208,10 @@ export function SettingsView({
       <div
         className={
           "flex items-center justify-between gap-4 rounded-xl " +
-          "border border-white/6 bg-zinc-900/45 px-4 py-3"
+          "border border-white/6 bg-zinc-900/45 px-4 py-2.5"
         }
       >
-        <div>
-          <div className="text-xs font-medium text-zinc-100">{title}</div>
-          <div className="mt-0.5 text-[11px] text-zinc-400">{description}</div>
-        </div>
+        <HoverHint label={title} hint={description} className="text-xs font-medium text-zinc-100" />
         <CustomToggle checked={checked} onChange={onChange} />
       </div>
     );
@@ -261,10 +258,11 @@ export function SettingsView({
                   "border border-white/6 bg-zinc-900/45 px-4 py-3"
                 }
               >
-                <div>
-                  <div className="text-xs font-medium text-zinc-100">{t.settings.languageTitle}</div>
-                  <div className="mt-0.5 text-[11px] text-zinc-400">{t.settings.languageDesc}</div>
-                </div>
+                <HoverHint
+                  label={t.settings.languageTitle}
+                  hint={t.settings.languageDesc}
+                  className="text-xs font-medium text-zinc-100"
+                />
                 <CustomSelect
                   value={langPref}
                   options={[
@@ -281,10 +279,11 @@ export function SettingsView({
                   "border border-white/6 bg-zinc-900/45 px-4 py-3"
                 }
               >
-                <div>
-                  <div className="text-xs font-medium text-zinc-100">{t.settings.fontTitle}</div>
-                  <div className="mt-0.5 text-[11px] text-zinc-400">{t.settings.fontDesc}</div>
-                </div>
+                <HoverHint
+                  label={t.settings.fontTitle}
+                  hint={t.settings.fontDesc}
+                  className="text-xs font-medium text-zinc-100"
+                />
                 <CustomSelect
                   value={settings.ui_font_family}
                   options={FONT_OPTIONS}
@@ -434,11 +433,18 @@ export function SettingsView({
                   ]}
                 />
               </div>
-              <div className="rounded-xl border border-white/6 bg-zinc-900/45 px-4 py-3 text-xs">
-                <div className="font-medium text-zinc-100">音频输出路由策略</div>
-                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
-                  检测到 DacLock 音频宿主运行时默认启用零重采样独占直通；未启动时自动无缝回退至系统默认输出设备。
-                </p>
+              <div
+                className={
+                  "flex items-center justify-between rounded-xl border border-white/6 " +
+                  "bg-zinc-900/45 px-4 py-2.5 text-xs"
+                }
+              >
+                <HoverHint
+                  label="音频输出路由策略"
+                  hint="检测到 DacLock 音频宿主运行时默认启用零重采样独占直通；未启动时自动无缝回退至系统默认输出设备。"
+                  className="font-medium text-zinc-100"
+                />
+                <span className="text-[11px] text-zinc-400">自动独占直通 / 系统回退</span>
               </div>
             </section>
           </div>
@@ -447,12 +453,12 @@ export function SettingsView({
         {section === "shortcuts" && (
           <section className="surface-card space-y-4 rounded-2xl p-5">
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-zinc-100">自定义快捷键</h3>
-                <p className="mt-0.5 text-[11px] text-zinc-400">
-                  点击按键框后直接按下组合键完成修改，按 Esc 或点击空白处取消；点击右侧 × 可清空禁用
-                </p>
-              </div>
+              <h3 className="text-sm font-semibold text-zinc-100">
+                <HoverHint
+                  label="自定义快捷键"
+                  hint="点击按键框后直接按下组合键完成修改，按 Esc 或点击空白处取消；点击右侧 × 可清空禁用"
+                />
+              </h3>
               <button
                 type="button"
                 onClick={() => {
@@ -578,7 +584,9 @@ export function SettingsView({
             />
 
             <section className="surface-card space-y-4 rounded-2xl p-5 text-xs">
-              <h3 className="text-sm font-semibold text-zinc-100">在线音频流缓存（用于秒跳与复用）</h3>
+              <h3 className="text-sm font-semibold text-zinc-100">
+                <HoverHint label="在线音频流缓存" hint="本地缓存已播在线音频以支持秒跳进度与离线复用" />
+              </h3>
               <div
                 className={
                   "flex flex-wrap items-center justify-between gap-3 rounded-xl " +
@@ -618,14 +626,12 @@ export function SettingsView({
                       : `${settings.audio_cache_max_mb} MB`}
                   </span>
                 </div>
-                <input
-                  type="range"
+                <CustomSlider
                   min={512}
                   max={10240}
                   step={512}
                   value={Math.max(512, Math.min(10240, settings.audio_cache_max_mb))}
-                  onChange={(e) => updateGeneral({ audioCacheMaxMb: Number(e.target.value) })}
-                  className="w-full accent-sky-500"
+                  onChange={(v) => updateGeneral({ audioCacheMaxMb: v })}
                 />
                 <div className="flex justify-between text-[10px] text-zinc-500">
                   <span>512 MB</span>
@@ -638,12 +644,12 @@ export function SettingsView({
 
             <section className="surface-card space-y-3 rounded-2xl p-5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-zinc-100">本地音乐扫描目录</h3>
-                  <p className="mt-0.5 text-[11px] text-zinc-400">
-                    添加目录后自动递归扫描 FLAC / NCM / WAV / ALAC / M4A / MP3 / OGG 标签
-                  </p>
-                </div>
+                <h3 className="text-sm font-semibold text-zinc-100">
+                  <HoverHint
+                    label="本地音乐扫描目录"
+                    hint="添加目录后自动递归扫描 FLAC / NCM / WAV / ALAC / M4A / MP3 / OGG 标签"
+                  />
+                </h3>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
