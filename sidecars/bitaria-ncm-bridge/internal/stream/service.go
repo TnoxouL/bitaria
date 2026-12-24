@@ -220,6 +220,18 @@ func (s *Service) ResolveStream(
 		return contract.ResolvedAudioStream{}, err
 	}
 
+	if shouldStepDownToLossless(cleanedLevel, primary) {
+		fbCode, fbBody, fbErr := s.primaryFetcher(ctx, cleanedID, "lossless")
+		if checkUpstreamFetch(fbCode, fbBody, fbErr) == nil {
+			if fbCandidate, parseErr := s.parseStreamCandidate(fbBody, s.nowFunc()); parseErr == nil &&
+				fbCandidate.hasValidURL &&
+				!fbCandidate.isFreeTrial &&
+				isLosslessCandidate(fbCandidate) {
+				primary = fbCandidate
+			}
+		}
+	}
+
 	if !params.AllowUnblock {
 		if !primary.hasValidURL {
 			return contract.ResolvedAudioStream{}, unavailableStreamError(cleanedID)
@@ -251,6 +263,31 @@ func (s *Service) ResolveStream(
 		return primary.stream, nil
 	}
 	return contract.ResolvedAudioStream{}, unavailableStreamError(cleanedID)
+}
+
+func isLosslessCandidate(candidate streamCandidate) bool {
+	if !candidate.hasValidURL {
+		return false
+	}
+	if candidate.stream.ContainerHint != nil {
+		container := strings.ToLower(strings.TrimSpace(*candidate.stream.ContainerHint))
+		if container == "flac" || container == "wav" || container == "alac" {
+			return true
+		}
+	}
+	return candidate.stream.DeclaredBitrateBps != nil && *candidate.stream.DeclaredBitrateBps >= 500000
+}
+
+func shouldStepDownToLossless(requestedLevel string, candidate streamCandidate) bool {
+	if !candidate.hasValidURL || candidate.isFreeTrial || isLosslessCandidate(candidate) {
+		return false
+	}
+	switch requestedLevel {
+	case "hires", "jymaster", "jyeffect", "sky", "vivid", "dolby":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Service) effectiveOrigin() string {
