@@ -4,6 +4,7 @@ import "./index.css";
 import { App } from "./App";
 import { bitariaApi } from "./api";
 import { DesktopLyricsWindow } from "./components/DesktopLyricsWindow";
+import { TrayMenuWindow } from "./ui/TrayMenuWindow";
 import { I18nProvider } from "./i18n";
 
 window.addEventListener("error", (event) => {
@@ -29,16 +30,29 @@ document.addEventListener("click", (event) => {
   });
 });
 
-const isLyricsWindow = new URLSearchParams(window.location.search).get("window") === "lyrics";
+const windowParam = new URLSearchParams(window.location.search).get("window");
+const isLyricsWindow = windowParam === "lyrics";
+const isTrayMenuWindow = windowParam === "tray-menu";
 if (isLyricsWindow) {
   document.documentElement.dataset.baLyricsWindow = "true";
+}
+if (isTrayMenuWindow) {
+  document.documentElement.dataset.baTrayMenu = "true";
 }
 
 const rootEl = document.getElementById("root");
 if (rootEl !== null) {
   createRoot(rootEl).render(
     <StrictMode>
-      <I18nProvider>{isLyricsWindow ? <DesktopLyricsWindow /> : <App />}</I18nProvider>
+      <I18nProvider>
+        {isLyricsWindow ? (
+          <DesktopLyricsWindow />
+        ) : isTrayMenuWindow ? (
+          <TrayMenuWindow />
+        ) : (
+          <App />
+        )}
+      </I18nProvider>
     </StrictMode>,
   );
 }

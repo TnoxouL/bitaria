@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { bitariaApi, subscribeCoreEvents, subscribeDesktopLyricsState } from "./api";
 import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
 import { GlobalContextMenu } from "./ui/GlobalContextMenu";
@@ -316,7 +317,14 @@ export function App() {
       refreshUserPlaylists(auth);
     };
     window.addEventListener("bitaria:providers-changed", onProvidersChanged);
-    return () => window.removeEventListener("bitaria:providers-changed", onProvidersChanged);
+    const unlistenSettingsPromise = listen("bitaria://open-settings", () => {
+      setNowPlayingOpen(false);
+      setActiveView("settings");
+    });
+    return () => {
+      window.removeEventListener("bitaria:providers-changed", onProvidersChanged);
+      void unlistenSettingsPromise.then((fn) => fn());
+    };
   }, [auth, refreshUserPlaylists]);
   useAppShortcuts(progress.phase.state, setProgress, (visible) => {
     setDesktopLyricsVisible(visible);

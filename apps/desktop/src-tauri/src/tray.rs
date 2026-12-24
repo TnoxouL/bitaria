@@ -1,18 +1,16 @@
 use std::sync::atomic::Ordering;
 
-use bitaria_core::MediaKeyAction;
-use tauri::menu::MenuBuilder;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
 
 use crate::AppState;
 
 const TRAY_ID: &str = "bitaria-tray";
-const MENU_SHOW_HIDE: &str = "tray_show_hide";
-const MENU_PLAY_PAUSE: &str = "tray_play_pause";
-const MENU_PREV_TRACK: &str = "tray_prev_track";
-const MENU_NEXT_TRACK: &str = "tray_next_track";
-const MENU_QUIT: &str = "tray_quit";
+const TRAY_MENU_LABEL: &str = "tray-menu";
+const TRAY_MENU_W: f64 = 232.0;
+const TRAY_MENU_H: f64 = 286.0;
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -22,50 +20,111 @@ pub fn show_main_window(app: &AppHandle) {
     }
 }
 
-fn toggle_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        if window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
-        } else {
-            show_main_window(app);
-        }
+fn hide_tray_menu_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window(TRAY_MENU_LABEL) {
+        let _ = win.hide();
     }
 }
 
-fn dispatch_media_key(app: &AppHandle, action: MediaKeyAction) {
-    let core = app.state::<AppState>().core.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let _ = core.handle_media_key(action);
-    });
+fn position_tray_menu(win: &tauri::WebviewWindow, cursor: PhysicalPosition<f64>) {
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let win_w = (TRAY_MENU_W * scale).round() as i32;
+    let win_h = (TRAY_MENU_H * scale).round() as i32;
+    let mut x = cursor.x.round() as i32 - win_w + 16;
+    let mut y = cursor.y.round() as i32 - win_h - 8;
+
+    if let Ok(Some(monitor)) = win.current_monitor() {
+        let mon_pos = monitor.position();
+        let mon_size = monitor.size();
+        let min_x = mon_pos.x + 8;
+        let max_x = mon_pos.x + mon_size.width as i32 - win_w - 8;
+        let min_y = mon_pos.y + 8;
+        let max_y = mon_pos.y + mon_size.height as i32 - win_h - 8;
+        if y < min_y {
+            y = cursor.y.round() as i32 + 8;
+        }
+        x = x.clamp(min_x, max_x.max(min_x));
+        y = y.clamp(min_y, max_y.max(min_y));
+    } else {
+        x = x.max(8);
+        y = y.max(8);
+    }
+
+    let _ = win.set_position(PhysicalPosition::new(x, y));
+}
+
+fn show_tray_menu(app: &AppHandle, cursor: PhysicalPosition<f64>) {
+    if let Some(win) = app.get_webview_window(TRAY_MENU_LABEL) {
+        if win.is_visible().unwrap_or(false) {
+            let _ = win.hide();
+            return;
+        }
+        position_tray_menu(&win, cursor);
+        let _ = app.emit("bitaria://tray-menu-open", ());
+        let _ = win.show();
+        let _ = win.set_focus();
+        return;
+    }
+
+    let builder = WebviewWindowBuilder::new(
+        app,
+        TRAY_MENU_LABEL,
+        WebviewUrl::App("index.html?window=tray-menu".into()),
+    )
+    .title("BitAria Tray Menu")
+    .inner_size(TRAY_MENU_W, TRAY_MENU_H)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .shadow(false)
+    .resizable(false)
+    .visible(false);
+
+    if let Ok(win) = builder.build() {
+        let app_clone = app.clone();
+        win.on_window_event(move |event| {
+            if matches!(event, WindowEvent::Focused(false)) {
+                hide_tray_menu_window(&app_clone);
+            }
+        });
+        position_tray_menu(&win, cursor);
+        let _ = app.emit("bitaria://tray-menu-open", ());
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+#[tauri::command]
+pub fn tray_menu_hide(app: AppHandle) {
+    hide_tray_menu_window(&app);
+}
+
+#[tauri::command]
+pub fn tray_menu_show_main(app: AppHandle) {
+    hide_tray_menu_window(&app);
+    show_main_window(&app);
+}
+
+#[tauri::command]
+pub fn tray_menu_open_settings(app: AppHandle) {
+    hide_tray_menu_window(&app);
+    show_main_window(&app);
+    let _ = app.emit("bitaria://open-settings", ());
+}
+
+#[tauri::command]
+pub fn tray_menu_quit(app: AppHandle) {
+    hide_tray_menu_window(&app);
+    let state = app.state::<AppState>();
+    state.quitting.store(true, Ordering::Release);
+    app.exit(0);
 }
 
 pub fn init_tray(app: &AppHandle) -> tauri::Result<()> {
-    let menu = MenuBuilder::new(app)
-        .text(MENU_SHOW_HIDE, "显示 / 隐藏")
-        .separator()
-        .text(MENU_PLAY_PAUSE, "播放 / 暂停")
-        .text(MENU_PREV_TRACK, "上一首")
-        .text(MENU_NEXT_TRACK, "下一首")
-        .separator()
-        .text(MENU_QUIT, "退出")
-        .build()?;
-
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .menu(&menu)
         .tooltip("BitAria")
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            MENU_SHOW_HIDE => toggle_main_window(app),
-            MENU_PLAY_PAUSE => dispatch_media_key(app, MediaKeyAction::PlayPause),
-            MENU_PREV_TRACK => dispatch_media_key(app, MediaKeyAction::PrevTrack),
-            MENU_NEXT_TRACK => dispatch_media_key(app, MediaKeyAction::NextTrack),
-            MENU_QUIT => {
-                let state = app.state::<AppState>();
-                state.quitting.store(true, Ordering::Release);
-                app.exit(0);
-            }
-            _ => {}
-        })
         .on_tray_icon_event(|tray, event| match event {
             TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -76,7 +135,16 @@ pub fn init_tray(app: &AppHandle) -> tauri::Result<()> {
                 button: MouseButton::Left,
                 ..
             } => {
+                hide_tray_menu_window(tray.app_handle());
                 show_main_window(tray.app_handle());
+            }
+            TrayIconEvent::Click {
+                button: MouseButton::Right,
+                button_state: MouseButtonState::Up,
+                position,
+                ..
+            } => {
+                show_tray_menu(tray.app_handle(), position);
             }
             _ => {}
         });

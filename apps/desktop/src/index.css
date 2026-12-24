@@ -860,7 +860,10 @@
 
 html[data-ba-lyrics-window="true"],
 html[data-ba-lyrics-window="true"] body,
-html[data-ba-lyrics-window="true"] #root {
+html[data-ba-lyrics-window="true"] #root,
+html[data-ba-tray-menu="true"],
+html[data-ba-tray-menu="true"] body,
+html[data-ba-tray-menu="true"] #root {
   background: transparent !important;
   background-color: transparent !important;
   overflow: hidden !important;
