@@ -20,6 +20,7 @@ import type {
   DspConfig,
   DspPreset,
   InitialWorkbenchState,
+  InstalledFeaturePackage,
   InstalledSkinPackage,
   ListenTogetherRoomInfo,
   ListenTogetherStatus,
@@ -372,6 +373,12 @@ export const bitariaApi = {
     invoke("install_skin_package_from_url", { downloadUrl }),
   uninstallSkinPackage: (skinId: string): Promise<InstalledSkinPackage[]> =>
     invoke("uninstall_skin_package", { skinId }),
+  listFeaturePackages: (): Promise<InstalledFeaturePackage[]> => invoke("list_feature_packages"),
+  pickFeaturePackageFile: (): Promise<string | null> => invoke("pick_feature_package_file"),
+  installFeaturePackage: (sourcePath: string): Promise<InstalledFeaturePackage[]> =>
+    invoke("install_feature_package", { sourcePath }),
+  uninstallFeaturePackage: (featureId: string): Promise<InstalledFeaturePackage[]> =>
+    invoke("uninstall_feature_package", { featureId }),
   installProviderPackageFromUrl: (
     providerId: string,
     downloadUrl: string,

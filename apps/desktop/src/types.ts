@@ -421,6 +421,17 @@ export interface AudioSpectrumFrame {
   active: boolean;
 }
 
+export interface InstalledFeaturePackage {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  description: string;
+  enabledByDefault: boolean;
+  settingsSchema: unknown[];
+  packagePath: string;
+}
+
 export interface InstalledSkinPackage {
   id: string;
   name: string;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Download, FolderInput, Globe, RefreshCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import type { AudioProviderStatus, InstalledFeaturePackage } from "../types";
 import { bitariaApi } from "../api";
 import { AccentColorRow } from "../components/settings/AccentColorRow";
 import { CustomToggle } from "../components/UiControls";
@@ -17,52 +18,23 @@ interface StoreCatalogItem {
   sourceName: string;
 }
 
-const FALLBACK_CATALOG: StoreCatalogItem[] = [
-  {
-    sourceName: "官方精选",
-    manifest: {
-      id: "official.abyss-aurora",
-      name: "深海极光",
-      version: "1.0.0",
-      apiVersion: "1",
-      kind: "theme",
-      author: "BitAria Official",
-      description: "深海墨绿底色配翡翠青高光，深夜护眼聆听",
-      colorScheme: "dark",
-      tokens: { bgBase: "#060e0c", bgElevated: "#0c1714", accent: "#2dd4bf" },
-    },
-  },
-  {
-    sourceName: "官方精选",
-    manifest: {
-      id: "official.kyoto-crimson",
-      name: "京都绯红",
-      version: "1.0.0",
-      apiVersion: "1",
-      kind: "theme",
-      author: "BitAria Official",
-      description: "炭墨暖灰融合克制绯红强调色",
-      colorScheme: "dark",
-      tokens: { bgBase: "#0d090a", bgElevated: "#161012", accent: "#f43f5e" },
-    },
-  },
-  {
-    sourceName: "官方精选",
-    manifest: {
-      id: "official.editorial-cream",
-      name: "胶片米白",
-      version: "1.0.0",
-      apiVersion: "1",
-      kind: "theme",
-      author: "BitAria Official",
-      description: "温润米白画册质感与暖棕强调色",
-      colorScheme: "light",
-      tokens: { bgBase: "#f7f3eb", bgElevated: "#fffdf8", accent: "#b45309" },
-    },
-  },
-];
+const FALLBACK_CATALOG: StoreCatalogItem[] = [];
 
-const SAMPLE_THEME_JSON = JSON.stringify(FALLBACK_CATALOG[0].manifest, null, 2);
+const SAMPLE_THEME_JSON = JSON.stringify(
+  {
+    id: "community.example-skin",
+    name: "示例外置皮肤",
+    version: "1.0.0",
+    apiVersion: "1",
+    kind: "theme",
+    author: "Community",
+    description: "自定义明暗双态令牌皮肤包示例",
+    colorScheme: "dark",
+    tokens: { bgBase: "#0a0c10", bgElevated: "#141820", accent: "#38bdf8" },
+  },
+  null,
+  2,
+);
 
 interface UnifiedCard {
   id: string;
@@ -71,7 +43,8 @@ interface UnifiedCard {
   version: string;
   oneLine: string;
   level: "L1" | "L2" | "L3";
-  cardKind?: "slot" | "skin" | "feature";
+  cardKind?: "slot" | "skin" | "feature" | "external-provider" | "external-feature";
+  providerId?: string;
   installed: boolean;
   active: boolean;
   builtin?: boolean;
@@ -118,7 +91,21 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
   const [catalog, setCatalog] = useState<StoreCatalogItem[]>(FALLBACK_CATALOG);
   const [loading, setLoading] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
+  const [dynamicProviders, setDynamicProviders] = useState<AudioProviderStatus[]>([]);
+  const [diskFeatures, setDiskFeatures] = useState<InstalledFeaturePackage[]>([]);
   const [reloadPrompt, setReloadPrompt] = useState<string | null>(null);
+
+  const refreshExternalPlugins = useCallback(() => {
+    void bitariaApi.listAudioProviders().then(setDynamicProviders).catch(() => {});
+    void bitariaApi.listFeaturePackages().then(setDiskFeatures).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshExternalPlugins();
+    const onChanged = () => refreshExternalPlugins();
+    window.addEventListener("bitaria:providers-changed", onChanged);
+    return () => window.removeEventListener("bitaria:providers-changed", onChanged);
+  }, [refreshExternalPlugins]);
   const [configuringId, setConfiguringId] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
 
@@ -212,6 +199,14 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     }
 
     for (const p of mgr.featurePlugins) {
+      if (
+        p.id === "official.playback-enhancer" &&
+        diskFeatures.length > 0 &&
+        !diskFeatures.some((df) => df.id === p.id)
+      ) {
+        continue;
+      }
+      const isExternalFeature = diskFeatures.some((df) => df.id === p.id);
       installedIds.add(p.id);
       const isProvider = p.category === "provider";
       const providerGrad = p.id.includes("netease")
@@ -226,14 +221,37 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         version: p.version,
         oneLine: p.description,
         level: isProvider ? "L3" : "L2",
+        cardKind: isExternalFeature ? "external-feature" : "feature",
         installed: true,
         active: mgr.isFeatureEnabled(p.id),
-        builtin: p.builtin,
+        builtin: !isExternalFeature && p.builtin,
         hasConfig: Boolean(
           p.configComponent || (p.settingsSchema && p.settingsSchema.length > 0),
         ),
         gradient: providerGrad,
-        sourceName: "官方内置",
+        sourceName: isExternalFeature ? "外置功能包" : "官方内置",
+      });
+    }
+
+    for (const dp of dynamicProviders) {
+      if (dp.provider_id === "netease" || dp.provider_id === "qqmusic") continue;
+      const cid = `external.provider-${dp.provider_id}`;
+      installedIds.add(cid);
+      cards.push({
+        id: cid,
+        name: dp.display_name,
+        author: "外置音源",
+        version: "1.0.0",
+        oneLine: dp.package_path ? `外置声源包：${dp.package_path}` : "动态发现的第三方 L3 音源",
+        level: "L3",
+        cardKind: "external-provider",
+        providerId: dp.provider_id,
+        installed: dp.installed !== false,
+        active: dp.enabled,
+        builtin: false,
+        hasConfig: false,
+        gradient: themeGradient("#0f172a", "#1e293b", dp.accent_color || "#38bdf8"),
+        sourceName: "外置音源包",
       });
     }
 
@@ -257,7 +275,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
       });
     }
     return cards;
-  }, [mgr, activeNowPlayingId, catalog]);
+  }, [mgr, activeNowPlayingId, catalog, dynamicProviders, diskFeatures]);
 
   const installedCount = useMemo(() => allCards.filter((c) => c.installed).length, [allCards]);
 
@@ -516,8 +534,18 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                       <CustomToggle
                         checked={card.active}
                         onChange={(next) => {
-                          mgr.toggleFeaturePlugin(card.id, next);
-                          onNotice(`${next ? "已启用" : "已停用"}「${card.name}」`);
+                          if (card.cardKind === "external-provider" && card.providerId) {
+                            void bitariaApi
+                              .setAudioProviderEnabled(card.providerId, next)
+                              .then(() => {
+                                window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+                                onNotice(`${next ? "已启用" : "已停用"}外置音源「${card.name}」`);
+                              })
+                              .catch((err) => onNotice(`切换外置音源失败：${String(err)}`));
+                          } else {
+                            mgr.toggleFeaturePlugin(card.id, next);
+                            onNotice(`${next ? "已启用" : "已停用"}「${card.name}」`);
+                          }
                         }}
                       />
                     ) : card.active ? (
@@ -568,6 +596,28 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                   )}
 
                   <div className="flex items-center gap-1.5">
+                    {card.installed && card.cardKind === "external-feature" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          mgr.toggleFeaturePlugin(card.id, false);
+                          void bitariaApi
+                            .uninstallFeaturePackage(card.id)
+                            .then((nextList) => {
+                              setDiskFeatures(nextList);
+                              onNotice(`已卸载外置功能插件「${card.name}」`);
+                            })
+                            .catch((err) => onNotice(`卸载功能插件失败：${String(err)}`));
+                        }}
+                        className={
+                          "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-rose-500/15 px-3 py-1.5 " +
+                          "text-xs text-rose-300 hover:bg-rose-500/25"
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>卸载</span>
+                      </button>
+                    )}
                     {card.installed && card.cardKind === "skin" && (
                       <button
                         type="button"
