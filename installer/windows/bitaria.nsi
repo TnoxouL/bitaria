@@ -2,15 +2,16 @@ Unicode True
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "WordFunc.nsh"
 
 !ifndef EMBED_DACLOCK
   !define EMBED_DACLOCK "1"
 !endif
 !ifndef APP_VERSION
-  !define APP_VERSION "0.1.0-beta.2"
+  !define APP_VERSION "0.4.2"
 !endif
 !ifndef DACLOCK_VERSION
-  !define DACLOCK_VERSION "0.2.0"
+  !define DACLOCK_VERSION "0.2.1"
 !endif
 !ifndef STAGE_DIR
   !define STAGE_DIR "..\..\dist\installer-stage"
@@ -33,11 +34,21 @@ SetCompressor zlib
 !define MUI_UNICON "${ICON_PATH}"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_SMALLDESC
-!define MUI_FINISHPAGE_RUN "$INSTDIR\bitaria.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "立即启动 BitAria"
+
+!if "${EMBED_DACLOCK}" == "1"
+  !define MUI_FINISHPAGE_RUN
+  !define MUI_FINISHPAGE_RUN_FUNCTION RunOptionalDacLockInstaller
+  !define MUI_FINISHPAGE_RUN_TEXT "安装 / 升级 DacLock v${DACLOCK_VERSION} 独占直通组件（含 VB-CABLE）"
+  !define MUI_FINISHPAGE_SHOWREADME
+  !define MUI_FINISHPAGE_SHOWREADME_FUNCTION LaunchBitAriaAfterFinish
+  !define MUI_FINISHPAGE_SHOWREADME_TEXT "完成后立即启动 BitAria"
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW OnFinishPageShow
+!else
+  !define MUI_FINISHPAGE_RUN "$INSTDIR\bitaria.exe"
+  !define MUI_FINISHPAGE_RUN_TEXT "立即启动 BitAria"
+!endif
 
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -82,16 +93,49 @@ SetCompressor zlib
   Pop $0
 !macroend
 
-Section "BitAria 播放器主程序（必选）" SecCore
+!if "${EMBED_DACLOCK}" == "1"
+Function OnFinishPageShow
+  ClearErrors
+  ReadRegStr $0 HKLM "Software\DacLock" "Version"
+  ${If} $0 != ""
+    ${VersionCompare} "$0" "${DACLOCK_VERSION}" $1
+    ${If} $1 == 0
+    ${OrIf} $1 == 1
+      ${NSD_Uncheck} $mui.FinishPage.Run
+      ${NSD_SetText} $mui.FinishPage.Run "重新安装 DacLock v${DACLOCK_VERSION}（已安装 v$0，无需升级）"
+    ${Else}
+      ${NSD_SetText} $mui.FinishPage.Run "升级 DacLock（v$0 -> v${DACLOCK_VERSION}，可选）"
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function RunOptionalDacLockInstaller
+  IfFileExists "$PLUGINSDIR\daclock\DacLock-setup.exe" 0 +3
+    ExecWait '"$PLUGINSDIR\daclock\DacLock-setup.exe"'
+    WriteRegStr HKLM "Software\BitAria" "DacLockInstalled" "1"
+FunctionEnd
+
+Function LaunchBitAriaAfterFinish
+  Exec '"$INSTDIR\bitaria.exe"'
+FunctionEnd
+!endif
+
+Section "BitAria 播放器主程序" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
   !insertmacro KillProcessByName "bitaria.exe"
   !insertmacro KillProcessByName "bitaria-ncm-bridge.exe"
-  !insertmacro KillProcessByName "daclock.exe"
   File "${STAGE_DIR}\bitaria.exe"
   File "${STAGE_DIR}\bitaria-ncm-bridge.exe"
   File "${STAGE_DIR}\LICENSE"
   File "${STAGE_DIR}\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
+
+!if "${EMBED_DACLOCK}" == "1"
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR\daclock"
+  File "${STAGE_DIR}\daclock\DacLock-setup.exe"
+  SetOutPath "$INSTDIR"
+!endif
 
   CreateDirectory "$SMPROGRAMS\BitAria"
   CreateShortcut "$SMPROGRAMS\BitAria\BitAria.lnk" "$INSTDIR\bitaria.exe" "" "$INSTDIR\bitaria.exe" 0
@@ -109,43 +153,6 @@ Section "BitAria 播放器主程序（必选）" SecCore
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 SectionEnd
-
-!if "${EMBED_DACLOCK}" == "1"
-Section "DacLock 后台音频直通引擎（推荐）" SecDacLock
-  DetailPrint "正在通过 DacLock 官方安装器静默安装 / 升级至 v${DACLOCK_VERSION}..."
-  InitPluginsDir
-  SetOutPath "$PLUGINSDIR\daclock"
-  File "${STAGE_DIR}\daclock\DacLock-setup.exe"
-  ExecWait '"$PLUGINSDIR\daclock\DacLock-setup.exe" /S'
-  WriteRegStr HKLM "Software\BitAria" "DacLockInstalled" "1"
-  ReadRegStr $0 HKLM "Software\DacLock" "InstallDir"
-  ${If} $0 != ""
-    Exec '"$0\daclock.exe" --background'
-  ${EndIf}
-SectionEnd
-!endif
-
-Section "VB-Cable 虚拟声卡驱动（离线内置）" SecVirtualAudio
-  ClearErrors
-  ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\VBAudioVACWDM" "ImagePath"
-  ${If} $0 != ""
-    DetailPrint "检测到系统已安装 VB-Cable 虚拟声卡，跳过重复部署。"
-  ${Else}
-    DetailPrint "正在离线部署 VB-Cable 虚拟声卡驱动..."
-    InitPluginsDir
-    SetOutPath "$PLUGINSDIR\vbcable"
-    File /r "${STAGE_DIR}\drivers\vbcable\*.*"
-    nsExec::ExecToLog '"$PLUGINSDIR\vbcable\VBCABLE_Setup_x64.exe" -i -h'
-  ${EndIf}
-SectionEnd
-
-!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装 BitAria 高解析度音乐播放器主程序与曲库桥接服务。"
-!if "${EMBED_DACLOCK}" == "1"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecDacLock} "内置纯后台无托盘 DacLock 独占音频直通引擎，支持动态采样率锁频。"
-!endif
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecVirtualAudio} "安装器离线内置 VB-Cable 虚拟声卡驱动；若系统未安装则自动静默部署，断网亦可一键完成。"
-!insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "un.BitAria 播放器主程序（必选）" UnSecCore
   SectionIn RO

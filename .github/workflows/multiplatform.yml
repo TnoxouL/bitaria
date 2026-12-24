@@ -114,14 +114,11 @@ jobs:
           }
           $stage = Join-Path $PWD "dist\installer-stage"
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
-          New-Item -ItemType Directory -Force -Path "$stage\daclock", "$stage\drivers\vbcable", "dist\release" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage\daclock", "dist\release" | Out-Null
           Copy-Item -Force "dist\BitAria-Portable\bitaria.exe" "$stage\bitaria.exe"
           Copy-Item -Force "dist\BitAria-Portable\bitaria-ncm-bridge.exe" "$stage\bitaria-ncm-bridge.exe"
           Copy-Item -Force "dist\BitAria-Portable\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" "$stage\"
           Copy-Item -Force "LICENSE" "$stage\LICENSE"
-          $vbZip = Join-Path $PWD "dist\VBCABLE_Driver_Pack45.zip"
-          Invoke-WebRequest -Uri "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip" -OutFile $vbZip
-          Expand-Archive -Force -Path $vbZip -DestinationPath "$stage\drivers\vbcable"
           $embedDaclock = "0"
           if (-not [string]::IsNullOrWhiteSpace($env:DACLOCK_SETUP_URL)) {
             Invoke-WebRequest -Uri $env:DACLOCK_SETUP_URL -OutFile "$stage\daclock\DacLock-setup.exe"
