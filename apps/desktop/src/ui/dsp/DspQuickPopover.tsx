@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, SlidersHorizontal } from "lucide-react";
+import { Check, Maximize2, SlidersHorizontal } from "lucide-react";
 import { bitariaApi } from "../../api";
 import { CustomToggle } from "../../components/UiControls";
 import { usePluginManager } from "../../plugins/registry";
-import type { CrossfeedMode, DspConfig, DspPreset } from "../../types";
-import { CROSSFEED_OPTIONS, DSP_CHANGED_EVENT, notifyDspChanged } from "../../utils/dspResponse";
+import type { CrossfeedMode, DspConfig, DspPreset, ReplayGainMode } from "../../types";
+import {
+  CROSSFEED_OPTIONS,
+  DSP_CHANGED_EVENT,
+  notifyDspChanged,
+  openDspWorkbench,
+} from "../../utils/dspResponse";
+import { PeqCurveSvg } from "./PeqCurveSvg";
 
 interface DspQuickPopoverProps {
   direction?: "up" | "down";
@@ -79,16 +85,7 @@ export function DspQuickPopover({
   };
 
   const applyPreset = (preset: DspPreset) => {
-    void commit({
-      ...preset.config,
-      enabled: true,
-      active_preset_id: preset.id,
-    });
-  };
-
-  const toggleEnabled = (enabled: boolean) => {
-    if (!config) return;
-    void commit({ ...config, enabled });
+    void commit({ ...preset.config, enabled: true, active_preset_id: preset.id });
   };
 
   const setCrossfeed = (mode: CrossfeedMode) => {
@@ -96,14 +93,29 @@ export function DspQuickPopover({
     void commit({ ...config, enabled: true, crossfeed_mode: mode, active_preset_id: null });
   };
 
+  const setReplayGain = (mode: ReplayGainMode) => {
+    if (!config) return;
+    void commit({ ...config, enabled: true, replay_gain_mode: mode });
+  };
+
+  const handleExpand = () => {
+    setOpen(false);
+    openDspWorkbench();
+  };
+
   const dspActive = Boolean(config?.enabled);
+  const borderCls = isLight ? "border-black/[0.08]" : "border-white/[0.08]";
+  const subCls = isLight ? "text-zinc-500" : "text-zinc-400";
+  const pillIdle = isLight
+    ? "bg-black/[0.04] text-zinc-600 hover:bg-black/[0.08]"
+    : "bg-white/[0.05] text-zinc-300 hover:bg-white/[0.10]";
 
   return (
     <div ref={boxRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title={dspActive ? "64-bit DSP 已启用 · 点击切换预设" : "DSP 已关闭（位精确直通）"}
+        title={dspActive ? "64-bit DSP 已启用 · 点击快速切换或展开控制台" : "DSP 已关闭（位精确直通）"}
         className={
           "ba-btn flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 " +
           "text-[10px] font-medium transition-colors " +
@@ -125,29 +137,51 @@ export function DspQuickPopover({
       {open && config !== null && (
         <div
           className={
-            `liquid-glass absolute z-50 w-72 rounded-2xl p-3.5 ` +
+            `liquid-glass absolute z-50 w-80 rounded-2xl p-3.5 ` +
             `${isLight ? "text-zinc-800" : "text-zinc-100"} ` +
             `${direction === "up" ? "ba-popover-up bottom-full mb-2.5" : "ba-popover-down top-full mt-2.5"} ` +
             `${align === "right" ? "right-0" : "left-0"}`
           }
         >
           <div className="flex items-center justify-between gap-2 pb-2.5">
-            <div>
-              <div className="text-xs font-semibold">64 位发烧级 DSP</div>
-              <div className={`text-[10px] ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
-                {dspActive ? "64-bit 双精度浮点处理中" : "已绕过 · 位精确直通"}
+            <div className="min-w-0">
+              <div className="text-xs font-semibold">64-bit DSP 控制台</div>
+              <div className={`text-[10px] ${subCls}`}>
+                {dspActive ? "64 位双精度浮点处理中" : "已绕过 · 位精确直通"}
               </div>
             </div>
-            <CustomToggle checked={dspActive} onChange={toggleEnabled} />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExpand}
+                title="展开完整专业 DSP 控制台"
+                className={
+                  "ba-btn flex cursor-pointer items-center gap-1 rounded-full " +
+                  `px-2 py-1 text-[10px] font-medium ${pillIdle}`
+                }
+              >
+                <Maximize2 className="h-3 w-3" />
+                <span>展开</span>
+              </button>
+              <CustomToggle
+                checked={dspActive}
+                onChange={(enabled) => void commit({ ...config, enabled })}
+              />
+            </div>
           </div>
 
-          <div
-            className={`border-t pt-2.5 ${isLight ? "border-black/[0.08]" : "border-white/[0.08]"}`}
-          >
-            <div className={`mb-1.5 text-[10px] font-medium ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
-              快速预设
-            </div>
-            <div className="max-h-44 space-y-1 overflow-y-auto pr-0.5">
+          <div className="mb-2.5">
+            <PeqCurveSvg
+              config={config}
+              isLight={isLight}
+              compact
+              onClickCanvas={handleExpand}
+            />
+          </div>
+
+          <div className={`border-t pt-2 ${borderCls}`}>
+            <div className={`mb-1.5 text-[10px] font-medium ${subCls}`}>快速预设</div>
+            <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5">
               {presets.map((preset) => {
                 const selected = dspActive && config.active_preset_id === preset.id;
                 return (
@@ -173,36 +207,27 @@ export function DspQuickPopover({
             </div>
           </div>
 
-          <div
-            className={`mt-2.5 border-t pt-2.5 ${isLight ? "border-black/[0.08]" : "border-white/[0.08]"}`}
-          >
-            <div className={`mb-1.5 text-[10px] font-medium ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
-              耳机声场交叉馈送（BS2B）
-            </div>
-            <div className="grid grid-cols-2 gap-1">
+          <div className={`mt-2.5 border-t pt-2 ${borderCls}`}>
+            <div className={`mb-1.5 text-[10px] font-medium ${subCls}`}>耳机声场（BS2B）</div>
+            <div className="grid grid-cols-4 gap-1">
               {CROSSFEED_OPTIONS.map((opt) => {
                 const active = dspActive && config.crossfeed_mode === opt.value;
                 const shortLabel =
                   opt.value === "off"
-                    ? "关闭"
+                    ? "关"
                     : opt.value === "default"
                       ? "标准"
                       : opt.value === "chu_moy"
-                        ? "Chu Moy"
-                        : "Jan Meier";
+                        ? "Moy"
+                        : "Meier";
                 return (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => setCrossfeed(opt.value)}
-                    className={
-                      "ba-btn cursor-pointer rounded-lg px-2 py-1 text-[11px] " +
-                      (active
-                        ? "ba-accent-soft font-medium"
-                        : isLight
-                          ? "bg-black/[0.04] text-zinc-600 hover:bg-black/[0.08]"
-                          : "bg-white/[0.05] text-zinc-300 hover:bg-white/[0.10]")
-                    }
+                    className={`ba-btn cursor-pointer rounded-lg px-1.5 py-1 text-[10px] ${
+                      active ? "ba-accent-soft font-semibold" : pillIdle
+                    }`}
                   >
                     {shortLabel}
                   </button>
@@ -211,12 +236,31 @@ export function DspQuickPopover({
             </div>
           </div>
 
-          <div
-            className={`mt-2.5 border-t pt-2 text-[10px] ${
-              isLight ? "border-black/[0.08] text-zinc-500" : "border-white/[0.08] text-zinc-400"
-            }`}
-          >
-            完整 10 段 PEQ 曲线与 AutoEQ 导入请前往「设置 → 插件与商店 → 64 位发烧级 DSP」
+          <div className={`mt-2.5 border-t pt-2 ${borderCls}`}>
+            <div className={`mb-1.5 text-[10px] font-medium ${subCls}`}>回放增益 2.0（EBU R128）</div>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { value: "off", label: "关闭" },
+                  { value: "track", label: "单曲" },
+                  { value: "album", label: "专辑" },
+                ] as const
+              ).map((opt) => {
+                const active = dspActive && config.replay_gain_mode === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setReplayGain(opt.value)}
+                    className={`ba-btn cursor-pointer rounded-lg px-2 py-1 text-[10px] ${
+                      active ? "ba-accent-soft font-semibold" : pillIdle
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

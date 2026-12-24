@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bitariaApi, subscribeCoreEvents, subscribeDesktopLyricsState } from "./api";
 import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
 import { GlobalContextMenu } from "./ui/GlobalContextMenu";
+import { DspWorkbenchModal } from "./ui/dsp/DspWorkbenchView";
 import { ToastStack, pushToast } from "./ui/ToastStack";
 import { ListenTogetherPanel } from "./components/ListenTogetherPanel";
 import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
@@ -887,6 +888,7 @@ export function App() {
           onNotice={setStatusMessage}
         />
         <GlobalContextMenu />
+        <DspWorkbenchModal onNotice={setStatusMessage} />
         <ToastStack />
       </div>
     </BitAriaPluginProvider>

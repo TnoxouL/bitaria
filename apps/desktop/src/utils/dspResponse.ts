@@ -1,9 +1,14 @@
 import type { CrossfeedMode, DspConfig, PeqBand, PeqFilterType, ReplayGainMode } from "../types";
 
 export const DSP_CHANGED_EVENT = "bitaria:dsp-changed";
+export const OPEN_DSP_WORKBENCH_EVENT = "bitaria:open-dsp-workbench";
 
 export function notifyDspChanged(config: DspConfig) {
   window.dispatchEvent(new CustomEvent<DspConfig>(DSP_CHANGED_EVENT, { detail: config }));
+}
+
+export function openDspWorkbench() {
+  window.dispatchEvent(new CustomEvent(OPEN_DSP_WORKBENCH_EVENT));
 }
 
 export const CROSSFEED_OPTIONS: { value: CrossfeedMode; label: string }[] = [
@@ -153,23 +158,55 @@ export function dbToY(db: number, height: number, padY = 18): number {
   return padY + ratio * (height - padY * 2);
 }
 
+export function xToFreq(x: number, width: number, padX = 28): number {
+  const minLog = Math.log10(20);
+  const maxLog = Math.log10(20000);
+  const usable = Math.max(1, width - padX * 2);
+  const ratio = Math.min(1, Math.max(0, (x - padX) / usable));
+  return Math.round(Math.pow(10, minLog + ratio * (maxLog - minLog)));
+}
+
+export function yToDb(y: number, height: number, padY = 18): number {
+  const usable = Math.max(1, height - padY * 2);
+  const ratio = Math.min(1, Math.max(0, (y - padY) / usable));
+  const raw = 18 - ratio * 36;
+  return Math.round(raw * 2) / 2;
+}
+
+export function estimatePeakGainDb(config: DspConfig, sampleRateHz = 48000): number {
+  if (!config.enabled) return 0;
+  let maxPeq = 0;
+  if (config.peq_enabled) {
+    const minLog = Math.log10(20);
+    const maxLog = Math.log10(20000);
+    for (let i = 0; i <= 80; i++) {
+      const f = Math.pow(10, minLog + (i / 80) * (maxLog - minLog));
+      const db = computeTotalResponseDb(config, f, sampleRateHz);
+      if (db > maxPeq) maxPeq = db;
+    }
+  }
+  return maxPeq + config.preamp_db + config.headroom_db;
+}
+
 export function buildResponseSvgPaths(
   config: DspConfig,
   width: number,
   height: number,
   sampleRateHz = 48000,
+  padX = 28,
+  padY = 18,
 ): { linePath: string; areaPath: string; zeroY: number } {
   const steps = 120;
   const minLog = Math.log10(20);
   const maxLog = Math.log10(20000);
-  const zeroY = dbToY(0, height);
+  const zeroY = dbToY(0, height, padY);
   const pts: [number, number][] = [];
 
   for (let i = 0; i <= steps; i++) {
     const logF = minLog + (i / steps) * (maxLog - minLog);
     const freq = Math.pow(10, logF);
     const db = computeTotalResponseDb(config, freq, sampleRateHz);
-    pts.push([freqToX(freq, width), dbToY(db, height)]);
+    pts.push([freqToX(freq, width, padX), dbToY(db, height, padY)]);
   }
 
   const linePath = pts
