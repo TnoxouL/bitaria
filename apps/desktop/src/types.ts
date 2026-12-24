@@ -141,6 +141,7 @@ export interface SignalPathSnapshot {
   external_host_connected: boolean;
   stream_generation: number;
   dsp?: DspSignalSummary;
+  host_diagnostic?: string | null;
 }
 
 export interface AuthSessionStatus {

@@ -152,6 +152,7 @@ pub struct DualModeAudioOutput<T, F> {
     fallback_configured: bool,
     current_format: Option<AuthoritativeStreamFormat>,
     last_host_state: Option<WireSignalPathState>,
+    last_host_error: Option<String>,
     active_generation: u64,
     is_paused: bool,
     consecutive_zero_writes: u32,
@@ -177,6 +178,7 @@ where
             fallback_configured: false,
             current_format: None,
             last_host_state: None,
+            last_host_error: None,
             active_generation: 0,
             is_paused: false,
             consecutive_zero_writes: 0,
@@ -302,18 +304,21 @@ where
         self.last_probe_instant = Some(Instant::now());
 
         if !self.transport.is_connected() {
-            if self.connect_and_handshake().is_err() {
+            if let Err(err) = self.connect_and_handshake() {
+                self.last_host_error = Some(err.to_string());
                 self.last_host_state = None;
                 return Ok(None);
             }
             match self.query_host_signal_path() {
                 Ok(initial_state) => {
+                    self.last_host_error = None;
                     if initial_state.operating_mode == WireOperatingMode::GamingBypass {
                         self.last_host_state = Some(initial_state);
                         return Ok(None);
                     }
                 }
-                Err(_) => {
+                Err(err) => {
+                    self.last_host_error = Some(err.to_string());
                     self.transport.disconnect();
                     self.last_host_state = None;
                     return Ok(None);
@@ -323,13 +328,15 @@ where
             let state = match self.query_host_signal_path() {
                 Ok(s) => s,
                 Err(_) => {
-                    if self.connect_and_handshake().is_err() {
+                    if let Err(err) = self.connect_and_handshake() {
+                        self.last_host_error = Some(err.to_string());
                         self.last_host_state = None;
                         return Ok(None);
                     }
                     match self.query_host_signal_path() {
                         Ok(s) => s,
-                        Err(_) => {
+                        Err(err) => {
+                            self.last_host_error = Some(err.to_string());
                             self.transport.disconnect();
                             self.last_host_state = None;
                             return Ok(None);
@@ -337,6 +344,7 @@ where
                     }
                 }
             };
+            self.last_host_error = None;
             if state.operating_mode == WireOperatingMode::GamingBypass {
                 if self.active_route == ActiveOutputRoute::ExternalHost {
                     self.quiesce_host_before_gaming_bypass();
@@ -349,7 +357,8 @@ where
         let wire_format = WireStreamFormat::from_authoritative(format);
         let generation = match self.transport.reset_ring_generation(wire_format) {
             Ok(next_gen) => next_gen,
-            Err(_) => {
+            Err(err) => {
+                self.last_host_error = Some(err.to_string());
                 self.transport.disconnect();
                 self.last_host_state = None;
                 return Ok(None);
@@ -362,7 +371,8 @@ where
         };
         let response = match self.transport.send_control(&request) {
             Ok(resp) => resp,
-            Err(_) => {
+            Err(err) => {
+                self.last_host_error = Some(err.to_string());
                 self.transport.disconnect();
                 self.last_host_state = None;
                 return Ok(None);
@@ -370,7 +380,8 @@ where
         };
         let mut state = match self.expect_signal_path_response(response) {
             Ok(s) => s,
-            Err(_) => {
+            Err(err) => {
+                self.last_host_error = Some(err.to_string());
                 self.transport.disconnect();
                 self.last_host_state = None;
                 return Ok(None);
@@ -407,6 +418,7 @@ where
         } else {
             generation
         };
+        self.last_host_error = None;
         self.last_host_state = Some(state.clone());
         Ok(Some(state))
     }
@@ -518,12 +530,16 @@ where
             return;
         }
 
-        if !self.transport.is_connected() && self.connect_and_handshake().is_err() {
+        if !self.transport.is_connected()
+            && let Err(err) = self.connect_and_handshake()
+        {
+            self.last_host_error = Some(err.to_string());
             self.last_host_state = None;
             return;
         }
         match self.query_host_signal_path() {
             Ok(state) if state.operating_mode != WireOperatingMode::GamingBypass => {
+                self.last_host_error = None;
                 self.active_route = ActiveOutputRoute::ExternalHost;
                 self.consecutive_zero_writes = 0;
                 if state.generation != 0 {
@@ -532,9 +548,11 @@ where
                 self.last_host_state = Some(state);
             }
             Ok(state) => {
+                self.last_host_error = None;
                 self.last_host_state = Some(state);
             }
-            Err(_) => {
+            Err(err) => {
+                self.last_host_error = Some(err.to_string());
                 self.transport.disconnect();
                 self.last_host_state = None;
             }
@@ -595,6 +613,11 @@ where
             host_state,
             external_host_connected,
             stream_generation: self.active_generation,
+            host_diagnostic: if external_host_connected {
+                None
+            } else {
+                self.last_host_error.clone()
+            },
             ..Default::default()
         }
     }

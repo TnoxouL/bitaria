@@ -168,6 +168,8 @@ pub struct SignalPathSnapshot {
     pub stream_generation: u64,
     #[serde(default)]
     pub dsp: DspSignalSummary,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_diagnostic: Option<String>,
 }
 
 impl Default for SignalPathSnapshot {
@@ -182,6 +184,7 @@ impl Default for SignalPathSnapshot {
             external_host_connected: false,
             stream_generation: 0,
             dsp: DspSignalSummary::default(),
+            host_diagnostic: None,
         }
     }
 }

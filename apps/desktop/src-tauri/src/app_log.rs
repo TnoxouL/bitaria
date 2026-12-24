@@ -152,12 +152,21 @@ pub fn log_core_event(evt: &CoreEvent) {
                     )
                 })
                 .unwrap_or_else(|| "unknown".to_string());
+            let diag = if !signal_path.external_host_connected {
+                signal_path
+                    .host_diagnostic
+                    .as_deref()
+                    .map(|reason| format!(" reason={reason}"))
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
             write_log(
                 "INFO",
                 "playback",
                 &format!(
-                    "track_changed={} fmt={} direct={}",
-                    desc, fmt_str, signal_path.external_host_connected
+                    "track_changed={} fmt={} direct={}{}",
+                    desc, fmt_str, signal_path.external_host_connected, diag
                 ),
             );
         }
