@@ -8,7 +8,7 @@ Unicode True
   !define EMBED_DACLOCK "1"
 !endif
 !ifndef APP_VERSION
-  !define APP_VERSION "0.4.2"
+  !define APP_VERSION "0.4.3"
 !endif
 !ifndef DACLOCK_VERSION
   !define DACLOCK_VERSION "0.2.1"
