@@ -85,7 +85,12 @@ cp -f \
   "${ROOT_DIR}/apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bitaria.exe" \
   "${OUT_DIR}/bitaria.exe"
 
-echo "[4/4] Staging LGPL compliance notice and optional ffmpeg.exe..."
+echo "[4/4] Staging LGPL compliance notice, bundled L1 skins, and optional ffmpeg.exe..."
+rm -rf "${OUT_DIR}/bundled-skins"
+if [[ -d "${ROOT_DIR}/plugins/skins" ]]; then
+  mkdir -p "${OUT_DIR}/bundled-skins"
+  cp -rf "${ROOT_DIR}/plugins/skins/." "${OUT_DIR}/bundled-skins/"
+fi
 cp -f \
   "${ROOT_DIR}/docs/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" \
   "${OUT_DIR}/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"

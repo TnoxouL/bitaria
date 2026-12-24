@@ -69,7 +69,8 @@ mkdir -p \
   "${DEB_DIR}/usr/share/icons/hicolor/128x128/apps" \
   "${DEB_DIR}/usr/share/doc/bitaria" \
   "${DEB_DIR}/usr/share/bitaria/bundled-providers/netease" \
-  "${DEB_DIR}/usr/share/bitaria/bundled-providers/qqmusic"
+  "${DEB_DIR}/usr/share/bitaria/bundled-providers/qqmusic" \
+  "${DEB_DIR}/usr/share/bitaria/bundled-skins"
 
 install -m 755 "${BIN_PATH}" "${DEB_DIR}/usr/bin/bitaria"
 install -m 755 "${BUNDLED_DIR}/netease/bitaria-ncm-bridge" \
@@ -80,6 +81,7 @@ install -m 644 "${BUNDLED_DIR}/qqmusic/qqmusic-provider.js" \
   "${DEB_DIR}/usr/share/bitaria/bundled-providers/qqmusic/qqmusic-provider.js"
 install -m 644 "${BUNDLED_DIR}/qqmusic/manifest.json" \
   "${DEB_DIR}/usr/share/bitaria/bundled-providers/qqmusic/manifest.json"
+cp -rf "${ROOT_DIR}/plugins/skins/." "${DEB_DIR}/usr/share/bitaria/bundled-skins/"
 install -m 644 "${ICON_PNG}" "${DEB_DIR}/usr/share/icons/hicolor/128x128/apps/bitaria.png"
 install -m 644 "${ROOT_DIR}/LICENSE" "${DEB_DIR}/usr/share/doc/bitaria/LICENSE"
 install -m 644 \
@@ -120,7 +122,8 @@ mkdir -p \
   "${APPDIR}/usr/share/applications" \
   "${APPDIR}/usr/share/icons/hicolor/128x128/apps" \
   "${APPDIR}/usr/share/bitaria/bundled-providers/netease" \
-  "${APPDIR}/usr/share/bitaria/bundled-providers/qqmusic"
+  "${APPDIR}/usr/share/bitaria/bundled-providers/qqmusic" \
+  "${APPDIR}/usr/share/bitaria/bundled-skins"
 
 install -m 755 "${BIN_PATH}" "${APPDIR}/usr/bin/bitaria"
 install -m 755 "${BUNDLED_DIR}/netease/bitaria-ncm-bridge" \
@@ -131,6 +134,7 @@ install -m 644 "${BUNDLED_DIR}/qqmusic/qqmusic-provider.js" \
   "${APPDIR}/usr/share/bitaria/bundled-providers/qqmusic/qqmusic-provider.js"
 install -m 644 "${BUNDLED_DIR}/qqmusic/manifest.json" \
   "${APPDIR}/usr/share/bitaria/bundled-providers/qqmusic/manifest.json"
+cp -rf "${ROOT_DIR}/plugins/skins/." "${APPDIR}/usr/share/bitaria/bundled-skins/"
 install -m 644 "${ICON_PNG}" "${APPDIR}/bitaria.png"
 install -m 644 "${ICON_PNG}" "${APPDIR}/usr/share/icons/hicolor/128x128/apps/bitaria.png"
 install -m 644 "${DEB_DIR}/usr/share/applications/bitaria.desktop" "${APPDIR}/bitaria.desktop"
@@ -177,6 +181,10 @@ contents:
       mode: 0644
   - src: ${BUNDLED_DIR}/qqmusic/manifest.json
     dst: /usr/share/bitaria/bundled-providers/qqmusic/manifest.json
+    file_info:
+      mode: 0644
+  - src: ${ROOT_DIR}/plugins/skins/
+    dst: /usr/share/bitaria/bundled-skins/
     file_info:
       mode: 0644
   - src: ${ICON_PNG}

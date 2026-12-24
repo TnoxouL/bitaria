@@ -54,6 +54,10 @@ fi
 cp -f "${ROOT_DIR}/dist/BitAria-Portable/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" "${STAGE_DIR}/"
 cp -f "${ROOT_DIR}/LICENSE" "${STAGE_DIR}/LICENSE"
 cp -f "${DACLOCK_SETUP}" "${STAGE_DIR}/daclock/DacLock-setup.exe"
+if [[ -d "${ROOT_DIR}/plugins/skins" ]]; then
+  mkdir -p "${STAGE_DIR}/bundled-skins"
+  cp -rf "${ROOT_DIR}/plugins/skins/." "${STAGE_DIR}/bundled-skins/"
+fi
 
 makensis \
   -DAPP_VERSION="${APP_VERSION}" \

@@ -52,6 +52,7 @@ jobs:
           ./scripts/build-linux.sh "${VERSION}"
           ./scripts/build-provider-netease.sh "${VERSION}" linux-x64
           ./scripts/build-provider-qqmusic.sh "${VERSION}"
+          ./scripts/build-skins.sh "${VERSION}"
       - uses: actions/upload-artifact@v4
         with:
           name: bitaria-linux-artifacts
@@ -61,6 +62,7 @@ jobs:
             dist/release/*.pkg.tar.zst
             dist/release/*.AppImage
             dist/release/providers/*.zip
+            dist/release/skins/*.zip
 
   windows:
     runs-on: windows-latest
@@ -119,6 +121,8 @@ jobs:
           }
           EOF
           cp -f apps/desktop/src-tauri/target/release/bitaria.exe dist/BitAria-Portable/bitaria.exe
+          mkdir -p dist/BitAria-Portable/bundled-skins
+          cp -rf plugins/skins/. dist/BitAria-Portable/bundled-skins/
           cp -f LICENSE dist/BitAria-Portable/LICENSE
           cp -f docs/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt dist/BitAria-Portable/
           powershell.exe -NoProfile -Command \
@@ -145,10 +149,11 @@ jobs:
           }
           $stage = Join-Path $PWD "dist\installer-stage"
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
-          New-Item -ItemType Directory -Force -Path "$stage\daclock", "$stage\bundled-providers\netease", "$stage\bundled-providers\qqmusic", "dist\release" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage\daclock", "$stage\bundled-providers\netease", "$stage\bundled-providers\qqmusic", "$stage\bundled-skins", "dist\release" | Out-Null
           Copy-Item -Force "dist\BitAria-Portable\bitaria.exe" "$stage\bitaria.exe"
           Copy-Item -Force "dist\BitAria-Portable\bundled-providers\netease\*" "$stage\bundled-providers\netease\"
           Copy-Item -Force "dist\BitAria-Portable\bundled-providers\qqmusic\*" "$stage\bundled-providers\qqmusic\"
+          Copy-Item -Recurse -Force "plugins\skins\*" "$stage\bundled-skins\"
           Copy-Item -Force "dist\BitAria-Portable\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" "$stage\"
           Copy-Item -Force "LICENSE" "$stage\LICENSE"
           $embedDaclock = "0"
