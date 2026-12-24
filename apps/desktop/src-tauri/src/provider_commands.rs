@@ -527,3 +527,85 @@ pub async fn uninstall_skin_package(skin_id: String) -> Result<Vec<InstalledSkin
     .await
     .map_err(|err| format!("卸载皮肤包任务异常：{err}"))?
 }
+
+fn download_https_to_temp(
+    download_url: &str,
+    default_ext: &str,
+    max_bytes: u64,
+) -> Result<PathBuf, String> {
+    let trimmed = download_url.trim();
+    if !trimmed.starts_with("https://") {
+        return Err("仅允许通过 HTTPS 链接在线下载插件包".to_string());
+    }
+    let clean_path = trimmed.split('?').next().unwrap_or(trimmed);
+    let ext = if clean_path.to_ascii_lowercase().ends_with(".zip") {
+        "zip"
+    } else if clean_path.to_ascii_lowercase().ends_with(".json") {
+        "json"
+    } else if clean_path.to_ascii_lowercase().ends_with(".js") {
+        "js"
+    } else if clean_path.to_ascii_lowercase().ends_with(".exe") {
+        "exe"
+    } else {
+        default_ext
+    };
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(30))
+        .build();
+    let resp = agent
+        .get(trimmed)
+        .set("User-Agent", "BitAria-Desktop/0.5.0")
+        .call()
+        .map_err(|err| format!("在线下载插件包失败：{err}"))?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_path = std::env::temp_dir().join(format!("bitaria-dl-{stamp}.{ext}"));
+    let mut out = fs::File::create(&tmp_path).map_err(|err| format!("创建临时文件失败：{err}"))?;
+    let mut reader = std::io::Read::take(resp.into_reader(), max_bytes + 1);
+    let written = std::io::copy(&mut reader, &mut out)
+        .map_err(|err| format!("保存下载数据失败：{err}"))?;
+    if written > max_bytes {
+        let _ = fs::remove_file(&tmp_path);
+        return Err("插件包体积超过安全限制".to_string());
+    }
+    Ok(tmp_path)
+}
+
+#[tauri::command]
+pub async fn install_provider_package_from_url(
+    state: State<'_, AppState>,
+    provider_id: String,
+    download_url: String,
+) -> Result<Vec<AudioProviderStatus>, String> {
+    let url_owned = download_url.clone();
+    let tmp_path = tauri::async_runtime::spawn_blocking(move || {
+        download_https_to_temp(&url_owned, "zip", 64 * 1024 * 1024)
+    })
+    .await
+    .map_err(|err| format!("下载任务异常：{err}"))??;
+    let res = install_provider_package(
+        state,
+        provider_id,
+        tmp_path.to_string_lossy().into_owned(),
+    )
+    .await;
+    let _ = fs::remove_file(&tmp_path);
+    res
+}
+
+#[tauri::command]
+pub async fn install_skin_package_from_url(
+    download_url: String,
+) -> Result<Vec<InstalledSkinPackage>, String> {
+    let url_owned = download_url.clone();
+    let tmp_path = tauri::async_runtime::spawn_blocking(move || {
+        download_https_to_temp(&url_owned, "zip", 16 * 1024 * 1024)
+    })
+    .await
+    .map_err(|err| format!("下载任务异常：{err}"))??;
+    let res = install_skin_package(tmp_path.to_string_lossy().into_owned()).await;
+    let _ = fs::remove_file(&tmp_path);
+    res
+}

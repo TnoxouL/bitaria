@@ -96,6 +96,7 @@ export interface PluginManagerValue {
   importThemeManifestJson: (jsonText: string) => { ok: boolean; message: string };
   removeCustomTheme: (id: string) => void;
   installDiskSkinPackage: () => Promise<{ ok: boolean; message: string }>;
+  installDiskSkinFromUrl: (downloadUrl: string) => Promise<{ ok: boolean; message: string }>;
   uninstallDiskSkinPackage: (skinId: string) => Promise<void>;
   refreshDiskSkins: () => Promise<void>;
   slotPlugins: SlotPluginDefinition[];
@@ -437,6 +438,19 @@ export function BitAriaPluginProvider({
     }
   }, []);
 
+  const installDiskSkinFromUrl = useCallback(
+    async (downloadUrl: string): Promise<{ ok: boolean; message: string }> => {
+      try {
+        const pkgs = await bitariaApi.installSkinPackageFromUrl(downloadUrl);
+        setDiskSkins(pkgs.map(convertInstalledSkinPackage));
+        return { ok: true, message: "已在线下载并安装外置皮肤包" };
+      } catch (err) {
+        return { ok: false, message: `在线安装皮肤包失败：${String(err)}` };
+      }
+    },
+    [],
+  );
+
   const uninstallDiskSkinPackage = useCallback(
     async (skinId: string) => {
       const pkgs = await bitariaApi.uninstallSkinPackage(skinId);
@@ -541,6 +555,7 @@ export function BitAriaPluginProvider({
       importThemeManifestJson,
       removeCustomTheme,
       installDiskSkinPackage,
+      installDiskSkinFromUrl,
       uninstallDiskSkinPackage,
       refreshDiskSkins,
       slotPlugins,
@@ -566,6 +581,7 @@ export function BitAriaPluginProvider({
       importThemeManifestJson,
       removeCustomTheme,
       installDiskSkinPackage,
+      installDiskSkinFromUrl,
       uninstallDiskSkinPackage,
       refreshDiskSkins,
       slotPlugins,

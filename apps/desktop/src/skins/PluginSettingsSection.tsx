@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Download, FolderInput, Globe, RefreshCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { bitariaApi } from "../api";
 import { AccentColorRow } from "../components/settings/AccentColorRow";
 import { CustomToggle } from "../components/UiControls";
 import { usePluginManager } from "../plugins/registry";
@@ -94,6 +95,20 @@ function themeGradient(bg?: string, elev?: string, accent?: string): string {
   return `linear-gradient(135deg,${bg ?? "#111318"} 0%,${elev ?? "#1e293b"} 55%,${accent ?? "#38bdf8"} 100%)`;
 }
 
+function resolvePlatformDownloadUrl(m: PluginManifestV1): string | null {
+  if (m.downloads) {
+    const ua = navigator.userAgent.toLowerCase();
+    const key = ua.includes("win")
+      ? "windows-x64"
+      : ua.includes("mac")
+        ? "macos-arm64"
+        : "linux-x64";
+    if (m.downloads[key]) return m.downloads[key];
+    if (m.downloads.noarch) return m.downloads.noarch;
+  }
+  return m.downloadUrl ?? null;
+}
+
 export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) {
   const mgr = usePluginManager();
   const [scope, setScope] = useState<ScopeTab>("all");
@@ -102,6 +117,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
   const [sources, setSources] = useState<PluginSourceEntry[]>(loadPluginSources);
   const [catalog, setCatalog] = useState<StoreCatalogItem[]>(FALLBACK_CATALOG);
   const [loading, setLoading] = useState(false);
+  const [installingId, setInstallingId] = useState<string | null>(null);
   const [reloadPrompt, setReloadPrompt] = useState<string | null>(null);
   const [configuringId, setConfiguringId] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -222,7 +238,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     }
 
     for (const item of catalog) {
-      if (installedIds.has(item.manifest.id) || item.manifest.kind === "theme") continue;
+      if (installedIds.has(item.manifest.id)) continue;
       const m = item.manifest;
       cards.push({
         id: m.id,
@@ -230,7 +246,8 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         author: m.author,
         version: m.version,
         oneLine: m.description,
-        level: "L1",
+        level: m.kind === "provider" ? "L3" : "L1",
+        cardKind: m.kind === "theme" ? "skin" : undefined,
         installed: false,
         active: false,
         hasConfig: false,
@@ -585,17 +602,38 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                     {!card.installed && card.storeManifest && (
                       <button
                         type="button"
+                        disabled={installingId === card.id}
                         onClick={() => {
-                          const res = mgr.importThemeManifestJson(JSON.stringify(card.storeManifest));
-                          onNotice(res.message);
+                          const manifest = card.storeManifest!;
+                          const remoteUrl = resolvePlatformDownloadUrl(manifest);
+                          if (manifest.kind === "provider" && manifest.providerId && remoteUrl) {
+                            setInstallingId(card.id);
+                            void bitariaApi
+                              .installProviderPackageFromUrl(manifest.providerId, remoteUrl)
+                              .then(() => {
+                                window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+                                onNotice(`已在线下载并安装声源「${manifest.name}」`);
+                              })
+                              .catch((err) => onNotice(`在线安装声源失败：${String(err)}`))
+                              .finally(() => setInstallingId(null));
+                          } else if (manifest.kind === "theme" && remoteUrl) {
+                            setInstallingId(card.id);
+                            void mgr
+                              .installDiskSkinFromUrl(remoteUrl)
+                              .then((res) => onNotice(res.message))
+                              .finally(() => setInstallingId(null));
+                          } else {
+                            const res = mgr.importThemeManifestJson(JSON.stringify(manifest));
+                            onNotice(res.message);
+                          }
                         }}
                         className={
-                          "ba-btn flex items-center gap-1 rounded-full bg-sky-600 px-3.5 py-1.5 " +
-                          "text-xs font-medium text-white hover:bg-sky-500"
+                          "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-sky-600 px-3.5 py-1.5 " +
+                          "text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
                         }
                       >
                         <Download className="h-3.5 w-3.5" />
-                        <span>安装</span>
+                        <span>{installingId === card.id ? "下载中..." : "安装"}</span>
                       </button>
                     )}
                   </div>

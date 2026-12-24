@@ -366,6 +366,13 @@ export const bitariaApi = {
   pickSkinPackageFile: (): Promise<string | null> => invoke("pick_skin_package_file"),
   installSkinPackage: (sourcePath: string): Promise<InstalledSkinPackage[]> =>
     invoke("install_skin_package", { sourcePath }),
+  installSkinPackageFromUrl: (downloadUrl: string): Promise<InstalledSkinPackage[]> =>
+    invoke("install_skin_package_from_url", { downloadUrl }),
   uninstallSkinPackage: (skinId: string): Promise<InstalledSkinPackage[]> =>
     invoke("uninstall_skin_package", { skinId }),
+  installProviderPackageFromUrl: (
+    providerId: string,
+    downloadUrl: string,
+  ): Promise<AudioProviderStatus[]> =>
+    invoke("install_provider_package_from_url", { providerId, downloadUrl }),
 };

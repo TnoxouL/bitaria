@@ -58,9 +58,12 @@ export interface PluginManifestV1 {
   name: string;
   version: string;
   apiVersion: typeof PLUGIN_API_VERSION;
-  kind: "theme" | "slot";
+  kind: "theme" | "slot" | "provider";
   author: string;
   description: string;
+  providerId?: string;
+  downloadUrl?: string;
+  downloads?: Record<string, string>;
   slots?: PluginSlotName[];
   colorScheme?: PluginColorScheme;
   tokens?: Partial<ThemeTokens>;
