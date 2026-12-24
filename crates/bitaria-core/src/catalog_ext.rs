@@ -12,15 +12,19 @@ use crate::queue::CoreEvent;
 
 impl BitAriaCore {
     pub fn track_like(&self, id: &str, like: bool) -> Result<(), CoreError> {
-        Ok(self.inner.provider.track_like(id, like)?)
+        Ok(self.inner.registry.primary()?.track_like(id, like)?)
     }
 
     pub fn liked_ids(&self, uid: Option<&str>) -> Result<Vec<String>, CoreError> {
-        Ok(self.inner.provider.liked_ids(uid)?)
+        Ok(self.inner.registry.primary()?.liked_ids(uid)?)
     }
 
     pub fn playlist_subscribe(&self, id: &str, subscribe: bool) -> Result<(), CoreError> {
-        Ok(self.inner.provider.playlist_subscribe(id, subscribe)?)
+        Ok(self
+            .inner
+            .registry
+            .primary()?
+            .playlist_subscribe(id, subscribe)?)
     }
 
     pub fn intelligence_list(
@@ -87,15 +91,15 @@ impl BitAriaCore {
     }
 
     pub fn artist_detail(&self, id: &str, limit: u32) -> Result<ArtistDetail, CoreError> {
-        Ok(self.inner.provider.artist_detail(id, limit)?)
+        Ok(self.inner.registry.primary()?.artist_detail(id, limit)?)
     }
 
     pub fn album_detail(&self, id: &str) -> Result<AlbumDetail, CoreError> {
-        Ok(self.inner.provider.album_detail(id)?)
+        Ok(self.inner.registry.primary()?.album_detail(id)?)
     }
 
     pub fn recent_tracks(&self, limit: u32) -> Result<Vec<TrackSummary>, CoreError> {
-        Ok(self.inner.provider.recent_tracks(limit)?)
+        Ok(self.inner.registry.primary()?.recent_tracks(limit)?)
     }
 
     pub fn subscribed_podcasts(
@@ -103,17 +107,18 @@ impl BitAriaCore {
         limit: u32,
         offset: u32,
     ) -> Result<Vec<PlaylistSummary>, CoreError> {
-        Ok(self.inner.provider.subscribed_podcasts(limit, offset)?)
+        Ok(self
+            .inner
+            .registry
+            .primary()?
+            .subscribed_podcasts(limit, offset)?)
     }
 
     pub fn personal_roaming(&self) -> Result<Vec<TrackSummary>, CoreError> {
         let Ok(primary) = self.inner.registry.primary() else {
             return Ok(Vec::new());
         };
-        if primary.provider_id() == bitaria_provider::NETEASE_PROVIDER_ID {
-            return Ok(self.inner.provider.personal_roaming()?);
-        }
-        Ok(primary.personal_fm()?)
+        Ok(primary.personal_roaming()?)
     }
 
     pub fn comment_list(
@@ -125,7 +130,10 @@ impl BitAriaCore {
         page_size: u32,
         cursor: Option<&str>,
     ) -> Result<CommentPage, CoreError> {
-        Ok(self.inner.provider.comment_list(
+        let Some(pid) = self.first_provider_with_capability(|c| c.comments) else {
+            return Err(CoreError::Storage("当前未启用支持评论区的音源插件".to_string()));
+        };
+        Ok(self.inner.registry.get(&pid)?.comment_list(
             resource_type,
             resource_id,
             sort,
@@ -143,7 +151,10 @@ impl BitAriaCore {
         limit: u32,
         time_ms: i64,
     ) -> Result<CommentFloorPage, CoreError> {
-        Ok(self.inner.provider.comment_floor(
+        let Some(pid) = self.first_provider_with_capability(|c| c.comments) else {
+            return Err(CoreError::Storage("当前未启用支持评论区的音源插件".to_string()));
+        };
+        Ok(self.inner.registry.get(&pid)?.comment_floor(
             resource_type,
             resource_id,
             parent_comment_id,
@@ -153,11 +164,15 @@ impl BitAriaCore {
     }
 
     pub fn track_qualities(&self, id: &str) -> Result<Vec<TrackQualityOption>, CoreError> {
-        Ok(self.inner.provider.track_qualities(id)?)
+        Ok(self.inner.registry.primary()?.track_qualities(id)?)
     }
 
     pub fn playlist_create(&self, name: &str, privacy: bool) -> Result<PlaylistSummary, CoreError> {
-        Ok(self.inner.provider.playlist_create(name, privacy)?)
+        Ok(self
+            .inner
+            .registry
+            .primary()?
+            .playlist_create(name, privacy)?)
     }
 
     pub fn playlist_update(
@@ -166,11 +181,15 @@ impl BitAriaCore {
         name: &str,
         description: Option<&str>,
     ) -> Result<(), CoreError> {
-        Ok(self.inner.provider.playlist_update(id, name, description)?)
+        Ok(self
+            .inner
+            .registry
+            .primary()?
+            .playlist_update(id, name, description)?)
     }
 
     pub fn playlist_delete(&self, id: &str) -> Result<(), CoreError> {
-        Ok(self.inner.provider.playlist_delete(id)?)
+        Ok(self.inner.registry.primary()?.playlist_delete(id)?)
     }
 
     pub fn playlist_tracks_modify(
@@ -181,7 +200,8 @@ impl BitAriaCore {
     ) -> Result<(), CoreError> {
         Ok(self
             .inner
-            .provider
+            .registry
+            .primary()?
             .playlist_tracks_modify(playlist_id, track_ids, add)?)
     }
 
@@ -194,39 +214,59 @@ impl BitAriaCore {
         let Ok(primary) = self.inner.registry.primary() else {
             return Ok(Vec::new());
         };
-        if primary.provider_id() == bitaria_provider::NETEASE_PROVIDER_ID {
-            return Ok(self
-                .inner
-                .provider
-                .personal_fm_mode(mode, sub_mode, limit)?);
-        }
-        Ok(primary.personal_fm()?)
+        Ok(primary.personal_fm_mode(mode, sub_mode, limit)?)
     }
 
     pub fn fm_trash(&self, id: &str) -> Result<(), CoreError> {
-        Ok(self.inner.provider.fm_trash(id)?)
+        Ok(self.inner.registry.primary()?.fm_trash(id)?)
     }
 
     pub fn listen_together_status(&self) -> Result<ListenTogetherStatus, CoreError> {
-        Ok(self.inner.provider.listen_together_status()?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.listen_together) else {
+            return Err(CoreError::Storage("当前未启用支持一起听的音源插件".to_string()));
+        };
+        let raw =
+            self.provider_invoke_extension(&pid, "listen_together_status", serde_json::json!({}))?;
+        serde_json::from_value(raw).map_err(|err| CoreError::Storage(err.to_string()))
     }
 
     pub fn listen_together_room_create(&self) -> Result<ListenTogetherRoomInfo, CoreError> {
-        Ok(self.inner.provider.listen_together_room_create()?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.listen_together) else {
+            return Err(CoreError::Storage("当前未启用支持一起听的音源插件".to_string()));
+        };
+        let raw = self.provider_invoke_extension(
+            &pid,
+            "listen_together_room_create",
+            serde_json::json!({}),
+        )?;
+        serde_json::from_value(raw).map_err(|err| CoreError::Storage(err.to_string()))
     }
 
     pub fn listen_together_room_check(
         &self,
         room_id: &str,
     ) -> Result<ListenTogetherRoomInfo, CoreError> {
-        Ok(self.inner.provider.listen_together_room_check(room_id)?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.listen_together) else {
+            return Err(CoreError::Storage("当前未启用支持一起听的音源插件".to_string()));
+        };
+        let raw = self.provider_invoke_extension(
+            &pid,
+            "listen_together_room_check",
+            serde_json::json!({ "room_id": room_id }),
+        )?;
+        serde_json::from_value(raw).map_err(|err| CoreError::Storage(err.to_string()))
     }
 
     pub fn listen_together_accept(&self, room_id: &str, inviter_id: &str) -> Result<(), CoreError> {
-        Ok(self
-            .inner
-            .provider
-            .listen_together_accept(room_id, inviter_id)?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.listen_together) else {
+            return Err(CoreError::Storage("当前未启用支持一起听的音源插件".to_string()));
+        };
+        let _ = self.provider_invoke_extension(
+            &pid,
+            "listen_together_accept",
+            serde_json::json!({ "room_id": room_id, "inviter_id": inviter_id }),
+        )?;
+        Ok(())
     }
 
     pub fn listen_together_heartbeat(
@@ -236,12 +276,20 @@ impl BitAriaCore {
         play_status: &str,
         progress_ms: u64,
     ) -> Result<(), CoreError> {
-        Ok(self.inner.provider.listen_together_heartbeat(
-            room_id,
-            song_id,
-            play_status,
-            progress_ms,
-        )?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.listen_together) else {
+            return Err(CoreError::Storage("当前未启用支持一起听的音源插件".to_string()));
+        };
+        let _ = self.provider_invoke_extension(
+            &pid,
+            "listen_together_heartbeat",
+            serde_json::json!({
+                "room_id": room_id,
+                "song_id": song_id,
+                "play_status": play_status,
+                "progress_ms": progress_ms,
+            }),
+        )?;
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -255,15 +303,23 @@ impl BitAriaCore {
         target_song_id: &str,
         client_seq: &str,
     ) -> Result<(), CoreError> {
-        Ok(self.inner.provider.listen_together_play_command(
-            room_id,
-            command_type,
-            progress_ms,
-            play_status,
-            former_song_id,
-            target_song_id,
-            client_seq,
-        )?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.listen_together) else {
+            return Err(CoreError::Storage("当前未启用支持一起听的音源插件".to_string()));
+        };
+        let _ = self.provider_invoke_extension(
+            &pid,
+            "listen_together_play_command",
+            serde_json::json!({
+                "room_id": room_id,
+                "command_type": command_type,
+                "progress_ms": progress_ms,
+                "play_status": play_status,
+                "former_song_id": former_song_id,
+                "target_song_id": target_song_id,
+                "client_seq": client_seq,
+            }),
+        )?;
+        Ok(())
     }
 
     pub fn listen_together_sync_list_command(
@@ -275,28 +331,49 @@ impl BitAriaCore {
         display_list: &[String],
         random_list: &[String],
     ) -> Result<(), CoreError> {
-        Ok(self.inner.provider.listen_together_sync_list_command(
-            room_id,
-            command_type,
-            user_id,
-            version,
-            display_list,
-            random_list,
-        )?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.listen_together) else {
+            return Err(CoreError::Storage("当前未启用支持一起听的音源插件".to_string()));
+        };
+        let _ = self.provider_invoke_extension(
+            &pid,
+            "listen_together_sync_list_command",
+            serde_json::json!({
+                "room_id": room_id,
+                "command_type": command_type,
+                "user_id": user_id,
+                "version": version,
+                "display_list": display_list,
+                "random_list": random_list,
+            }),
+        )?;
+        Ok(())
     }
 
     pub fn listen_together_sync_playlist_get(
         &self,
         room_id: &str,
     ) -> Result<ListenTogetherSyncPlaylist, CoreError> {
-        Ok(self
-            .inner
-            .provider
-            .listen_together_sync_playlist_get(room_id)?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.listen_together) else {
+            return Err(CoreError::Storage("当前未启用支持一起听的音源插件".to_string()));
+        };
+        let raw = self.provider_invoke_extension(
+            &pid,
+            "listen_together_sync_playlist_get",
+            serde_json::json!({ "room_id": room_id }),
+        )?;
+        serde_json::from_value(raw).map_err(|err| CoreError::Storage(err.to_string()))
     }
 
     pub fn listen_together_end(&self, room_id: &str) -> Result<(), CoreError> {
-        Ok(self.inner.provider.listen_together_end(room_id)?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.listen_together) else {
+            return Err(CoreError::Storage("当前未启用支持一起听的音源插件".to_string()));
+        };
+        let _ = self.provider_invoke_extension(
+            &pid,
+            "listen_together_end",
+            serde_json::json!({ "room_id": room_id }),
+        )?;
+        Ok(())
     }
 
     pub fn cloud_upload(
@@ -306,10 +383,19 @@ impl BitAriaCore {
         artist: Option<&str>,
         album: Option<&str>,
     ) -> Result<serde_json::Value, CoreError> {
-        Ok(self
-            .inner
-            .provider
-            .cloud_upload(file_path, title, artist, album)?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.cloud_drive) else {
+            return Err(CoreError::Storage("当前未启用支持云盘上传的音源插件".to_string()));
+        };
+        self.provider_invoke_extension(
+            &pid,
+            "cloud_upload",
+            serde_json::json!({
+                "file_path": file_path,
+                "title": title,
+                "artist": artist,
+                "album": album,
+            }),
+        )
     }
 
     pub fn set_download_dir(&self, new_dir: &str) -> PlaybackSettings {

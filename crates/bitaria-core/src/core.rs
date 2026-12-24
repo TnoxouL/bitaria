@@ -506,25 +506,27 @@ impl BitAriaCore {
     }
 
     pub fn handshake(&self) -> Result<ProviderHandshake, CoreError> {
-        Ok(self.inner.provider.handshake()?)
+        Ok(self.inner.registry.primary()?.handshake()?)
     }
 
     pub fn import_cookies(&self, cookie_snapshot: &str) -> Result<(), CoreError> {
-        self.inner.provider.import_cookies(cookie_snapshot)?;
-        if let Ok(status) = self.inner.provider.auth_status() {
+        let primary = self.inner.registry.primary()?;
+        primary.import_cookies(cookie_snapshot)?;
+        if let Ok(status) = primary.auth_status() {
             self.inner.hub.publish(CoreEvent::AuthChanged { status });
         }
         Ok(())
     }
 
     pub fn qr_create(&self) -> Result<QrLoginTicket, CoreError> {
-        Ok(self.inner.provider.qr_create()?)
+        Ok(self.inner.registry.primary()?.qr_create()?)
     }
 
     pub fn qr_poll(&self, unikey: &str) -> Result<QrPollState, CoreError> {
-        let state = self.inner.provider.qr_poll(unikey)?;
+        let primary = self.inner.registry.primary()?;
+        let state = primary.qr_poll(unikey)?;
         if matches!(state, QrPollState::Authorized { .. })
-            && let Ok(status) = self.inner.provider.auth_status()
+            && let Ok(status) = primary.auth_status()
         {
             self.inner.hub.publish(CoreEvent::AuthChanged { status });
         }
@@ -532,15 +534,15 @@ impl BitAriaCore {
     }
 
     pub fn auth_status(&self) -> Result<AuthSessionStatus, CoreError> {
-        Ok(self.inner.provider.auth_status()?)
+        Ok(self.inner.registry.primary()?.auth_status()?)
     }
 
     pub fn auth_refresh(&self) -> Result<String, CoreError> {
-        Ok(self.inner.provider.auth_refresh()?)
+        Ok(self.inner.registry.primary()?.auth_refresh()?)
     }
 
     pub fn auth_logout(&self) -> Result<(), CoreError> {
-        self.inner.provider.auth_logout()?;
+        self.inner.registry.primary()?.auth_logout()?;
         self.inner.hub.publish(CoreEvent::AuthChanged {
             status: AuthSessionStatus {
                 logged_in: false,
@@ -566,9 +568,13 @@ impl BitAriaCore {
         resource_id: &str,
         content: &str,
     ) -> Result<serde_json::Value, CoreError> {
+        let Some(pid) = self.first_provider_with_capability(|c| c.comments) else {
+            return Err(CoreError::Storage("当前未启用支持评论区的音源插件".to_string()));
+        };
         Ok(self
             .inner
-            .provider
+            .registry
+            .get(&pid)?
             .comment_add(resource_type, resource_id, content)?)
     }
 
@@ -582,7 +588,8 @@ impl BitAriaCore {
         };
         Ok(self
             .inner
-            .provider
+            .registry
+            .primary()?
             .resolve_stream(track_id, tier, allow_unblock)?)
     }
 
@@ -651,7 +658,8 @@ impl BitAriaCore {
     ) -> Result<Vec<TrackSummary>, CoreError> {
         Ok(self
             .inner
-            .provider
+            .registry
+            .primary()?
             .podcast_episodes(radio_id, limit, offset)?)
     }
 
@@ -665,7 +673,7 @@ impl BitAriaCore {
         {
             return Ok(bundle);
         }
-        Ok(self.inner.provider.lyric(id, is_cloud)?)
+        Ok(self.inner.registry.primary()?.get_lyric(id, is_cloud)?)
     }
 
     pub fn scrobble(
