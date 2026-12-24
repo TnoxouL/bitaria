@@ -504,8 +504,14 @@ fn switches_rates_bit_exactly_and_preserves_rate_across_pause_resume_and_200ms_t
         .expect("failed loading 96k NCM");
 
     sink_handle.wait_for_frames_in_generation(2, 9_600, Duration::from_secs(5));
-
-    let playing_snap = controller.snapshot();
+    let pos_deadline = Instant::now() + Duration::from_millis(500);
+    let playing_snap = loop {
+        let snap = controller.snapshot();
+        if snap.position_ms >= 100 || Instant::now() >= pos_deadline {
+            break snap;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
     assert_eq!(playing_snap.phase, PlaybackPhase::Playing);
     assert_eq!(playing_snap.current_item, Some(item_2));
     assert_eq!(playing_snap.queue_index, Some(1));
