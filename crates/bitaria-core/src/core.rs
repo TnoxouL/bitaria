@@ -554,11 +554,10 @@ impl BitAriaCore {
     }
 
     pub fn daily_signin(&self) -> Result<serde_json::Value, CoreError> {
-        self.provider_invoke_extension(
-            bitaria_provider::NETEASE_PROVIDER_ID,
-            "daily_signin",
-            serde_json::json!({}),
-        )
+        let Some(pid) = self.first_provider_with_capability(|c| c.daily_signin) else {
+            return Err(CoreError::Storage("当前未启用支持每日签到的音源插件".to_string()));
+        };
+        self.provider_invoke_extension(&pid, "daily_signin", serde_json::json!({}))
     }
 
     pub fn comment_add(
@@ -628,7 +627,20 @@ impl BitAriaCore {
     }
 
     pub fn cloud_tracks(&self, limit: u32, offset: u32) -> Result<SearchPage, CoreError> {
-        Ok(self.inner.provider.cloud_tracks(limit, offset)?)
+        let Some(pid) = self.first_provider_with_capability(|c| c.cloud_drive) else {
+            return Ok(SearchPage {
+                tracks: Vec::new(),
+                playlists: Vec::new(),
+                total: 0,
+                has_more: false,
+            });
+        };
+        let raw = self.provider_invoke_extension(
+            &pid,
+            "cloud_tracks",
+            serde_json::json!({ "limit": limit, "offset": offset }),
+        )?;
+        serde_json::from_value(raw).map_err(|err| CoreError::Storage(err.to_string()))
     }
 
     pub fn podcast_episodes(

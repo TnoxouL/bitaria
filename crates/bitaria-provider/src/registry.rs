@@ -245,13 +245,55 @@ impl AudioSourceProvider for NeteaseProviderClient {
                 let page = NeteaseProviderClient::cloud_tracks(self, limit, offset)?;
                 serde_json::to_value(page).map_err(ProviderHostError::PayloadSerialize)
             }
+            "cloud_upload" => {
+                let file_path = params
+                    .get("file_path")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let title = params.get("title").and_then(|v| v.as_str());
+                let artist = params.get("artist").and_then(|v| v.as_str());
+                let album = params.get("album").and_then(|v| v.as_str());
+                NeteaseProviderClient::cloud_upload(self, file_path, title, artist, album)
+            }
             "personal_roaming" => {
                 let tracks = NeteaseProviderClient::personal_roaming(self)?;
+                serde_json::to_value(tracks).map_err(ProviderHostError::PayloadSerialize)
+            }
+            "intelligence_list" => {
+                let song_id = params
+                    .get("song_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let playlist_id = params
+                    .get("playlist_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let start_song_id = params.get("start_song_id").and_then(|v| v.as_str());
+                let count = params.get("count").and_then(|v| v.as_u64()).unwrap_or(50) as u32;
+                let tracks = NeteaseProviderClient::intelligence_list(
+                    self,
+                    song_id,
+                    playlist_id,
+                    start_song_id,
+                    count,
+                )?;
                 serde_json::to_value(tracks).map_err(ProviderHostError::PayloadSerialize)
             }
             "listen_together_status" => {
                 let status = NeteaseProviderClient::listen_together_status(self)?;
                 serde_json::to_value(status).map_err(ProviderHostError::PayloadSerialize)
+            }
+            "listen_together_room_create" => {
+                let info = NeteaseProviderClient::listen_together_room_create(self)?;
+                serde_json::to_value(info).map_err(ProviderHostError::PayloadSerialize)
+            }
+            "listen_together_end" => {
+                let room_id = params
+                    .get("room_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                NeteaseProviderClient::listen_together_end(self, room_id)?;
+                Ok(serde_json::json!({ "ok": true }))
             }
             _ => Err(ProviderHostError::UnsupportedCapability {
                 provider_id: self.provider_id().to_string(),

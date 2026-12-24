@@ -30,19 +30,23 @@ impl BitAriaCore {
         start_song_id: Option<&str>,
         count: u32,
     ) -> Result<Vec<TrackSummary>, CoreError> {
+        let Some(pid) = self.first_provider_with_capability(|c| c.heartbeat_mode) else {
+            return Err(CoreError::Storage("当前未启用支持心动模式的音源插件".to_string()));
+        };
+        let provider = self.inner.registry.get(&pid)?;
         let is_numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
         let resolved_pid = if is_numeric(playlist_id) {
             playlist_id.to_string()
         } else {
-            let list = self.inner.provider.user_playlists(None, 5, 0)?;
+            let list = provider.user_playlists(None, 5, 0)?;
             list.first()
                 .map(|p| p.id.clone())
-                .ok_or_else(|| CoreError::Storage("未找到网易云红心歌单".to_string()))?
+                .ok_or_else(|| CoreError::Storage("未找到支持心动模式的红心歌单".to_string()))?
         };
         let resolved_song = if is_numeric(song_id) {
             song_id.to_string()
         } else {
-            let detail = self.inner.provider.playlist_detail(&resolved_pid)?;
+            let detail = provider.playlist_detail(&resolved_pid)?;
             detail
                 .tracks
                 .iter()
@@ -55,12 +59,17 @@ impl BitAriaCore {
         let resolved_start = start_song_id
             .filter(|s| is_numeric(s))
             .unwrap_or(&resolved_song);
-        Ok(self.inner.provider.intelligence_list(
-            &resolved_song,
-            &resolved_pid,
-            Some(resolved_start),
-            count,
-        )?)
+        let raw = self.provider_invoke_extension(
+            &pid,
+            "intelligence_list",
+            serde_json::json!({
+                "song_id": resolved_song,
+                "playlist_id": resolved_pid,
+                "start_song_id": resolved_start,
+                "count": count,
+            }),
+        )?;
+        serde_json::from_value(raw).map_err(|err| CoreError::Storage(err.to_string()))
     }
 
     pub fn recommend_playlists(&self) -> Result<Vec<PlaylistSummary>, CoreError> {

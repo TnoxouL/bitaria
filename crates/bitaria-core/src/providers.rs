@@ -74,6 +74,15 @@ impl BitAriaCore {
         self.inner.registry.capabilities(provider_id)
     }
 
+    pub fn first_provider_with_capability<F>(&self, predicate: F) -> Option<String>
+    where
+        F: Fn(&ProviderCapabilities) -> bool,
+    {
+        self.ordered_provider_ids()
+            .into_iter()
+            .find(|pid| predicate(&self.inner.registry.capabilities(pid)))
+    }
+
     pub fn provider_invoke_extension(
         &self,
         provider_id: &str,
