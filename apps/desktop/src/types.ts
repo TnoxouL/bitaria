@@ -418,6 +418,8 @@ export interface AudioProviderStatus {
   provider_id: string;
   display_name: string;
   enabled: boolean;
+  installed?: boolean;
+  package_path?: string | null;
   is_primary: boolean;
   has_cookie: boolean;
   accent_color?: string;

@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { CheckCircle2, KeyRound, Loader2, LogOut, QrCode, RefreshCw } from "lucide-react";
+import {
+  CheckCircle2,
+  FolderInput,
+  KeyRound,
+  Loader2,
+  LogOut,
+  QrCode,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { bitariaApi } from "../api";
-import type { AuthSessionStatus } from "../types";
+import type { AudioProviderStatus, AuthSessionStatus } from "../types";
 
 interface ProviderAuthConfigPanelProps {
   providerId: string;
@@ -27,6 +36,8 @@ export function ProviderAuthConfigPanel({
   const [qrErrorText, setQrErrorText] = useState<string | null>(null);
   const [cookieInput, setCookieInput] = useState("");
   const [importing, setImporting] = useState(false);
+  const [pkgInfo, setPkgInfo] = useState<AudioProviderStatus | null>(null);
+  const [pkgBusy, setPkgBusy] = useState(false);
   const pollTimerRef = useRef<number | null>(null);
   const pollTokenRef = useRef<number>(0);
 
@@ -41,10 +52,12 @@ export function ProviderAuthConfigPanel({
   const refreshStatus = useCallback(async () => {
     setLoadingStatus(true);
     try {
-      const next = await bitariaApi.providerAuthStatus(providerId);
+      const [next, providers] = await Promise.all([
+        bitariaApi.providerAuthStatus(providerId).catch(() => null),
+        bitariaApi.listAudioProviders().catch(() => [] as AudioProviderStatus[]),
+      ]);
       setStatus(next);
-    } catch {
-      setStatus(null);
+      setPkgInfo(providers.find((p) => p.provider_id === providerId) ?? null);
     } finally {
       setLoadingStatus(false);
     }
@@ -152,6 +165,36 @@ export function ProviderAuthConfigPanel({
     }
   };
 
+  const handleInstallLocalPackage = async () => {
+    setPkgBusy(true);
+    try {
+      const picked = await bitariaApi.pickProviderPackageFile();
+      if (!picked) return;
+      await bitariaApi.installProviderPackage(providerId, picked);
+      onNotice(`已导入并启用 ${providerLabel} 声源引擎包`);
+      window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+      void refreshStatus();
+    } catch (err) {
+      onNotice(`导入声源包失败：${String(err)}`);
+    } finally {
+      setPkgBusy(false);
+    }
+  };
+
+  const handleUninstallPackage = async () => {
+    setPkgBusy(true);
+    try {
+      await bitariaApi.uninstallProviderPackage(providerId);
+      onNotice(`已卸载 ${providerLabel} 外置声源包`);
+      window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+      void refreshStatus();
+    } catch (err) {
+      onNotice(`卸载声源包失败：${String(err)}`);
+    } finally {
+      setPkgBusy(false);
+    }
+  };
+
   return (
     <section className="squircle-card surface-card space-y-4 p-5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -174,6 +217,52 @@ export function ProviderAuthConfigPanel({
           <span>刷新状态</span>
         </button>
       </div>
+
+      {pkgInfo && pkgInfo.package_path !== undefined && (
+        <div
+          className={
+            "flex flex-wrap items-center justify-between gap-2 rounded-xl border " +
+            "border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5 text-[11px]"
+          }
+        >
+          <div className="min-w-0 flex-1">
+            <span className="text-zinc-400">声源引擎包：</span>
+            <span className="font-mono text-zinc-200">
+              {pkgInfo.installed ? pkgInfo.package_path ?? "已安装" : "未安装（纯净本地模式）"}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              disabled={pkgBusy}
+              onClick={() => void handleInstallLocalPackage()}
+              className={
+                "ba-btn inline-flex cursor-pointer items-center gap-1 rounded-full " +
+                "bg-white/[0.07] px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.14] " +
+                "disabled:opacity-50"
+              }
+            >
+              <FolderInput className="h-3 w-3" />
+              <span>导入引擎包</span>
+            </button>
+            {pkgInfo.installed && (
+              <button
+                type="button"
+                disabled={pkgBusy}
+                onClick={() => void handleUninstallPackage()}
+                className={
+                  "ba-btn inline-flex cursor-pointer items-center gap-1 rounded-full " +
+                  "bg-rose-500/15 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/25 " +
+                  "disabled:opacity-50"
+                }
+              >
+                <Trash2 className="h-3 w-3" />
+                <span>卸载外置包</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div
         className={

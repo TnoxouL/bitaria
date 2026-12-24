@@ -37,6 +37,7 @@ BitAria 本体仅保留**纯本地高解析度音频播放引擎**与**统一的
    - `bitaria-core` 业务路径全部 34 处历史直连调用已清零，统一经 `ProviderRegistry`（按主音源或 `first_provider_with_capability`）路由；
    - 统一声源启停命令为 `set_audio_provider_enabled(provider_id, enabled, cookie)`，并由 `AudioProviderStatus` 下发 `accent_color` 与 `scan_hint` 元信息，消除 `AuthPanel` 等前端组件对具体平台 ID 的硬编码；
    - 将网易云每日云贝签到与黑胶 VIP 乐签完全移入 `official.provider-netease` 插件运行时及独立插件设置项，经由 `provider_invoke_extension("netease", "daily_signin", {})` 调用；
-   - 前端抽离共享 `useProviderCapabilities` Hook，首页主音源与心动模式、账号面板同步逻辑、以及播放舞台的一起听/评论入口全部按 `ProviderCapabilities` 动态渲染。
-2. **后续阶段（独立外置声源包）**：
-   - 将内置网易云桥接服务（`bitaria-ncm-bridge`）拆分为可独立安装、更新与卸载的外部声源插件包，与 QQ 音乐及其他第三方声源共享同一安装与生命周期管理。
+   - 前端抽离共享 `useProviderCapabilities` Hook，首页主音源与心动模式、账号面板同步逻辑、以及播放舞台的一起听/评论入口全部按 `ProviderCapabilities` 动态渲染；
+   - `BitAriaCore` 已将 `bitaria-ncm-bridge` 改造为可选懒加载外部声源包（优先查找 `plugins/providers/netease/`，兼容旁路目录；未安装时纯净启动为本地播放器），提供 `install_provider_package` / `uninstall_provider_package` 与独立声源打包脚本 `scripts/build-provider-netease.sh`。
+2. **后续演进**：
+   - 将官方插件商店索引（`bitaria-plugins-registry`）与 `install_provider_package` 打通，实现声源插件包的一键在线下载、校验与更新。

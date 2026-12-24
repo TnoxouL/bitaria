@@ -333,6 +333,14 @@ export const bitariaApi = {
     action: string,
     params: Record<string, unknown> = {},
   ): Promise<T> => invoke("provider_invoke_extension", { providerId, action, params }),
+  pickProviderPackageFile: (): Promise<string | null> => invoke("pick_provider_package_file"),
+  installProviderPackage: (
+    providerId: string,
+    sourcePath: string,
+  ): Promise<AudioProviderStatus[]> =>
+    invoke("install_provider_package", { providerId, sourcePath }),
+  uninstallProviderPackage: (providerId: string): Promise<AudioProviderStatus[]> =>
+    invoke("uninstall_provider_package", { providerId }),
   logClientEvent: (level: string, category: string, message: string): Promise<void> =>
     invoke("log_client_event", { level, category, message }),
   openLogsDir: (): Promise<string> => invoke("open_logs_dir"),
