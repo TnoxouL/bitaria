@@ -98,9 +98,10 @@ export function CustomSelect({
 
       {open && (
         <div
+          style={{ scrollbarGutter: "auto" }}
           className={
-            "absolute right-0 top-full z-50 mt-1.5 max-h-60 min-w-full overflow-y-auto rounded-xl " +
-            "border p-1 text-xs shadow-2xl backdrop-blur-2xl " +
+            "absolute right-0 top-full z-50 mt-1.5 flex max-h-60 min-w-full flex-col gap-0.5 " +
+            "overflow-y-auto rounded-xl border p-1 text-xs shadow-2xl backdrop-blur-2xl " +
             (isLight
               ? "border-black/10 bg-white/98 text-zinc-800"
               : "border-white/12 bg-zinc-950/96 text-zinc-100")
