@@ -279,26 +279,51 @@ fn non_empty_os_path(val: Option<OsString>) -> Option<PathBuf> {
     }
 }
 
-pub fn resolve_default_sidecar_launch() -> ProviderLaunchConfig {
-    if let Ok(explicit) = std::env::var("BITARIA_SIDECAR_BIN")
-        && !explicit.trim().is_empty()
-    {
-        return ProviderLaunchConfig::new(explicit.trim());
+pub fn provider_plugins_dir() -> PathBuf {
+    default_desktop_config_dir()
+        .join("plugins")
+        .join("providers")
+}
+
+pub fn provider_package_dir(provider_id: &str) -> PathBuf {
+    provider_plugins_dir().join(provider_id.trim())
+}
+
+pub fn resolve_installed_netease_bridge_bin() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("BITARIA_SIDECAR_BIN") {
+        let p = PathBuf::from(explicit.trim());
+        if !explicit.trim().is_empty() && p.is_file() {
+            return Some(p);
+        }
+    }
+    let candidates = if cfg!(windows) {
+        ["bitaria-ncm-bridge.exe", "bitaria-ncm-bridge"]
+    } else {
+        ["bitaria-ncm-bridge", "bitaria-ncm-bridge.exe"]
+    };
+    let pkg_dir = provider_package_dir("netease");
+    for name in candidates {
+        let candidate = pkg_dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
     }
     if let Ok(exe_path) = std::env::current_exe()
         && let Some(exe_dir) = exe_path.parent()
     {
-        let candidates = if cfg!(windows) {
-            ["bitaria-ncm-bridge.exe", "bitaria-ncm-bridge"]
-        } else {
-            ["bitaria-ncm-bridge", "bitaria-ncm-bridge.exe"]
-        };
         for name in candidates {
             let candidate = exe_dir.join(name);
             if candidate.is_file() {
-                return ProviderLaunchConfig::new(candidate);
+                return Some(candidate);
             }
         }
+    }
+    None
+}
+
+pub fn resolve_default_sidecar_launch() -> ProviderLaunchConfig {
+    if let Some(found) = resolve_installed_netease_bridge_bin() {
+        return ProviderLaunchConfig::new(found);
     }
     let fallback = if cfg!(windows) {
         "bitaria-ncm-bridge.exe"

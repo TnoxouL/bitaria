@@ -115,12 +115,22 @@ impl BitAriaCore {
         let initial_dsp = settings.dsp_config.sanitized();
         let _ = session.set_dsp_config(initial_dsp);
 
-        let provider = Arc::new(
-            NeteaseProviderClient::new(config.provider_launch, config.vault)
-                .with_default_timeout(config.provider_timeout),
-        );
+        let netease_launch = config.provider_launch;
+        let provider_vault = config.vault;
+        let provider_timeout = config.provider_timeout;
         let registry = Arc::new(ProviderRegistry::new());
-        let _ = registry.register(Arc::clone(&provider) as Arc<dyn AudioSourceProvider>);
+        let initial_netease = if netease_launch.program.is_file()
+            || crate::config::resolve_installed_netease_bridge_bin().is_some()
+        {
+            let client = Arc::new(
+                NeteaseProviderClient::new(netease_launch.clone(), Arc::clone(&provider_vault))
+                    .with_default_timeout(provider_timeout),
+            );
+            let _ = registry.register(Arc::clone(&client) as Arc<dyn AudioSourceProvider>);
+            Some(client)
+        } else {
+            None
+        };
         let hooks = Arc::new(HookPipeline::default());
         let state = Arc::new(Mutex::new(CoreState {
             queue: restored_queue,
@@ -168,7 +178,10 @@ impl BitAriaCore {
 
         Ok(Self {
             inner: Arc::new(CoreInner {
-                provider,
+                netease_launch,
+                provider_vault,
+                provider_timeout,
+                netease_client: Mutex::new(initial_netease),
                 registry,
                 hooks,
                 session,
@@ -602,7 +615,8 @@ impl BitAriaCore {
     ) -> Result<SearchPage, CoreError> {
         Ok(self
             .inner
-            .provider
+            .registry
+            .primary()?
             .search(keywords, category, limit, offset)?)
     }
 
@@ -682,10 +696,16 @@ impl BitAriaCore {
         source_id: &str,
         played_seconds: u64,
     ) -> Result<(), CoreError> {
-        Ok(self
+        if let Some(client) = self
             .inner
-            .provider
-            .scrobble(id, source_id, played_seconds)?)
+            .netease_client
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+        {
+            client.scrobble(id, source_id, played_seconds)?;
+        }
+        Ok(())
     }
 
     pub fn replace_queue_and_play(
@@ -1015,7 +1035,15 @@ impl BitAriaCore {
         {
             let _ = handle.join();
         }
-        self.inner.provider.host().shutdown();
+        if let Some(client) = self
+            .inner
+            .netease_client
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take()
+        {
+            client.host().shutdown();
+        }
     }
 
     fn restored_pending_track(

@@ -1,12 +1,17 @@
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use bitaria_protocol::{
     AuthSessionStatus, DisplayTrackItem, PlaylistDetail, PlaylistSummary, ProviderCapabilities,
     QrLoginTicket, QrPollState, SearchCategory, SearchPage, TrackSummary, parse_resource_key,
 };
-use bitaria_provider::{AudioSourceProvider, NETEASE_PROVIDER_ID, ProviderRegistry};
+use bitaria_provider::{
+    AudioSourceProvider, NETEASE_PROVIDER_ID, NeteaseProviderClient, ProviderLaunchConfig,
+    ProviderRegistry,
+};
 
+use crate::config::resolve_installed_netease_bridge_bin;
 use crate::core::BitAriaCore;
 use crate::error::CoreError;
 use crate::hooks::HookPipeline;
@@ -29,12 +34,58 @@ impl BitAriaCore {
         &self.inner.hooks
     }
 
+    pub fn installed_netease_bridge_path(&self) -> Option<PathBuf> {
+        if let Some(found) = resolve_installed_netease_bridge_bin() {
+            return Some(found);
+        }
+        if self.inner.netease_launch.program.is_file() {
+            return Some(self.inner.netease_launch.program.clone());
+        }
+        None
+    }
+
     pub fn set_netease_enabled(&self, enabled: bool) -> Result<(), CoreError> {
         if enabled {
-            let netease: Arc<dyn AudioSourceProvider> = self.inner.provider.clone();
-            self.inner.registry.register(netease)?;
+            let mut slot = self
+                .inner
+                .netease_client
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            let client = if let Some(existing) = slot.as_ref() {
+                Arc::clone(existing)
+            } else {
+                let launch = if let Some(found) = resolve_installed_netease_bridge_bin() {
+                    ProviderLaunchConfig::new(found)
+                } else if self.inner.netease_launch.program.is_file() {
+                    self.inner.netease_launch.clone()
+                } else {
+                    return Err(CoreError::Storage(
+                        "尚未安装网易云音源插件包（bitaria-ncm-bridge），请先安装该声源插件"
+                            .to_string(),
+                    ));
+                };
+                let created = Arc::new(
+                    NeteaseProviderClient::new(launch, Arc::clone(&self.inner.provider_vault))
+                        .with_default_timeout(self.inner.provider_timeout),
+                );
+                *slot = Some(Arc::clone(&created));
+                created
+            };
+            drop(slot);
+            self.inner
+                .registry
+                .register(client as Arc<dyn AudioSourceProvider>)?;
         } else {
             let _ = self.inner.registry.unregister(NETEASE_PROVIDER_ID);
+            if let Some(old) = self
+                .inner
+                .netease_client
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .take()
+            {
+                old.host().shutdown();
+            }
         }
         Ok(())
     }

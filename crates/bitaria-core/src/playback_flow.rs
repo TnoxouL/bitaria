@@ -7,7 +7,9 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bitaria_protocol::{DEFAULT_LEGACY_PROVIDER_ID, PlayableItem};
-use bitaria_provider::{NeteaseProviderClient, ProviderRegistry};
+use bitaria_provider::{
+    CredentialVault, NeteaseProviderClient, ProviderLaunchConfig, ProviderRegistry,
+};
 use bitaria_session::{
     PlaybackSessionController, SessionEvent, SessionMediaSource, StreamCacheSpec,
 };
@@ -83,7 +85,10 @@ impl CoreEventHub {
 }
 
 pub(crate) struct CoreInner {
-    pub(crate) provider: Arc<NeteaseProviderClient>,
+    pub(crate) netease_launch: ProviderLaunchConfig,
+    pub(crate) provider_vault: Arc<dyn CredentialVault>,
+    pub(crate) provider_timeout: Duration,
+    pub(crate) netease_client: Mutex<Option<Arc<NeteaseProviderClient>>>,
     pub(crate) registry: Arc<ProviderRegistry>,
     pub(crate) hooks: Arc<HookPipeline>,
     pub(crate) session: PlaybackSessionController,
@@ -110,7 +115,14 @@ impl Drop for CoreInner {
         {
             let _ = handle.join();
         }
-        self.provider.host().shutdown();
+        if let Some(client) = self
+            .netease_client
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take()
+        {
+            client.host().shutdown();
+        }
     }
 }
 
