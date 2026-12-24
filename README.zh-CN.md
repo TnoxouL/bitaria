@@ -105,13 +105,18 @@ BitAria 按 [多平台演进路线图（#22）](https://github.com/TnoxouL/bitar
 
 | 平台 | 桌面安装包 | 独占音频直通 | 系统媒体控制 | 系统凭据存储 | 里程碑 / 当前状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Windows x64** | NSIS `.exe` 一键安装器 | WASAPI Exclusive（via DacLock IPC） | Windows SMTC + 全局媒体键 | Windows DPAPI | ✅ 已发布 Beta（`v0.1.0-beta.x`） |
-| **Linux x64** | `.deb` / `AppImage` | 原生 PipeWire 动态切频 + ALSA `hw` | D-Bus MPRIS2 | Secret Service（无头自动降级） | ✅ CI 已全绿（`v0.2.0` 就绪） |
-| **macOS** | `.dmg`（Apple Silicon / Intel） | 原生 CoreAudio HAL Hog Mode | NowPlaying + 远程媒体中心 | macOS Keychain | 🚧 代码已落地，待 macOS 实机验证（`v0.3.0`） |
+| **Windows x64** | NSIS `.exe` 一键安装器 / 便携 `.zip` | WASAPI Exclusive（via DacLock IPC） | Windows SMTC + 全局媒体键 | Windows DPAPI | ✅ 已发布 |
+| **Linux x64** | `.deb` / `.rpm` / `.pkg.tar.zst` / `AppImage` | 原生 PipeWire 动态切频 + ALSA `hw` | D-Bus MPRIS2 | Secret Service（无头自动降级） | ✅ 已发布 |
+| **macOS** | 源码自行构建（`scripts/build-macos.sh`） | 原生 CoreAudio HAL Hog Mode | NowPlaying + 远程媒体中心 | macOS Keychain | ⚠️ 暂不提供预编译包（无 Mac 设备且 CI 分配不到 macOS Runner） |
 
 ### 后续规划（Roadmap）
 - **前端界面多语言国际化（i18n — 中英双语）**：依托 React + TypeScript WebView 架构，后续提供完整的简体中文 / English 界面切换。
 - **更广泛的音频硬件适配**：持续完善各类 USB DAC、多声道设备与空间音频环境的兼容性。
+
+> [!NOTE]
+> **关于暂不提供 macOS 预编译安装包的说明**
+>
+> 由于开发者手头没有 macOS 设备可供实机测试，且 GitHub Actions 免费托管的 macOS 构建机长期排队无法分配成功，因此当前 GitHub Releases 仅自动构建并发布 **Windows** 与 **Linux** 安装包。仓库中仍保留 macOS 音频后端与本地打包脚本（`scripts/build-macos.sh`），有 Mac 设备的用户可自行从源码构建，也欢迎提交实机测试反馈或 PR。
 
 > [!IMPORTANT]
 > **手头测试设备有限，诚挚欢迎社区测试与 PR！**

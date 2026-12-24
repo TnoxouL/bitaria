@@ -105,13 +105,18 @@ Tracked via [Multi-Platform Map (#22)](https://github.com/TnoxouL/bitaria/issues
 
 | Platform | Installer / Package | Exclusive Passthrough | Media Controls | Credential Vault | Milestone / Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Windows x64** | NSIS `.exe` Installer | WASAPI Exclusive (via DacLock IPC) | Windows SMTC + Global Hotkeys | Windows DPAPI | ✅ Beta Released (`v0.1.0-beta.x`) |
-| **Linux x64** | `.deb` / `AppImage` | Native PipeWire + ALSA `hw` | D-Bus MPRIS2 | Secret Service (with local fallback) | ✅ CI Green (`v0.2.0` ready) |
-| **macOS** | `.dmg` (Apple Silicon / Intel) | Native CoreAudio HAL Hog Mode | NowPlaying + Media Keys | macOS Keychain | 🚧 Implemented, awaiting macOS hardware verification (`v0.3.0`) |
+| **Windows x64** | NSIS `.exe` Installer / Portable `.zip` | WASAPI Exclusive (via DacLock IPC) | Windows SMTC + Global Hotkeys | Windows DPAPI | ✅ Released |
+| **Linux x64** | `.deb` / `.rpm` / `.pkg.tar.zst` / `AppImage` | Native PipeWire + ALSA `hw` | D-Bus MPRIS2 | Secret Service (with local fallback) | ✅ Released |
+| **macOS** | Source build (`scripts/build-macos.sh`) | Native CoreAudio HAL Hog Mode | NowPlaying + Media Keys | macOS Keychain | ⚠️ No prebuilt binaries (no Mac hardware & CI macOS runner unavailable) |
 
 ### Upcoming Roadmap
 - **UI Internationalization (i18n — English & 简体中文)**: Full bilingual WebView UI localization (easy to extend in React/TypeScript).
 - **Hardware Compatibility Testing**: Expanded testing across spatial audio / Dolby Atmos, multi-channel HDMI/AVR outputs, and diverse USB DACs.
+
+> [!NOTE]
+> **Why are there no prebuilt macOS packages?**
+>
+> We do not own macOS hardware for testing, and GitHub Actions hosted macOS runners repeatedly fail to allocate capacity during automated release builds. Therefore, official GitHub Releases currently publish **Windows** and **Linux** binaries only. The macOS backend and packaging script (`scripts/build-macos.sh`) remain in the repository if you wish to build locally on your own Mac.
 
 > [!IMPORTANT]
 > **Limited Test Hardware — Community Testing & PRs Welcome!**
