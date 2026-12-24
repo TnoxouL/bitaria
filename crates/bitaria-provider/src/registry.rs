@@ -2,9 +2,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use bitaria_protocol::{
-    AudioQualityTier, AuthSessionStatus, DEFAULT_LEGACY_PROVIDER_ID, LyricBundle, PlaylistDetail,
+    AlbumDetail, ArtistDetail, AudioQualityTier, AuthSessionStatus, CommentFloorPage, CommentPage,
+    CommentResourceType, CommentSortOrder, DEFAULT_LEGACY_PROVIDER_ID, LyricBundle, PlaylistDetail,
     PlaylistSummary, ProviderCapabilities, ProviderHandshake, QrLoginTicket, QrPollState,
-    ResolvedAudioStream, SearchCategory, SearchPage, TrackSummary,
+    ResolvedAudioStream, SearchCategory, SearchPage, TrackQualityOption, TrackSummary,
 };
 
 use crate::client::NeteaseProviderClient;
@@ -123,6 +124,199 @@ pub trait AudioSourceProvider: Send + Sync {
         })
     }
 
+    fn auth_refresh(&self) -> Result<String, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "auth_refresh",
+        })
+    }
+
+    fn track_like(&self, _track_id: &str, _like: bool) -> Result<(), ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "track_like",
+        })
+    }
+
+    fn liked_ids(&self, _user_id: Option<&str>) -> Result<Vec<String>, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "liked_ids",
+        })
+    }
+
+    fn playlist_subscribe(
+        &self,
+        _playlist_id: &str,
+        _subscribe: bool,
+    ) -> Result<(), ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "playlist_subscribe",
+        })
+    }
+
+    fn artist_detail(
+        &self,
+        _artist_id: &str,
+        _limit: u32,
+    ) -> Result<ArtistDetail, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "artist_detail",
+        })
+    }
+
+    fn album_detail(&self, _album_id: &str) -> Result<AlbumDetail, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "album_detail",
+        })
+    }
+
+    fn recent_tracks(&self, _limit: u32) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "recent_tracks",
+        })
+    }
+
+    fn subscribed_podcasts(
+        &self,
+        _limit: u32,
+        _offset: u32,
+    ) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "podcasts",
+        })
+    }
+
+    fn podcast_episodes(
+        &self,
+        _radio_id: &str,
+        _limit: u32,
+        _offset: u32,
+    ) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "podcasts",
+        })
+    }
+
+    fn personal_roaming(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        self.personal_fm()
+    }
+
+    fn personal_fm_mode(
+        &self,
+        _mode: &str,
+        _sub_mode: Option<&str>,
+        _limit: u32,
+    ) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        self.personal_fm()
+    }
+
+    fn fm_trash(&self, _track_id: &str) -> Result<(), ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "fm_trash",
+        })
+    }
+
+    fn comment_list(
+        &self,
+        _resource_type: CommentResourceType,
+        _resource_id: &str,
+        _sort_order: CommentSortOrder,
+        _page_no: u32,
+        _page_size: u32,
+        _cursor: Option<&str>,
+    ) -> Result<CommentPage, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "comments",
+        })
+    }
+
+    fn comment_floor(
+        &self,
+        _resource_type: CommentResourceType,
+        _resource_id: &str,
+        _parent_comment_id: &str,
+        _limit: u32,
+        _time_ms: i64,
+    ) -> Result<CommentFloorPage, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "comments",
+        })
+    }
+
+    fn comment_add(
+        &self,
+        _resource_type: CommentResourceType,
+        _resource_id: &str,
+        _content: &str,
+    ) -> Result<serde_json::Value, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "comments",
+        })
+    }
+
+    fn track_qualities(
+        &self,
+        _track_id: &str,
+    ) -> Result<Vec<TrackQualityOption>, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "track_qualities",
+        })
+    }
+
+    fn playlist_create(
+        &self,
+        _name: &str,
+        _privacy: bool,
+    ) -> Result<PlaylistSummary, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "playlist_manage",
+        })
+    }
+
+    fn playlist_update(
+        &self,
+        _id: &str,
+        _name: &str,
+        _description: Option<&str>,
+    ) -> Result<(), ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "playlist_manage",
+        })
+    }
+
+    fn playlist_delete(&self, _id: &str) -> Result<(), ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "playlist_manage",
+        })
+    }
+
+    fn playlist_tracks_modify(
+        &self,
+        _playlist_id: &str,
+        _track_ids: &[String],
+        _add: bool,
+    ) -> Result<(), ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "playlist_manage",
+        })
+    }
+
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities::default()
     }
@@ -220,6 +414,160 @@ impl AudioSourceProvider for NeteaseProviderClient {
         NeteaseProviderClient::toplists(self)
     }
 
+    fn auth_refresh(&self) -> Result<String, ProviderHostError> {
+        NeteaseProviderClient::auth_refresh(self)
+    }
+
+    fn track_like(&self, track_id: &str, like: bool) -> Result<(), ProviderHostError> {
+        NeteaseProviderClient::track_like(self, track_id, like)
+    }
+
+    fn liked_ids(&self, user_id: Option<&str>) -> Result<Vec<String>, ProviderHostError> {
+        NeteaseProviderClient::liked_ids(self, user_id)
+    }
+
+    fn playlist_subscribe(
+        &self,
+        playlist_id: &str,
+        subscribe: bool,
+    ) -> Result<(), ProviderHostError> {
+        NeteaseProviderClient::playlist_subscribe(self, playlist_id, subscribe)
+    }
+
+    fn artist_detail(
+        &self,
+        artist_id: &str,
+        limit: u32,
+    ) -> Result<ArtistDetail, ProviderHostError> {
+        NeteaseProviderClient::artist_detail(self, artist_id, limit)
+    }
+
+    fn album_detail(&self, album_id: &str) -> Result<AlbumDetail, ProviderHostError> {
+        NeteaseProviderClient::album_detail(self, album_id)
+    }
+
+    fn recent_tracks(&self, limit: u32) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        NeteaseProviderClient::recent_tracks(self, limit)
+    }
+
+    fn subscribed_podcasts(
+        &self,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
+        NeteaseProviderClient::subscribed_podcasts(self, limit, offset)
+    }
+
+    fn podcast_episodes(
+        &self,
+        radio_id: &str,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        NeteaseProviderClient::podcast_episodes(self, radio_id, limit, offset)
+    }
+
+    fn personal_roaming(&self) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        NeteaseProviderClient::personal_roaming(self)
+    }
+
+    fn personal_fm_mode(
+        &self,
+        mode: &str,
+        sub_mode: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<TrackSummary>, ProviderHostError> {
+        NeteaseProviderClient::personal_fm_mode(self, mode, sub_mode, limit)
+    }
+
+    fn fm_trash(&self, track_id: &str) -> Result<(), ProviderHostError> {
+        NeteaseProviderClient::fm_trash(self, track_id)
+    }
+
+    fn comment_list(
+        &self,
+        resource_type: CommentResourceType,
+        resource_id: &str,
+        sort_order: CommentSortOrder,
+        page_no: u32,
+        page_size: u32,
+        cursor: Option<&str>,
+    ) -> Result<CommentPage, ProviderHostError> {
+        NeteaseProviderClient::comment_list(
+            self,
+            resource_type,
+            resource_id,
+            sort_order,
+            page_no,
+            page_size,
+            cursor,
+        )
+    }
+
+    fn comment_floor(
+        &self,
+        resource_type: CommentResourceType,
+        resource_id: &str,
+        parent_comment_id: &str,
+        limit: u32,
+        time_ms: i64,
+    ) -> Result<CommentFloorPage, ProviderHostError> {
+        NeteaseProviderClient::comment_floor(
+            self,
+            resource_type,
+            resource_id,
+            parent_comment_id,
+            limit,
+            time_ms,
+        )
+    }
+
+    fn comment_add(
+        &self,
+        resource_type: CommentResourceType,
+        resource_id: &str,
+        content: &str,
+    ) -> Result<serde_json::Value, ProviderHostError> {
+        NeteaseProviderClient::comment_add(self, resource_type, resource_id, content)
+    }
+
+    fn track_qualities(
+        &self,
+        track_id: &str,
+    ) -> Result<Vec<TrackQualityOption>, ProviderHostError> {
+        NeteaseProviderClient::track_qualities(self, track_id)
+    }
+
+    fn playlist_create(
+        &self,
+        name: &str,
+        privacy: bool,
+    ) -> Result<PlaylistSummary, ProviderHostError> {
+        NeteaseProviderClient::playlist_create(self, name, privacy)
+    }
+
+    fn playlist_update(
+        &self,
+        id: &str,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<(), ProviderHostError> {
+        NeteaseProviderClient::playlist_update(self, id, name, description)
+    }
+
+    fn playlist_delete(&self, id: &str) -> Result<(), ProviderHostError> {
+        NeteaseProviderClient::playlist_delete(self, id)
+    }
+
+    fn playlist_tracks_modify(
+        &self,
+        playlist_id: &str,
+        track_ids: &[String],
+        add: bool,
+    ) -> Result<(), ProviderHostError> {
+        NeteaseProviderClient::playlist_tracks_modify(self, playlist_id, track_ids, add)
+    }
+
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
             daily_signin: true,
@@ -286,6 +634,123 @@ impl AudioSourceProvider for NeteaseProviderClient {
             "listen_together_room_create" => {
                 let info = NeteaseProviderClient::listen_together_room_create(self)?;
                 serde_json::to_value(info).map_err(ProviderHostError::PayloadSerialize)
+            }
+            "listen_together_room_check" => {
+                let room_id = params
+                    .get("room_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let info = NeteaseProviderClient::listen_together_room_check(self, room_id)?;
+                serde_json::to_value(info).map_err(ProviderHostError::PayloadSerialize)
+            }
+            "listen_together_accept" => {
+                let room_id = params
+                    .get("room_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let inviter_id = params
+                    .get("inviter_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                NeteaseProviderClient::listen_together_accept(self, room_id, inviter_id)?;
+                Ok(serde_json::json!({ "ok": true }))
+            }
+            "listen_together_heartbeat" => {
+                let room_id = params
+                    .get("room_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let song_id = params
+                    .get("song_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let play_status = params
+                    .get("play_status")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let progress_ms = params
+                    .get("progress_ms")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                NeteaseProviderClient::listen_together_heartbeat(
+                    self,
+                    room_id,
+                    song_id,
+                    play_status,
+                    progress_ms,
+                )?;
+                Ok(serde_json::json!({ "ok": true }))
+            }
+            "listen_together_play_command" => {
+                let room_id = params.get("room_id").and_then(|v| v.as_str()).unwrap_or_default();
+                let command_type = params
+                    .get("command_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let progress_ms = params.get("progress_ms").and_then(|v| v.as_u64()).unwrap_or(0);
+                let play_status = params
+                    .get("play_status")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let former_song_id = params
+                    .get("former_song_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let target_song_id = params
+                    .get("target_song_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let client_seq = params
+                    .get("client_seq")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                NeteaseProviderClient::listen_together_play_command(
+                    self,
+                    room_id,
+                    command_type,
+                    progress_ms,
+                    play_status,
+                    former_song_id,
+                    target_song_id,
+                    client_seq,
+                )?;
+                Ok(serde_json::json!({ "ok": true }))
+            }
+            "listen_together_sync_list_command" => {
+                let room_id = params.get("room_id").and_then(|v| v.as_str()).unwrap_or_default();
+                let command_type = params
+                    .get("command_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let user_id = params.get("user_id").and_then(|v| v.as_str()).unwrap_or_default();
+                let version = params.get("version").and_then(|v| v.as_str()).unwrap_or_default();
+                let display_list: Vec<String> = params
+                    .get("display_list")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_default();
+                let random_list: Vec<String> = params
+                    .get("random_list")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_default();
+                NeteaseProviderClient::listen_together_sync_list_command(
+                    self,
+                    room_id,
+                    command_type,
+                    user_id,
+                    version,
+                    &display_list,
+                    &random_list,
+                )?;
+                Ok(serde_json::json!({ "ok": true }))
+            }
+            "listen_together_sync_playlist_get" => {
+                let room_id = params
+                    .get("room_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let playlist =
+                    NeteaseProviderClient::listen_together_sync_playlist_get(self, room_id)?;
+                serde_json::to_value(playlist).map_err(ProviderHostError::PayloadSerialize)
             }
             "listen_together_end" => {
                 let room_id = params
