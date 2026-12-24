@@ -338,6 +338,8 @@ pub fn run() {
             storage_commands::delete_dsp_preset,
             storage_commands::parse_autoeq_text,
             storage_commands::scan_local_replay_gain,
+            storage_commands::search_autoeq_headphones,
+            storage_commands::fetch_autoeq_profile,
         ])
         .build(tauri::generate_context!())
         .expect("build BitAria desktop application");

@@ -14,16 +14,16 @@ pub mod queue;
 pub use bitaria_dsp::{builtin_dsp_presets, compute_frequency_response_db, parse_autoeq_text};
 pub use bitaria_protocol::{
     AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, AudioQualityTier, AuthSessionStatus,
-    AuthoritativeStreamFormat, AutoEqImportResult, CommentFloorPage, CommentItem, CommentPage,
-    CommentResourceType, CommentSortOrder, CrossfeedMode, DEFAULT_LEGACY_PROVIDER_ID,
-    DisplayTrackItem, DspConfig, DspPreset, DspSignalSummary, HostOperatingState,
-    ListenTogetherRoomInfo, ListenTogetherStatus, ListenTogetherSyncPlaylist, ListenTogetherUser,
-    LyricBundle, OutputRouteKind, PeqBand, PeqFilterType, PlayMode, PlayableItem, PlaybackPhase,
-    PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary, ProviderCapability,
-    ProviderHandshake, QrLoginTicket, QrPollState, ReplayGainInfo, ReplayGainMode,
-    ReplayGainScanReport, ResolvedAudioStream, SampleBitDepth, SearchCategory, SearchPage,
-    SignalPathSnapshot, SourceOriginTag, TrackQualityOption, TrackSummary, format_resource_key,
-    parse_resource_key,
+    AuthoritativeStreamFormat, AutoEqHeadphoneEntry, AutoEqImportResult, CommentFloorPage,
+    CommentItem, CommentPage, CommentResourceType, CommentSortOrder, CrossfeedMode,
+    DEFAULT_LEGACY_PROVIDER_ID, DisplayTrackItem, DspConfig, DspPreset, DspSignalSummary,
+    HostOperatingState, ListenTogetherRoomInfo, ListenTogetherStatus, ListenTogetherSyncPlaylist,
+    ListenTogetherUser, LyricBundle, OutputRouteKind, PeqBand, PeqFilterType, PlayMode,
+    PlayableItem, PlaybackPhase, PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary,
+    ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ReplayGainInfo,
+    ReplayGainMode, ReplayGainScanReport, ResolvedAudioStream, SampleBitDepth, SearchCategory,
+    SearchPage, SignalPathSnapshot, SourceOriginTag, TrackQualityOption, TrackSummary,
+    format_resource_key, parse_resource_key,
 };
 pub use bitaria_provider::{
     AudioSourceProvider, CredentialVault, JsProviderManifest, JsProviderSandbox,

@@ -5,7 +5,9 @@ pub mod loudness;
 pub mod presets;
 pub mod processor;
 
-pub use autoeq::parse_autoeq_text;
+pub use autoeq::{
+    build_autoeq_profile_url, parse_autoeq_index, parse_autoeq_text, search_autoeq_entries,
+};
 pub use biquad::{BiquadCoeffs, StereoBiquad};
 pub use bs2b::Bs2bCrossfeed;
 pub use loudness::{
@@ -174,5 +176,26 @@ Filter 4: ON HSC Fc 10000 Hz Gain -1.8 dB Q 0.70
             eff < 1.0 && eff > 0.8,
             "clip protection should cap gain, got {eff}"
         );
+    }
+
+    #[test]
+    fn autoeq_index_parsing_search_and_url_builder_work() {
+        let md = "\
+# Index
+- [Sennheiser HD 650](./oratory1990/over-ear/Sennheiser%20HD%20650) by oratory1990
+- [Moondrop Aria](./crinacle/711%20in-ear/Moondrop%20Aria) by crinacle on 711
+- [Apple AirPods Pro 2](./HypetheSonics/GRAS%20RA0045%20in-ear/Apple%20AirPods%20Pro%202) by HypetheSonics
+";
+        let entries = parse_autoeq_index(md);
+        assert_eq!(entries.len(), 3);
+        let hits = search_autoeq_entries(&entries, "hd 650", 10);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].name, "Sennheiser HD 650");
+        let url = build_autoeq_profile_url(
+            "https://cdn.jsdelivr.net/gh/jaakkopasanen/AutoEq@master",
+            &hits[0].rel_path,
+        )
+        .expect("url");
+        assert!(url.ends_with("Sennheiser%20HD%20650%20ParametricEQ.txt"));
     }
 }

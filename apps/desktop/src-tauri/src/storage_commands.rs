@@ -501,3 +501,31 @@ pub async fn scan_local_replay_gain(
     .await
     .map_err(|err| format!("background task join error: {err}"))?
 }
+
+#[tauri::command]
+pub async fn search_autoeq_headphones(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<bitaria_core::AutoEqHeadphoneEntry>, String> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        core.search_autoeq_headphones(&query)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|err| format!("background task join error: {err}"))?
+}
+
+#[tauri::command]
+pub async fn fetch_autoeq_profile(
+    state: State<'_, AppState>,
+    rel_path: String,
+) -> Result<bitaria_core::AutoEqImportResult, String> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        core.fetch_autoeq_profile(&rel_path)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|err| format!("background task join error: {err}"))?
+}

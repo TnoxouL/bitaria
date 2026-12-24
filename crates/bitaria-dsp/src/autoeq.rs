@@ -1,4 +1,4 @@
-use bitaria_protocol::{AutoEqImportResult, PeqBand, PeqFilterType};
+use bitaria_protocol::{AutoEqHeadphoneEntry, AutoEqImportResult, PeqBand, PeqFilterType};
 
 pub fn parse_autoeq_text(input: &str) -> Result<AutoEqImportResult, String> {
     let mut preamp_db = 0.0;
@@ -122,4 +122,106 @@ fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
 
 fn parse_first_f64(s: &str) -> Option<f64> {
     s.split_whitespace().next()?.parse::<f64>().ok()
+}
+
+pub fn parse_autoeq_index(markdown: &str) -> Vec<AutoEqHeadphoneEntry> {
+    let mut out = Vec::new();
+    for line in markdown.lines() {
+        let trimmed = line.trim();
+        let Some(rest) = trimmed.strip_prefix("- [") else {
+            continue;
+        };
+        let Some((name, after_name)) = rest.split_once("](") else {
+            continue;
+        };
+        let Some((raw_path, after_path)) = after_name.split_once(')') else {
+            continue;
+        };
+        let rel_path = raw_path.trim_start_matches("./").trim().to_string();
+        if name.trim().is_empty() || rel_path.is_empty() {
+            continue;
+        }
+        let source = after_path
+            .trim()
+            .strip_prefix("by ")
+            .unwrap_or(after_path.trim())
+            .trim()
+            .to_string();
+        out.push(AutoEqHeadphoneEntry {
+            name: name.trim().to_string(),
+            source,
+            rel_path,
+        });
+    }
+    out
+}
+
+pub fn search_autoeq_entries(
+    entries: &[AutoEqHeadphoneEntry],
+    query: &str,
+    limit: usize,
+) -> Vec<AutoEqHeadphoneEntry> {
+    let tokens: Vec<String> = query
+        .split_whitespace()
+        .map(|s| s.to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if tokens.is_empty() {
+        return entries
+            .iter()
+            .filter(|e| {
+                let s = e.source.to_ascii_lowercase();
+                s.contains("oratory1990") || s.contains("crinacle")
+            })
+            .take(limit)
+            .cloned()
+            .collect();
+    }
+
+    let mut scored: Vec<(i32, &AutoEqHeadphoneEntry)> = Vec::new();
+    for entry in entries {
+        let name_l = entry.name.to_ascii_lowercase();
+        let src_l = entry.source.to_ascii_lowercase();
+        let combined = format!("{name_l} {src_l}");
+        if !tokens.iter().all(|t| combined.contains(t.as_str())) {
+            continue;
+        }
+        let mut score = 0;
+        if name_l == query.trim().to_ascii_lowercase() {
+            score += 100;
+        } else if name_l.starts_with(tokens[0].as_str()) {
+            score += 40;
+        }
+        if src_l.contains("oratory1990") {
+            score += 25;
+        } else if src_l.contains("crinacle") {
+            score += 18;
+        } else if src_l.contains("rtings") {
+            score += 10;
+        }
+        scored.push((score, entry));
+    }
+
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
+    scored
+        .into_iter()
+        .take(limit)
+        .map(|(_, e)| e.clone())
+        .collect()
+}
+
+pub fn build_autoeq_profile_url(base_url: &str, rel_path: &str) -> Result<String, String> {
+    let clean_rel = rel_path.trim().trim_start_matches("./").trim_matches('/');
+    if clean_rel.is_empty() || clean_rel.contains("..") {
+        return Err("无效的 AutoEQ 路径".to_string());
+    }
+    let folder = clean_rel
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "无法解析 AutoEQ 型号目录".to_string())?;
+    let base = base_url.trim_end_matches('/');
+    Ok(format!(
+        "{base}/results/{clean_rel}/{folder}%20ParametricEQ.txt"
+    ))
 }

@@ -329,6 +329,13 @@ pub struct AutoEqImportResult {
     pub skipped_lines: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoEqHeadphoneEntry {
+    pub name: String,
+    pub source: String,
+    pub rel_path: String,
+}
+
 pub fn default_10band_peq() -> Vec<PeqBand> {
     const FREQS: [f64; 10] = [
         31.0, 62.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0,
