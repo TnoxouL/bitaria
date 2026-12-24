@@ -414,6 +414,158 @@ pub fn resolve_installed_qq_provider_script() -> Option<PathBuf> {
     None
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoveredProviderPackage {
+    pub provider_id: String,
+    pub display_name: String,
+    pub version: String,
+    pub entry_path: PathBuf,
+    pub is_js: bool,
+    pub accent_color: String,
+    pub scan_hint: String,
+    pub allowed_hosts: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ProviderManifestDisk {
+    #[serde(default)]
+    provider_id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    display_name: String,
+    #[serde(default)]
+    version: String,
+    #[serde(default)]
+    entry: String,
+    #[serde(default)]
+    accent_color: String,
+    #[serde(default)]
+    scan_hint: String,
+    #[serde(default)]
+    allowed_hosts: Vec<String>,
+}
+
+pub fn discover_provider_packages() -> Vec<DiscoveredProviderPackage> {
+    let root = provider_plugins_dir();
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let Some(dir_name) = dir.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if dir_name.starts_with('.') {
+            continue;
+        }
+        let manifest_path = dir.join("manifest.json");
+        let parsed: Option<ProviderManifestDisk> = std::fs::read_to_string(&manifest_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok());
+        let provider_id = parsed
+            .as_ref()
+            .map(|m| m.provider_id.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(dir_name)
+            .to_string();
+        let entry_name = parsed
+            .as_ref()
+            .map(|m| m.entry.trim())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                for cand in [
+                    "bitaria-ncm-bridge.exe",
+                    "bitaria-ncm-bridge",
+                    "qqmusic-provider.js",
+                    "provider.js",
+                    "index.js",
+                ] {
+                    if dir.join(cand).is_file() {
+                        return Some(cand.to_string());
+                    }
+                }
+                None
+            });
+        let Some(entry_file) = entry_name else {
+            continue;
+        };
+        let entry_path = dir.join(&entry_file);
+        if !entry_path.is_file() {
+            continue;
+        }
+        let is_js = entry_file.to_ascii_lowercase().ends_with(".js");
+        let display_name = parsed
+            .as_ref()
+            .map(|m| {
+                if !m.display_name.trim().is_empty() {
+                    m.display_name.trim()
+                } else {
+                    m.name.trim()
+                }
+            })
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&provider_id)
+            .to_string();
+        let version = parsed
+            .as_ref()
+            .map(|m| m.version.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("1.0.0")
+            .to_string();
+        let accent_color = parsed
+            .as_ref()
+            .map(|m| m.accent_color.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(if provider_id == "netease" {
+                "#e11d48"
+            } else if provider_id == "qqmusic" {
+                "#16a34a"
+            } else {
+                "#38bdf8"
+            })
+            .to_string();
+        let scan_hint = parsed
+            .as_ref()
+            .map(|m| m.scan_hint.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("请使用对应手机 App 扫描二维码授权登录")
+            .to_string();
+        let allowed_hosts = parsed
+            .as_ref()
+            .map(|m| m.allowed_hosts.clone())
+            .filter(|h| !h.is_empty())
+            .unwrap_or_else(|| {
+                if provider_id == "qqmusic" {
+                    vec![
+                        "*.qq.com".to_string(),
+                        "qq.com".to_string(),
+                        "*.gtimg.cn".to_string(),
+                    ]
+                } else {
+                    vec!["*".to_string()]
+                }
+            });
+        found.push(DiscoveredProviderPackage {
+            provider_id,
+            display_name,
+            version,
+            entry_path,
+            is_js,
+            accent_color,
+            scan_hint,
+            allowed_hosts,
+        });
+    }
+    found.sort_by(|a, b| a.provider_id.cmp(&b.provider_id));
+    found
+}
+
 pub fn resolve_installed_netease_bridge_bin() -> Option<PathBuf> {
     if let Ok(explicit) = std::env::var("BITARIA_SIDECAR_BIN") {
         let p = PathBuf::from(explicit.trim());

@@ -5,7 +5,6 @@ use crate::js_sandbox::{JsProviderManifest, JsProviderSandbox, SandboxStorageBri
 use crate::vault::CredentialVault;
 
 pub const QQ_MUSIC_PROVIDER_ID: &str = "qqmusic";
-pub const QQ_MUSIC_PLUGIN_SCRIPT: &str = include_str!("../../../docs/examples/qqmusic-provider.js");
 
 pub fn qq_music_manifest() -> JsProviderManifest {
     JsProviderManifest {
@@ -24,19 +23,36 @@ pub fn qq_music_manifest() -> JsProviderManifest {
     }
 }
 
+pub fn create_js_provider_from_manifest(
+    manifest: JsProviderManifest,
+    script: &str,
+    vault: Arc<dyn CredentialVault>,
+    storage: Arc<dyn SandboxStorageBridge>,
+) -> Result<JsProviderSandbox, ProviderHostError> {
+    JsProviderSandbox::new(manifest, script, vault, storage)
+}
+
 pub fn create_qq_provider_from_script(
     script: &str,
     vault: Arc<dyn CredentialVault>,
     storage: Arc<dyn SandboxStorageBridge>,
 ) -> Result<JsProviderSandbox, ProviderHostError> {
-    JsProviderSandbox::new(qq_music_manifest(), script, vault, storage)
+    create_js_provider_from_manifest(qq_music_manifest(), script, vault, storage)
 }
 
 pub fn create_builtin_qq_provider(
     vault: Arc<dyn CredentialVault>,
     storage: Arc<dyn SandboxStorageBridge>,
 ) -> Result<JsProviderSandbox, ProviderHostError> {
-    create_qq_provider_from_script(QQ_MUSIC_PLUGIN_SCRIPT, vault, storage)
+    let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/examples/qqmusic-provider.js");
+    let script = std::fs::read_to_string(&fixture_path).map_err(|err| {
+        ProviderHostError::VaultIo {
+            path: fixture_path.clone(),
+            source: err,
+        }
+    })?;
+    create_qq_provider_from_script(&script, vault, storage)
 }
 
 #[cfg(test)]

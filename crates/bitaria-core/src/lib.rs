@@ -3,6 +3,7 @@ pub mod config;
 pub mod core;
 mod dsp_api;
 pub mod error;
+pub mod features;
 pub mod hooks;
 pub mod library_store;
 pub mod local_library;
@@ -32,11 +33,13 @@ pub use bitaria_provider::{
     AudioSourceProvider, CredentialVault, JsProviderManifest, JsProviderSandbox,
     MemoryCredentialVault, MemorySandboxStorage, NETEASE_PROVIDER_ID, PlatformCredentialVault,
     ProviderLaunchConfig, ProviderRegistry, QQ_MUSIC_PROVIDER_ID, SandboxStorageBridge,
-    create_builtin_qq_provider, create_qq_provider_from_script, qq_music_manifest,
+    create_builtin_qq_provider, create_js_provider_from_manifest, create_qq_provider_from_script,
+    qq_music_manifest,
 };
 pub use config::{
-    CoreConfig, DEFAULT_PROVIDER_TIMEOUT_SECS, DEFAULT_URL_EXPIRY_MARGIN_MS, PlaybackSettings,
-    clear_provider_uninstalled, default_desktop_config_dir, default_downloads_dir,
+    CoreConfig, DEFAULT_PROVIDER_TIMEOUT_SECS, DEFAULT_URL_EXPIRY_MARGIN_MS,
+    DiscoveredProviderPackage, PlaybackSettings, clear_provider_uninstalled,
+    default_desktop_config_dir, default_downloads_dir, discover_provider_packages,
     mark_provider_uninstalled, migrate_directory_files, provider_package_dir, provider_plugins_dir,
     resolve_default_sidecar_launch, resolve_effective_download_dir,
     resolve_installed_netease_bridge_bin, resolve_installed_qq_provider_script,
@@ -55,4 +58,9 @@ pub use skins::{
     InstalledSkinPackage, SkinManifestFile, clear_skin_uninstalled, list_installed_skin_packages,
     load_skin_package_from_dir, mark_skin_uninstalled, seed_bundled_skins_if_needed,
     skin_package_dir, skin_plugins_dir, validate_safe_skin_css, validate_skin_id,
+};
+pub use features::{
+    FeatureManifestFile, InstalledFeaturePackage, clear_feature_uninstalled, feature_package_dir,
+    feature_plugins_dir, list_installed_feature_packages, load_feature_package_from_dir,
+    mark_feature_uninstalled, seed_bundled_features_if_needed, validate_feature_id,
 };

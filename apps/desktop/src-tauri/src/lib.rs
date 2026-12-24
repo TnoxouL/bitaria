@@ -154,6 +154,7 @@ pub fn run() {
     app_log::init_startup_log();
     let _ = bitaria_core::seed_bundled_providers_if_needed();
     let _ = bitaria_core::seed_bundled_skins_if_needed();
+    let _ = bitaria_core::seed_bundled_features_if_needed();
     let core = BitAriaCore::new(CoreConfig::desktop_default()).expect("initialize BitAriaCore");
     let media_keys_enabled = core.playback_settings().global_media_keys_enabled;
     let media_keys = MediaKeyController::new(core.clone(), media_keys_enabled);
@@ -387,6 +388,10 @@ pub fn run() {
             provider_commands::install_skin_package,
             provider_commands::install_skin_package_from_url,
             provider_commands::uninstall_skin_package,
+            provider_commands::list_feature_packages,
+            provider_commands::pick_feature_package_file,
+            provider_commands::install_feature_package,
+            provider_commands::uninstall_feature_package,
             app_log::log_client_event,
             app_log::open_logs_dir,
             storage_commands::get_dsp_config,

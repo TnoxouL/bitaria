@@ -3,13 +3,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bitaria_core::{
-    AuthSessionStatus, BitAriaCore, CredentialVault, InstalledSkinPackage, MemorySandboxStorage,
-    NETEASE_PROVIDER_ID, PlatformCredentialVault, ProviderCapabilities, QQ_MUSIC_PROVIDER_ID,
-    QrLoginTicket, QrPollState, SandboxStorageBridge, SkinManifestFile, clear_provider_uninstalled,
-    clear_skin_uninstalled, create_qq_provider_from_script, list_installed_skin_packages,
-    load_skin_package_from_dir, mark_provider_uninstalled, mark_skin_uninstalled,
-    provider_package_dir, resolve_installed_qq_provider_script, skin_package_dir,
-    validate_safe_skin_css, validate_skin_id,
+    AuthSessionStatus, BitAriaCore, CredentialVault, FeatureManifestFile, InstalledFeaturePackage,
+    InstalledSkinPackage, JsProviderManifest, MemorySandboxStorage, NETEASE_PROVIDER_ID,
+    PlatformCredentialVault, ProviderCapabilities, QQ_MUSIC_PROVIDER_ID, QrLoginTicket,
+    QrPollState, SandboxStorageBridge, SkinManifestFile, clear_feature_uninstalled,
+    clear_provider_uninstalled, clear_skin_uninstalled, create_js_provider_from_manifest,
+    create_qq_provider_from_script, discover_provider_packages, feature_package_dir,
+    list_installed_feature_packages, list_installed_skin_packages, load_feature_package_from_dir,
+    load_skin_package_from_dir, mark_feature_uninstalled, mark_provider_uninstalled,
+    mark_skin_uninstalled, provider_package_dir, resolve_installed_qq_provider_script,
+    skin_package_dir, validate_feature_id, validate_safe_skin_css, validate_skin_id,
 };
 use serde::Serialize;
 use tauri::State;
@@ -60,7 +63,7 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
     let qq_path = resolve_installed_qq_provider_script();
     let qq_installed = qq_path.is_some();
 
-    vec![
+    let mut list = vec![
         AudioProviderStatus {
             provider_id: NETEASE_PROVIDER_ID.to_string(),
             display_name: "网易云音乐".to_string(),
@@ -99,7 +102,37 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
                 ProviderCapabilities::default()
             },
         },
-    ]
+    ];
+    for disc in discover_provider_packages() {
+        if disc.provider_id == NETEASE_PROVIDER_ID || disc.provider_id == QQ_MUSIC_PROVIDER_ID {
+            continue;
+        }
+        let pid = disc.provider_id;
+        let enabled = registered.iter().any(|id| id == &pid);
+        let has_cookie = qq_vault()
+            .load_secret(&pid)
+            .ok()
+            .flatten()
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        list.push(AudioProviderStatus {
+            provider_id: pid.clone(),
+            display_name: disc.display_name,
+            enabled,
+            installed: true,
+            package_path: Some(disc.entry_path.to_string_lossy().into_owned()),
+            is_primary: enabled && primary_id == pid,
+            has_cookie,
+            accent_color: disc.accent_color,
+            scan_hint: disc.scan_hint,
+            capabilities: if enabled {
+                core.provider_capabilities(&pid)
+            } else {
+                ProviderCapabilities::default()
+            },
+        });
+    }
+    list
 }
 
 #[tauri::command]
@@ -171,7 +204,43 @@ pub async fn set_audio_provider_enabled(
     match provider_id.trim() {
         NETEASE_PROVIDER_ID => set_netease_provider_enabled(state, enabled).await,
         QQ_MUSIC_PROVIDER_ID => set_qq_provider_enabled(state, enabled, cookie).await,
-        other => Err(format!("未知声源插件：{other}")),
+        other => {
+            let pid = other.to_string();
+            let core = state.core.clone();
+            run_core_blocking(core, move |c| {
+                if !enabled {
+                    let _ = c.unregister_provider(&pid);
+                    return Ok(build_provider_status_list(&c));
+                }
+                let disc = discover_provider_packages()
+                    .into_iter()
+                    .find(|d| d.provider_id == pid)
+                    .ok_or_else(|| format!("未找到外置声源包：{pid}"))?;
+                if !disc.is_js {
+                    return Err(format!("暂不支持动态启动该二进制声源：{pid}"));
+                }
+                let script = fs::read_to_string(&disc.entry_path)
+                    .map_err(|err| format!("读取外置声源脚本失败：{err}"))?;
+                let manifest = JsProviderManifest {
+                    provider_id: disc.provider_id.clone(),
+                    display_name: disc.display_name.clone(),
+                    version: disc.version.clone(),
+                    allowed_hosts: disc.allowed_hosts.clone(),
+                    allow_private_network: false,
+                    private_network_authorized: false,
+                    memory_limit_bytes: 32 * 1024 * 1024,
+                    execution_timeout_ms: 15_000,
+                };
+                let storage: Arc<dyn SandboxStorageBridge> =
+                    Arc::new(MemorySandboxStorage::default());
+                let sandbox = create_js_provider_from_manifest(manifest, &script, qq_vault(), storage)
+                    .map_err(|err| format!("加载外置 JS 声源失败：{err}"))?;
+                c.register_provider(Arc::new(sandbox))
+                    .map_err(|err| format!("注册外置 JS 声源失败：{err}"))?;
+                Ok(build_provider_status_list(&c))
+            })
+            .await
+        }
     }
 }
 
@@ -608,4 +677,96 @@ pub async fn install_skin_package_from_url(
     let res = install_skin_package(tmp_path.to_string_lossy().into_owned()).await;
     let _ = fs::remove_file(&tmp_path);
     res
+}
+
+#[tauri::command]
+pub async fn list_feature_packages() -> Result<Vec<InstalledFeaturePackage>, String> {
+    tauri::async_runtime::spawn_blocking(list_installed_feature_packages)
+        .await
+        .map_err(|err| format!("读取外置功能插件列表失败：{err}"))
+}
+
+#[tauri::command]
+pub async fn pick_feature_package_file() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let picked = rfd::FileDialog::new()
+            .set_title("选择 L2 外置功能插件包 (.zip / .json)")
+            .add_filter("BitAria 功能插件包", &["zip", "json"])
+            .pick_file();
+        Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|err| format!("打开文件选择器失败：{err}"))?
+}
+
+#[tauri::command]
+pub async fn install_feature_package(
+    source_path: String,
+) -> Result<Vec<InstalledFeaturePackage>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let src = PathBuf::from(source_path.trim());
+        if !src.is_file() {
+            return Err("所选功能插件包不存在".to_string());
+        }
+        let is_zip = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("zip"))
+            .unwrap_or(false);
+        if is_zip {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let tmp_dir = std::env::temp_dir().join(format!("bitaria-feat-stage-{stamp}"));
+            let _ = fs::remove_dir_all(&tmp_dir);
+            fs::create_dir_all(&tmp_dir).map_err(|err| format!("创建临时目录失败：{err}"))?;
+            let res = (|| -> Result<String, String> {
+                extract_zip_package(&src, &tmp_dir)?;
+                let loaded = load_feature_package_from_dir(&tmp_dir)?;
+                let dst_dir = feature_package_dir(&loaded.id)?;
+                if dst_dir.exists() {
+                    let _ = fs::remove_dir_all(&dst_dir);
+                }
+                copy_dir_recursive_flat(&tmp_dir, &dst_dir)?;
+                Ok(loaded.id)
+            })();
+            let _ = fs::remove_dir_all(&tmp_dir);
+            let installed_id = res?;
+            clear_feature_uninstalled(&installed_id);
+        } else {
+            let raw = fs::read_to_string(&src).map_err(|err| format!("读取功能插件清单失败：{err}"))?;
+            let manifest: FeatureManifestFile =
+                serde_json::from_str(&raw).map_err(|err| format!("解析功能插件 JSON 失败：{err}"))?;
+            let safe_id = validate_feature_id(&manifest.id)?;
+            let dst_dir = feature_package_dir(&safe_id)?;
+            if dst_dir.exists() {
+                let _ = fs::remove_dir_all(&dst_dir);
+            }
+            fs::create_dir_all(&dst_dir).map_err(|err| format!("创建功能插件目录失败：{err}"))?;
+            fs::write(dst_dir.join("manifest.json"), raw)
+                .map_err(|err| format!("保存功能插件清单失败：{err}"))?;
+            clear_feature_uninstalled(&safe_id);
+        }
+        Ok(list_installed_feature_packages())
+    })
+    .await
+    .map_err(|err| format!("安装功能插件任务异常：{err}"))?
+}
+
+#[tauri::command]
+pub async fn uninstall_feature_package(
+    feature_id: String,
+) -> Result<Vec<InstalledFeaturePackage>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let safe_id = validate_feature_id(&feature_id)?;
+        let dst_dir = feature_package_dir(&safe_id)?;
+        if dst_dir.exists() {
+            fs::remove_dir_all(&dst_dir).map_err(|err| format!("删除功能插件目录失败：{err}"))?;
+        }
+        mark_feature_uninstalled(&safe_id);
+        Ok(list_installed_feature_packages())
+    })
+    .await
+    .map_err(|err| format!("卸载功能插件任务异常：{err}"))?
 }
