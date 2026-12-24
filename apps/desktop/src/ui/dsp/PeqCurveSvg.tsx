@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DspConfig, PeqBand } from "../../types";
 import {
   buildResponseSvgPaths,
@@ -60,8 +60,27 @@ export function PeqCurveSvg({
     return { x, y };
   };
 
+  useEffect(() => {
+    const cancel = () => setDraggingIdx(null);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("pointerup", cancel);
+    window.addEventListener("pointercancel", cancel);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("pointerup", cancel);
+      window.removeEventListener("pointercancel", cancel);
+    };
+  }, []);
+
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (compact || draggingIdx === null || !onDragBand) return;
+    if ((e.buttons & 1) === 0) {
+      setDraggingIdx(null);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      return;
+    }
     const pt = clientToSvgCoords(e.clientX, e.clientY);
     if (!pt) return;
     const freqHz = xToFreq(pt.x, width, padX);

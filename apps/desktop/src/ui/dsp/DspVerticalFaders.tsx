@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PeqBand } from "../../types";
 import { formatFreqLabel, parseFreqInput } from "../../utils/dspResponse";
 
@@ -24,13 +24,15 @@ export function DspVerticalFaders({
   onChangeFreq,
   onToggleBand,
 }: DspVerticalFadersProps) {
-  const draggingGainRef = useRef<number | null>(null);
+  const draggingGainRef = useRef<{ idx: number; el: HTMLDivElement } | null>(null);
   const scrubRef = useRef<{
     idx: number;
     startX: number;
     startFreq: number;
     moved: boolean;
   } | null>(null);
+  const callbacksRef = useRef({ onChangeGain, onChangeFreq, bands });
+  callbacksRef.current = { onChangeGain, onChangeFreq, bands };
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [freqDraft, setFreqDraft] = useState("");
   const nextSlotIdRef = useRef(0);
@@ -50,7 +52,12 @@ export function DspVerticalFaders({
     const rects = new Map<number, number>();
     for (const id of slotIdsRef.current) {
       const el = cardRefs.current.get(id);
-      if (el) rects.set(id, el.getBoundingClientRect().left);
+      if (el) {
+        const left = el.getBoundingClientRect().left;
+        el.style.transition = "none";
+        el.style.transform = "";
+        rects.set(id, left);
+      }
     }
     prevRectsRef.current = rects;
     const ids = [...slotIdsRef.current];
@@ -60,6 +67,91 @@ export function DspVerticalFaders({
       slotIdsRef.current = ids;
     }
   };
+
+  useEffect(() => {
+    const clearDragVisuals = () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+
+    const cancelAllDrags = () => {
+      draggingGainRef.current = null;
+      scrubRef.current = null;
+      clearDragVisuals();
+    };
+
+    const handleWindowMove = (e: PointerEvent) => {
+      if ((e.buttons & 1) === 0) {
+        if (draggingGainRef.current || scrubRef.current) {
+          cancelAllDrags();
+        }
+        return;
+      }
+      const gainDrag = draggingGainRef.current;
+      if (gainDrag) {
+        const rect = gainDrag.el.getBoundingClientRect();
+        if (rect.height > 0) {
+          const ratio = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+          const raw = MAX_DB - ratio * (MAX_DB - MIN_DB);
+          const snapped = Math.round(raw * 2) / 2;
+          callbacksRef.current.onChangeGain(
+            gainDrag.idx,
+            Math.min(MAX_DB, Math.max(MIN_DB, snapped)),
+          );
+        }
+        return;
+      }
+      const s = scrubRef.current;
+      if (!s) return;
+      const dx = e.clientX - s.startX;
+      if (!s.moved && Math.abs(dx) > 4) {
+        s.moved = true;
+        document.body.style.cursor = "ew-resize";
+        document.body.style.userSelect = "none";
+      }
+      if (!s.moved) return;
+      const pxPerOctave = Math.max(110, window.innerWidth * 0.13);
+      const factor = Math.pow(2, dx / pxPerOctave);
+      const nextFreq = Math.min(20000, Math.max(20, Math.round(s.startFreq * factor)));
+      const prevIdx = s.idx;
+      const nextIdx = callbacksRef.current.onChangeFreq(prevIdx, nextFreq, true);
+      if (nextIdx !== prevIdx) {
+        snapshotAndReorderSlot(prevIdx, nextIdx);
+      }
+      s.idx = nextIdx;
+    };
+
+    const handleWindowUp = () => {
+      if (draggingGainRef.current) {
+        draggingGainRef.current = null;
+        clearDragVisuals();
+      }
+      const s = scrubRef.current;
+      if (s) {
+        const wasMoved = s.moved;
+        const finalIdx = s.idx;
+        scrubRef.current = null;
+        clearDragVisuals();
+        if (!wasMoved) {
+          const targetBand = callbacksRef.current.bands[finalIdx];
+          setEditingIdx(finalIdx);
+          setFreqDraft(formatFreqLabel(targetBand?.freq_hz ?? s.startFreq));
+        }
+      }
+    };
+
+    window.addEventListener("pointermove", handleWindowMove);
+    window.addEventListener("pointerup", handleWindowUp);
+    window.addEventListener("pointercancel", cancelAllDrags);
+    window.addEventListener("blur", cancelAllDrags);
+    return () => {
+      window.removeEventListener("pointermove", handleWindowMove);
+      window.removeEventListener("pointerup", handleWindowUp);
+      window.removeEventListener("pointercancel", cancelAllDrags);
+      window.removeEventListener("blur", cancelAllDrags);
+      clearDragVisuals();
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const prevRects = prevRectsRef.current;
@@ -155,24 +247,13 @@ export function DspVerticalFaders({
                 onChangeGain(idx, 0);
               }}
               onPointerDown={(e) => {
+                if (e.button !== 0) return;
                 e.stopPropagation();
                 onSelectBand(idx);
-                draggingGainRef.current = idx;
-                e.currentTarget.setPointerCapture(e.pointerId);
+                draggingGainRef.current = { idx, el: e.currentTarget };
+                document.body.style.cursor = "ns-resize";
+                document.body.style.userSelect = "none";
                 commitGainPointer(idx, e.currentTarget, e.clientY);
-              }}
-              onPointerMove={(e) => {
-                if (draggingGainRef.current === idx) {
-                  commitGainPointer(idx, e.currentTarget, e.clientY);
-                }
-              }}
-              onPointerUp={(e) => {
-                if (draggingGainRef.current === idx) {
-                  draggingGainRef.current = null;
-                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                    e.currentTarget.releasePointerCapture(e.pointerId);
-                  }
-                }
               }}
               className="relative my-2 flex h-28 w-7 cursor-ns-resize items-center justify-center touch-none"
             >
@@ -227,6 +308,7 @@ export function DspVerticalFaders({
               <span
                 title="左右拖动调节频率（自动排序），单击可键盘输入（支持 k 如 1.5k）"
                 onPointerDown={(e) => {
+                  if (e.button !== 0) return;
                   e.stopPropagation();
                   onSelectBand(idx);
                   scrubRef.current = {
@@ -235,37 +317,6 @@ export function DspVerticalFaders({
                     startFreq: band.freq_hz,
                     moved: false,
                   };
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                }}
-                onPointerMove={(e) => {
-                  const s = scrubRef.current;
-                  if (!s) return;
-                  const dx = e.clientX - s.startX;
-                  if (Math.abs(dx) > 3) s.moved = true;
-                  if (!s.moved) return;
-                  const factor = Math.pow(2, dx / 48);
-                  const nextFreq = Math.min(20000, Math.max(20, Math.round(s.startFreq * factor)));
-                  const prevIdx = s.idx;
-                  const nextIdx = onChangeFreq(prevIdx, nextFreq, true);
-                  if (nextIdx !== prevIdx) {
-                    snapshotAndReorderSlot(prevIdx, nextIdx);
-                  }
-                  s.idx = nextIdx;
-                }}
-                onPointerUp={(e) => {
-                  const s = scrubRef.current;
-                  if (s) {
-                    const wasMoved = s.moved;
-                    const finalIdx = s.idx;
-                    scrubRef.current = null;
-                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                      e.currentTarget.releasePointerCapture(e.pointerId);
-                    }
-                    if (!wasMoved) {
-                      setEditingIdx(finalIdx);
-                      setFreqDraft(formatFreqLabel(bands[finalIdx]?.freq_hz ?? band.freq_hz));
-                    }
-                  }
                 }}
                 className={
                   "cursor-ew-resize select-none rounded px-1 py-0.5 font-mono text-[10px] tabular-nums " +
