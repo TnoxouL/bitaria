@@ -374,6 +374,7 @@ pub fn run() {
             provider_commands::provider_auth_status,
             provider_commands::provider_auth_logout,
             provider_commands::provider_import_cookies,
+            provider_commands::provider_invoke_extension,
             app_log::log_client_event,
             app_log::open_logs_dir,
             storage_commands::get_dsp_config,

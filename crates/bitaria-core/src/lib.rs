@@ -20,7 +20,7 @@ pub use bitaria_protocol::{
     HostOperatingState, ListenTogetherRoomInfo, ListenTogetherStatus, ListenTogetherSyncPlaylist,
     ListenTogetherUser, LyricBundle, OutputRouteKind, PeqBand, PeqFilterType, PlayMode,
     PlayableItem, PlaybackPhase, PlaybackProgressSnapshot, PlaylistDetail, PlaylistSummary,
-    ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ReplayGainInfo,
+    ProviderCapabilities, ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ReplayGainInfo,
     ReplayGainMode, ReplayGainScanReport, ResolvedAudioStream, SampleBitDepth, SearchCategory,
     SearchPage, SignalPathSnapshot, SourceOriginTag, TrackQualityOption, TrackSummary,
     format_resource_key, parse_resource_key,

@@ -554,7 +554,11 @@ impl BitAriaCore {
     }
 
     pub fn daily_signin(&self) -> Result<serde_json::Value, CoreError> {
-        Ok(self.inner.provider.daily_signin()?)
+        self.provider_invoke_extension(
+            bitaria_provider::NETEASE_PROVIDER_ID,
+            "daily_signin",
+            serde_json::json!({}),
+        )
     }
 
     pub fn comment_add(

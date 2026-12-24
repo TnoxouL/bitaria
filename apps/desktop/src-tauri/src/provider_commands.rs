@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use bitaria_core::{
     AuthSessionStatus, BitAriaCore, CredentialVault, MemorySandboxStorage, NETEASE_PROVIDER_ID,
-    PlatformCredentialVault, QQ_MUSIC_PROVIDER_ID, QrLoginTicket, QrPollState,
-    SandboxStorageBridge, create_builtin_qq_provider,
+    PlatformCredentialVault, ProviderCapabilities, QQ_MUSIC_PROVIDER_ID, QrLoginTicket,
+    QrPollState, SandboxStorageBridge, create_builtin_qq_provider,
 };
 use serde::Serialize;
 use tauri::State;
@@ -17,6 +17,7 @@ pub struct AudioProviderStatus {
     pub enabled: bool,
     pub is_primary: bool,
     pub has_cookie: bool,
+    pub capabilities: ProviderCapabilities,
 }
 
 async fn run_core_blocking<T, F>(core: BitAriaCore, task: F) -> Result<T, String>
@@ -55,6 +56,11 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
             } else {
                 false
             },
+            capabilities: if netease_enabled {
+                core.provider_capabilities(NETEASE_PROVIDER_ID)
+            } else {
+                ProviderCapabilities::default()
+            },
         },
         AudioProviderStatus {
             provider_id: QQ_MUSIC_PROVIDER_ID.to_string(),
@@ -62,6 +68,11 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
             enabled: registered.iter().any(|id| id == QQ_MUSIC_PROVIDER_ID),
             is_primary: primary_id == QQ_MUSIC_PROVIDER_ID,
             has_cookie: qq_has_cookie,
+            capabilities: if registered.iter().any(|id| id == QQ_MUSIC_PROVIDER_ID) {
+                core.provider_capabilities(QQ_MUSIC_PROVIDER_ID)
+            } else {
+                ProviderCapabilities::default()
+            },
         },
     ]
 }
@@ -200,6 +211,22 @@ pub async fn provider_import_cookies(
     let core = state.core.clone();
     run_core_blocking(core, move |c| {
         c.provider_import_cookies(&provider_id, &cookie_snapshot)
+            .map_err(|err| err.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn provider_invoke_extension(
+    state: State<'_, AppState>,
+    provider_id: String,
+    action: String,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let core = state.core.clone();
+    let payload = params.unwrap_or_else(|| serde_json::json!({}));
+    run_core_blocking(core, move |c| {
+        c.provider_invoke_extension(&provider_id, &action, payload)
             .map_err(|err| err.to_string())
     })
     .await

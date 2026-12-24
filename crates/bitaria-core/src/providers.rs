@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use bitaria_protocol::{
-    AuthSessionStatus, DisplayTrackItem, PlaylistDetail, PlaylistSummary, QrLoginTicket,
-    QrPollState, SearchCategory, SearchPage, TrackSummary, parse_resource_key,
+    AuthSessionStatus, DisplayTrackItem, PlaylistDetail, PlaylistSummary, ProviderCapabilities,
+    QrLoginTicket, QrPollState, SearchCategory, SearchPage, TrackSummary, parse_resource_key,
 };
 use bitaria_provider::{AudioSourceProvider, NETEASE_PROVIDER_ID, ProviderRegistry};
 
@@ -68,6 +68,22 @@ impl BitAriaCore {
             .inner
             .registry
             .import_cookies(provider_id, cookie_snapshot)?)
+    }
+
+    pub fn provider_capabilities(&self, provider_id: &str) -> ProviderCapabilities {
+        self.inner.registry.capabilities(provider_id)
+    }
+
+    pub fn provider_invoke_extension(
+        &self,
+        provider_id: &str,
+        action: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, CoreError> {
+        Ok(self
+            .inner
+            .registry
+            .invoke_extension(provider_id, action, params)?)
     }
 
     pub fn search_display_tracks(
