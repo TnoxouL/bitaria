@@ -195,6 +195,8 @@ export function ProviderAuthConfigPanel({
     }
   };
 
+  const isPackageMissing = pkgInfo?.installed === false;
+
   return (
     <section className="squircle-card surface-card space-y-4 p-5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -264,12 +266,23 @@ export function ProviderAuthConfigPanel({
         </div>
       )}
 
-      <div
-        className={
-          "flex flex-wrap items-center justify-between gap-3 rounded-xl border " +
-          "border-white/[0.07] bg-white/[0.03] px-4 py-3"
-        }
-      >
+      {isPackageMissing ? (
+        <div
+          className={
+            "rounded-xl border border-amber-400/20 bg-amber-500/[0.06] px-4 py-3 " +
+            "text-[11px] text-amber-200/90"
+          }
+        >
+          该声源引擎包尚未安装，当前处于纯净本地模式。点击上方「导入引擎包」安装后，即可自动恢复已保存的凭据或进行扫码登录。
+        </div>
+      ) : (
+        <>
+          <div
+            className={
+              "flex flex-wrap items-center justify-between gap-3 rounded-xl border " +
+              "border-white/[0.07] bg-white/[0.03] px-4 py-3"
+            }
+          >
         <div className="flex items-center gap-3">
           {status?.avatar_url ? (
             <img
@@ -396,6 +409,8 @@ export function ProviderAuthConfigPanel({
           </button>
         </div>
       </div>
+        </>
+      )}
     </section>
   );
 }
