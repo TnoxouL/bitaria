@@ -183,8 +183,9 @@ contents:
     dst: /usr/share/bitaria/bundled-providers/qqmusic/manifest.json
     file_info:
       mode: 0644
-  - src: ${ROOT_DIR}/plugins/skins/
-    dst: /usr/share/bitaria/bundled-skins/
+  - src: ${ROOT_DIR}/plugins/skins
+    dst: /usr/share/bitaria/bundled-skins
+    type: tree
     file_info:
       mode: 0644
   - src: ${ICON_PNG}
