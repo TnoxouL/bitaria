@@ -310,14 +310,15 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className={`${panelCls} flex flex-wrap items-center justify-between gap-2`}>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className={`${panelCls} flex flex-nowrap items-center justify-between gap-2 overflow-visible`}>
+        <div className="flex shrink-0 items-center gap-1.5">
           <CustomToggle
             checked={config.enabled}
             onChange={(enabled) => commitConfig({ ...config, enabled }, true)}
           />
           <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+            title={auditionDry ? "临时旁路全部 DSP 对比原声" : config.enabled ? "64-bit 浮点 DSP 引擎" : "位精确直通，已绕过 DSP"}
+            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${
               auditionDry
                 ? "bg-amber-500/20 text-amber-300"
                 : config.enabled
@@ -325,7 +326,7 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
                   : "bg-emerald-500/15 text-emerald-400"
             }`}
           >
-            {auditionDry ? "临时听原声" : config.enabled ? "64-bit DSP" : "位精确直通"}
+            {auditionDry ? "原声" : config.enabled ? "64-bit" : "直通"}
           </span>
 
           {config.enabled && (
@@ -334,19 +335,19 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
               onClick={toggleAuditionDry}
               title="临时旁路全部 DSP 效果对比原声，再次点击恢复"
               className={
-                "ba-btn flex cursor-pointer items-center gap-1 rounded-full " +
-                `px-2.5 py-1 text-[11px] font-medium ${
+                "ba-btn flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full " +
+                `px-2 py-1 text-[11px] font-medium ${
                   auditionDry ? "bg-amber-500/20 text-amber-300" : btnGhost
                 }`
               }
             >
               <Ear className="h-3.5 w-3.5" />
-              <span>{auditionDry ? "恢复调音" : "听原声"}</span>
+              <span>{auditionDry ? "恢复" : "听原声"}</span>
             </button>
           )}
 
           <div
-            className={`inline-flex items-center gap-0.5 rounded-full p-0.5 text-[11px] ${
+            className={`inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5 text-[11px] ${
               isLight ? "bg-black/[0.06]" : "bg-white/[0.06]"
             }`}
           >
@@ -354,7 +355,7 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
               type="button"
               onClick={() => switchCompareSlot(1)}
               title="保存两套调音参数用于盲听对比（不影响总开关）"
-              className={`ba-btn cursor-pointer rounded-full px-2.5 py-0.5 font-medium ${
+              className={`ba-btn cursor-pointer whitespace-nowrap rounded-full px-2 py-0.5 font-medium ${
                 compareSlot === 1 ? "ba-accent-solid" : subText
               }`}
             >
@@ -364,7 +365,7 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
               type="button"
               onClick={() => switchCompareSlot(2)}
               title="保存两套调音参数用于盲听对比（不影响总开关）"
-              className={`ba-btn cursor-pointer rounded-full px-2.5 py-0.5 font-medium ${
+              className={`ba-btn cursor-pointer whitespace-nowrap rounded-full px-2 py-0.5 font-medium ${
                 compareSlot === 2 ? "ba-accent-solid" : subText
               }`}
             >
@@ -374,13 +375,13 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
               type="button"
               onClick={copyCompareSlot}
               title="将当前方案复制到另一方案便于微调对比"
-              className={`ba-btn cursor-pointer rounded-full px-2 py-0.5 ${subText}`}
+              className={`ba-btn cursor-pointer rounded-full px-1.5 py-0.5 ${subText}`}
             >
               <Copy className="h-3 w-3" />
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               disabled={undoStack.length === 0}
@@ -402,7 +403,7 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 items-center justify-end gap-1.5">
           <CustomSelect
             value={config.active_preset_id ?? "__custom"}
             options={[
@@ -411,20 +412,25 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
                 label: `${p.name}${p.builtin ? "" : " · 自定义"}`,
               })),
               ...(config.active_preset_id === null
-                ? [{ value: "__custom", label: "当前未保存微调" }]
+                ? [{ value: "__custom", label: "未保存微调" }]
                 : []),
             ]}
             onChange={(v) => {
               if (v !== "__custom") applyPreset(v);
             }}
             isLight={isLight}
+            fullWidth
+            className="w-[152px] min-w-[100px] shrink"
           />
           {activePreset && !activePreset.builtin && (
             <button
               type="button"
               onClick={() => void handleDeletePreset(activePreset.id)}
               title="删除当前自定义预设"
-              className="ba-btn cursor-pointer rounded-full bg-rose-500/15 p-1.5 text-rose-400 hover:bg-rose-500/25"
+              className={
+                "ba-btn shrink-0 cursor-pointer rounded-full bg-rose-500/15 p-1.5 " +
+                "text-rose-400 hover:bg-rose-500/25"
+              }
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -433,18 +439,24 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
             type="button"
             onClick={() => setShowAutoEq((v) => !v)}
             title="搜索 8,800+ 官方 AutoEQ 耳机库或粘贴文本导入"
-            className={`ba-btn flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-xs ${
-              showAutoEq ? "ba-accent-soft font-medium" : btnGhost
-            }`}
+            className={
+              "ba-btn flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap " +
+              `rounded-full px-2.5 py-1.5 text-[11px] ${
+                showAutoEq ? "ba-accent-soft font-medium" : btnGhost
+              }`
+            }
           >
             <Upload className="h-3.5 w-3.5" />
-            <span>AutoEQ 耳机库</span>
+            <span>AutoEQ</span>
           </button>
           <button
             type="button"
             onClick={() => void handleExportAutoEq()}
             title="复制当前参数为 EqualizerAPO / AutoEQ 文本"
-            className={`ba-btn flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-xs ${btnGhost}`}
+            className={
+              "ba-btn flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap " +
+              `rounded-full px-2 py-1.5 text-[11px] ${btnGhost}`
+            }
           >
             <Download className="h-3.5 w-3.5" />
             <span>导出</span>
@@ -456,7 +468,7 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
               if (flat) commitConfig({ ...flat.config, enabled: config.enabled }, true);
             }}
             title="重置为平直曲线"
-            className={`ba-btn cursor-pointer rounded-full p-1.5 ${btnGhost}`}
+            className={`ba-btn shrink-0 cursor-pointer rounded-full p-1.5 ${btnGhost}`}
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
@@ -465,7 +477,7 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
               type="button"
               onClick={onClose}
               title="关闭控制台"
-              className={`ba-btn cursor-pointer rounded-full p-1.5 ${btnGhost}`}
+              className={`ba-btn shrink-0 cursor-pointer rounded-full p-1.5 ${btnGhost}`}
             >
               <X className="h-4 w-4" />
             </button>

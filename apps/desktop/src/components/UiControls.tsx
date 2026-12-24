@@ -80,6 +80,7 @@ export function CustomSelect({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        title={selected?.label ?? value}
         className={
           `ba-btn flex ${fullWidth ? "w-full" : "min-w-[140px]"} items-center justify-between gap-2 ` +
           "rounded-full border px-3.5 py-1.5 text-xs " +
