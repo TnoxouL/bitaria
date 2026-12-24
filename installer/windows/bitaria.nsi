@@ -42,7 +42,6 @@ SetCompressor zlib
   !define MUI_FINISHPAGE_SHOWREADME
   !define MUI_FINISHPAGE_SHOWREADME_FUNCTION LaunchBitAriaAfterFinish
   !define MUI_FINISHPAGE_SHOWREADME_TEXT "完成后立即启动 BitAria"
-  !define MUI_PAGE_CUSTOMFUNCTION_SHOW OnFinishPageShow
 !else
   !define MUI_FINISHPAGE_RUN "$INSTDIR\bitaria.exe"
   !define MUI_FINISHPAGE_RUN_TEXT "立即启动 BitAria"
@@ -51,6 +50,9 @@ SetCompressor zlib
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!if "${EMBED_DACLOCK}" == "1"
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW OnFinishPageShow
+!endif
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -98,8 +100,14 @@ Function OnFinishPageShow
   ClearErrors
   ReadRegStr $0 HKLM "Software\DacLock" "Version"
   ${If} $0 == ""
+    ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DacLock" "DisplayVersion"
+  ${EndIf}
+  ${If} $0 == ""
     SetRegView 64
     ReadRegStr $0 HKLM "Software\DacLock" "Version"
+    ${If} $0 == ""
+      ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DacLock" "DisplayVersion"
+    ${EndIf}
     SetRegView 32
   ${EndIf}
   ${If} $0 != ""
