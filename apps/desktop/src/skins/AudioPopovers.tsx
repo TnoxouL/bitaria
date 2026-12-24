@@ -394,13 +394,10 @@ export function QualityPopover({
             </button>
           </div>
 
-          {isDowngraded && (
-            <div className="mb-2 rounded-xl bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-200">
-              实际播放：{actualLabel}（偏好：{prefLabel}，当前音源未下发更高档位）
-            </div>
-          )}
-
-          <div className="max-h-72 space-y-1 overflow-y-auto pr-0.5">
+          <div
+            style={{ scrollbarGutter: "auto" }}
+            className="max-h-72 space-y-1 overflow-y-auto pr-0.5"
+          >
             {visible.map((opt) => {
               const active = opt.tier === effectiveTier;
               const isPreferred = isDowngraded && opt.tier === currentTier;
