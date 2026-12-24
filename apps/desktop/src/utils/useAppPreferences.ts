@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { bitariaApi } from "../api";
-import type { AuthSessionStatus, PlaybackSettings } from "../types";
-
-const AUTO_SIGNIN_KEY = "bitaria.autoSigninDate";
+import type { PlaybackSettings } from "../types";
 
 export interface SleepTimerState {
   active: boolean;
@@ -91,11 +89,7 @@ export function useSleepTimer(): SleepTimerState {
   return state;
 }
 
-export function useAppPreferences(
-  settings: PlaybackSettings,
-  auth: AuthSessionStatus | null,
-  onNotice?: (msg: string) => void,
-) {
+export function useAppPreferences(settings: PlaybackSettings) {
   useEffect(() => {
     const root = document.documentElement;
     if (settings.reduce_motion) {
@@ -109,26 +103,4 @@ export function useAppPreferences(
       root.style.removeProperty("font-family");
     }
   }, [settings.reduce_motion, settings.ui_font_family]);
-
-  useEffect(() => {
-    if (auth === null || !auth.logged_in) return;
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
-      now.getDate(),
-    ).padStart(2, "0")}`;
-    const uidKey = `${AUTO_SIGNIN_KEY}.v2.${auth.user_id ?? "me"}`;
-    if (window.localStorage.getItem(uidKey) === today) return;
-    window.localStorage.setItem(uidKey, today);
-    void bitariaApi
-      .dailySignin()
-      .then((res) => {
-        if (res.ok && !res.already_signed && (res.points > 0 || res.vip_signed)) {
-          const suffix = res.points > 0 ? ` (+${res.points} 经验)` : "";
-          onNotice?.(`${res.message || "每日自动签到成功"}${suffix}`);
-        }
-      })
-      .catch(() => {
-        window.localStorage.removeItem(uidKey);
-      });
-  }, [auth, onNotice]);
 }

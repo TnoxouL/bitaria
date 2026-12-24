@@ -310,7 +310,7 @@ export function App() {
     [],
   );
 
-  useAppPreferences(settings, auth, setStatusMessage);
+  useAppPreferences(settings);
 
   useEffect(() => {
     const onProvidersChanged = () => {

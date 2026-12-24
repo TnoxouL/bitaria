@@ -10,7 +10,19 @@ import type {
   PluginCustomConfigProps,
 } from "./sdk";
 
-function NeteaseProviderRuntime() {
+const NETEASE_SIGNIN_STORAGE_KEY = "bitaria.plugin.netease.autoSigninDate.v2";
+
+function formatLocalDateKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function NeteaseProviderRuntime({ settings, notify }: FeaturePluginRuntimeProps) {
+  const autoDailySignin = settings.autoDailySignin !== false;
+
   useEffect(() => {
     void bitariaApi
       .setNeteaseProviderEnabled(true)
@@ -23,6 +35,43 @@ function NeteaseProviderRuntime() {
         .catch(() => {});
     };
   }, []);
+
+  useEffect(() => {
+    if (!autoDailySignin) return;
+    let alive = true;
+    const runSignin = () => {
+      void bitariaApi
+        .providerAuthStatus("netease")
+        .then((status) => {
+          if (!alive || !status.logged_in) return;
+          const today = formatLocalDateKey();
+          const uidKey = `${NETEASE_SIGNIN_STORAGE_KEY}.${status.user_id ?? "me"}`;
+          if (window.localStorage.getItem(uidKey) === today) return;
+          window.localStorage.setItem(uidKey, today);
+          void bitariaApi
+            .dailySignin()
+            .then((res) => {
+              if (!alive) return;
+              if (res.ok && !res.already_signed && (res.points > 0 || res.vip_signed)) {
+                const suffix = res.points > 0 ? ` (+${res.points} 经验)` : "";
+                notify(`${res.message || "网易云每日签到成功"}${suffix}`);
+              }
+            })
+            .catch(() => {
+              window.localStorage.removeItem(uidKey);
+            });
+        })
+        .catch(() => {});
+    };
+    runSignin();
+    const onProvidersChanged = () => runSignin();
+    window.addEventListener("bitaria:providers-changed", onProvidersChanged);
+    return () => {
+      alive = false;
+      window.removeEventListener("bitaria:providers-changed", onProvidersChanged);
+    };
+  }, [autoDailySignin, notify]);
+
   return null;
 }
 
@@ -212,6 +261,15 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
     enabledByDefault: true,
     configComponent: NeteaseProviderConfigPanel,
     runtimeComponent: NeteaseProviderRuntime,
+    settingsSchema: [
+      {
+        key: "autoDailySignin",
+        label: "每日自动签到与黑胶 VIP 乐签",
+        description: "网易云账号登录状态下，每天自动执行云贝签到与黑胶 VIP 成长值乐签",
+        kind: "toggle",
+        defaultValue: true,
+      },
+    ],
   },
   {
     id: "official.provider-qqmusic",
