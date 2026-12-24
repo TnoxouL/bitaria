@@ -420,6 +420,8 @@ export interface AudioProviderStatus {
   enabled: boolean;
   is_primary: boolean;
   has_cookie: boolean;
+  accent_color?: string;
+  scan_hint?: string;
   capabilities?: ProviderCapabilities;
 }
 

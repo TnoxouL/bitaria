@@ -299,13 +299,23 @@ export const bitariaApi = {
     invoke("set_audio_associations", { extensions }),
   checkForUpdates: (): Promise<UpdateCheckResult> => invoke("check_for_updates"),
   listAudioProviders: (): Promise<AudioProviderStatus[]> => invoke("list_audio_providers"),
+  setAudioProviderEnabled: (
+    providerId: string,
+    enabled: boolean,
+    cookie?: string | null,
+  ): Promise<AudioProviderStatus[]> =>
+    invoke("set_audio_provider_enabled", { providerId, enabled, cookie: cookie ?? null }),
   setNeteaseProviderEnabled: (enabled: boolean): Promise<AudioProviderStatus[]> =>
-    invoke("set_netease_provider_enabled", { enabled }),
+    invoke("set_audio_provider_enabled", { providerId: "netease", enabled, cookie: null }),
   setQqProviderEnabled: (
     enabled: boolean,
     cookie?: string | null,
   ): Promise<AudioProviderStatus[]> =>
-    invoke("set_qq_provider_enabled", { enabled, cookie: cookie ?? null }),
+    invoke("set_audio_provider_enabled", {
+      providerId: "qqmusic",
+      enabled,
+      cookie: cookie ?? null,
+    }),
   setPrimaryAudioProvider: (providerId: string): Promise<AudioProviderStatus[]> =>
     invoke("set_primary_audio_provider", { providerId }),
   providerQrCreate: (providerId: string): Promise<QrLoginTicket> =>

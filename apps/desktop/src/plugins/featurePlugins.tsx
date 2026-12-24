@@ -25,12 +25,12 @@ function NeteaseProviderRuntime({ settings, notify }: FeaturePluginRuntimeProps)
 
   useEffect(() => {
     void bitariaApi
-      .setNeteaseProviderEnabled(true)
+      .setAudioProviderEnabled("netease", true)
       .then(() => window.dispatchEvent(new CustomEvent("bitaria:providers-changed")))
       .catch(() => {});
     return () => {
       void bitariaApi
-        .setNeteaseProviderEnabled(false)
+        .setAudioProviderEnabled("netease", false)
         .then(() => window.dispatchEvent(new CustomEvent("bitaria:providers-changed")))
         .catch(() => {});
     };
@@ -96,12 +96,12 @@ function NeteaseProviderConfigPanel({ onNotice }: PluginCustomConfigProps) {
 function QqMusicProviderRuntime() {
   useEffect(() => {
     void bitariaApi
-      .setQqProviderEnabled(true)
+      .setAudioProviderEnabled("qqmusic", true)
       .then(() => window.dispatchEvent(new CustomEvent("bitaria:providers-changed")))
       .catch(() => {});
     return () => {
       void bitariaApi
-        .setQqProviderEnabled(false)
+        .setAudioProviderEnabled("qqmusic", false)
         .then(() => window.dispatchEvent(new CustomEvent("bitaria:providers-changed")))
         .catch(() => {});
     };

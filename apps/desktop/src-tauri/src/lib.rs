@@ -368,6 +368,7 @@ pub fn run() {
             provider_commands::list_audio_providers,
             provider_commands::set_netease_provider_enabled,
             provider_commands::set_qq_provider_enabled,
+            provider_commands::set_audio_provider_enabled,
             provider_commands::set_primary_audio_provider,
             provider_commands::provider_qr_create,
             provider_commands::provider_qr_poll,

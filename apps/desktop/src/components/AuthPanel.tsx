@@ -17,16 +17,12 @@ interface ProviderAccountCard {
   status: AuthSessionStatus | null;
 }
 
-function providerAccentDot(providerId: string): string {
-  if (providerId === "netease") return "#e11d48";
-  if (providerId === "qqmusic") return "#16a34a";
-  return "var(--ba-accent)";
+function providerAccentDot(provider: AudioProviderStatus): string {
+  return provider.accent_color || "var(--ba-accent)";
 }
 
-function providerScanHint(providerId: string): string {
-  if (providerId === "netease") return "请使用网易云音乐 App 扫描二维码";
-  if (providerId === "qqmusic") return "请使用手机 QQ 扫描二维码授权登录";
-  return "请使用对应平台 App 扫码登录";
+function providerScanHint(provider?: AudioProviderStatus | null): string {
+  return provider?.scan_hint || "请使用对应平台 App 扫码登录";
 }
 
 export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
@@ -93,7 +89,8 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
         .then((res) => {
           if (cancelled) return;
           if (res.status === "waiting_scan") {
-            setPollHint(providerScanHint(pid));
+            const targetProv = cards.find((c) => c.provider.provider_id === pid)?.provider;
+            setPollHint(providerScanHint(targetProv));
             timerId = window.setTimeout(pollOnce, 1800);
           } else if (res.status === "waiting_confirm") {
             setPollHint(`已扫码${res.nickname ? ` (${res.nickname})` : ""}，请在手机端确认`);
@@ -141,7 +138,8 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
         : await QRCode.toDataURL(created.qr_url, { width: 156, margin: 1 });
       setTicket(created);
       setQrDataUrl(dataUrl);
-      setPollHint(providerScanHint(providerId));
+      const targetProv = cards.find((c) => c.provider.provider_id === providerId)?.provider;
+      setPollHint(providerScanHint(targetProv));
     } catch (err: unknown) {
       setPollHint(`生成二维码失败: ${String(err)}`);
       onNotice(`生成二维码失败: ${String(err)}`);
@@ -229,7 +227,7 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
             const nickname = status?.nickname ?? (loggedIn ? "已登录" : "未登录");
             const hasVip = status?.vip_type !== null && status?.vip_type !== undefined && status.vip_type > 0;
             const isBusy = busyId === provider.provider_id;
-            const dotColor = providerAccentDot(provider.provider_id);
+            const dotColor = providerAccentDot(provider);
 
             return (
               <div

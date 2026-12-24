@@ -17,6 +17,8 @@ pub struct AudioProviderStatus {
     pub enabled: bool,
     pub is_primary: bool,
     pub has_cookie: bool,
+    pub accent_color: String,
+    pub scan_hint: String,
     pub capabilities: ProviderCapabilities,
 }
 
@@ -52,10 +54,14 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
             enabled: netease_enabled,
             is_primary: netease_enabled && primary_id == NETEASE_PROVIDER_ID,
             has_cookie: if netease_enabled {
-                core.auth_status().map(|s| s.logged_in).unwrap_or(false)
+                core.provider_auth_status(NETEASE_PROVIDER_ID)
+                    .map(|s| s.logged_in)
+                    .unwrap_or(false)
             } else {
                 false
             },
+            accent_color: "#e11d48".to_string(),
+            scan_hint: "请使用网易云音乐 App 扫描二维码".to_string(),
             capabilities: if netease_enabled {
                 core.provider_capabilities(NETEASE_PROVIDER_ID)
             } else {
@@ -68,6 +74,8 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
             enabled: registered.iter().any(|id| id == QQ_MUSIC_PROVIDER_ID),
             is_primary: primary_id == QQ_MUSIC_PROVIDER_ID,
             has_cookie: qq_has_cookie,
+            accent_color: "#16a34a".to_string(),
+            scan_hint: "请使用手机 QQ 扫描二维码授权登录".to_string(),
             capabilities: if registered.iter().any(|id| id == QQ_MUSIC_PROVIDER_ID) {
                 core.provider_capabilities(QQ_MUSIC_PROVIDER_ID)
             } else {
@@ -130,6 +138,20 @@ pub async fn set_qq_provider_enabled(
         Ok(build_provider_status_list(&c))
     })
     .await
+}
+
+#[tauri::command]
+pub async fn set_audio_provider_enabled(
+    state: State<'_, AppState>,
+    provider_id: String,
+    enabled: bool,
+    cookie: Option<String>,
+) -> Result<Vec<AudioProviderStatus>, String> {
+    match provider_id.trim() {
+        NETEASE_PROVIDER_ID => set_netease_provider_enabled(state, enabled).await,
+        QQ_MUSIC_PROVIDER_ID => set_qq_provider_enabled(state, enabled, cookie).await,
+        other => Err(format!("未知声源插件：{other}")),
+    }
 }
 
 #[tauri::command]
