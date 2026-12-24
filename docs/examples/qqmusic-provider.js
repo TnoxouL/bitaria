@@ -537,7 +537,7 @@ globalThis.bitariaProvider = {
       user_id: Number.isFinite(uinNum) && uinNum > 0 ? uinNum : null,
       nickname: nickname || (uinNum ? "QQ 用户 " + uinNum : "已登录 QQ 音乐"),
       avatar_url: uinNum ? "https://q1.qlogo.cn/g?b=qq&nk=" + uinNum + "&s=100" : null,
-      vip_type: map.qm_keyst || map.qqmusic_key ? 1 : 0,
+      vip_type: 0,
     };
   },
 

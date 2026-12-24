@@ -202,11 +202,11 @@ function PlaybackEnhancerRuntime({ ctx, settings, notify }: FeaturePluginRuntime
 export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
   {
     id: "official.provider-netease",
-    name: "网易云音乐（内置官方音源）",
+    name: "网易云音乐",
     author: "BitAria Official",
     version: "1.0.0",
     description:
-      "内置官方网易云音乐音源插件：提供扫码登录、无损与母带音质解析、歌单、逐字歌词与云盘；停用后即卸载网易云音源。",
+      "提供网易云音乐扫码登录、无损与母带音质解析、歌单、逐字歌词与云盘；停用后即卸载网易云音源。",
     category: "provider",
     builtin: true,
     enabledByDefault: true,
@@ -215,11 +215,11 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
   },
   {
     id: "official.provider-qqmusic",
-    name: "QQ 音乐（官方 JS 音源插件）",
+    name: "QQ 音乐",
     author: "BitAria Official",
     version: "1.1.0",
     description:
-      "运行在第三层（L3）JS 沙箱的官方 QQ 音乐音源插件：支持手机 QQ 扫码登录、多源搜索聚合、直链解析与同步歌词。",
+      "支持手机 QQ 扫码登录、多源搜索聚合、无损直链解析与同步歌词。",
     category: "provider",
     builtin: true,
     enabledByDefault: true,
@@ -228,11 +228,11 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
   },
   {
     id: "official.source-manager",
-    name: "音源管理（官方编排插件）",
+    name: "音源管理",
     author: "BitAria Official",
     version: "1.1.0",
     description:
-      "动态编排已启用的音源插件主次关系、补充源轻标显示，以及跨平台去重、音质优选与灰歌换源钩子；停用全部音源插件即退化为纯本地播放器。",
+      "编排已启用音源的主次关系、补充源轻标显示，以及跨平台去重、音质优选与灰歌换源；停用全部音源即退化为纯本地播放器。",
     category: "feature",
     builtin: true,
     enabledByDefault: true,
@@ -271,11 +271,12 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
   },
   {
     id: "official.dsp-engine",
-    name: "64 位发烧级 DSP 音效引擎（官方功能插件）",
+    name: "64 位发烧级 DSP 音效引擎",
     author: "BitAria Official",
     version: "1.0.0",
     description:
-      "纯 Rust 64 位双精度浮点 DSP 管线：支持 10 段参数均衡器（PEQ）与交互式频响曲线、AutoEQ 耳机曲线导入、BS2B 耳机声场交叉馈送、防削波限幅与 TPDF 抖动；关闭时零修改位精确直通。",
+      "64 位双精度浮点 DSP 管线：支持 10 段参数均衡器（PEQ）与交互式频响曲线、AutoEQ 耳机曲线导入、" +
+      "BS2B 耳机声场交叉馈送、ReplayGain 2.0 响度统一、防削波限幅与 TPDF 抖动；关闭时零修改位精确直通。",
     category: "feature",
     builtin: true,
     enabledByDefault: true,
@@ -284,11 +285,11 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
   },
   {
     id: "official.playback-enhancer",
-    name: "听歌效率助手（官方功能插件）",
+    name: "听歌效率助手",
     author: "BitAria Official",
     version: "1.0.0",
     description:
-      "参照 BetterNCM AutoSkip 等经典插件设计：支持按关键词自动跳过伴奏/DJ版本、动态同步窗口标题与切歌轻提示。",
+      "支持按关键词自动跳过伴奏/DJ 版本、动态同步窗口标题与切歌轻提示。",
     category: "feature",
     builtin: true,
     enabledByDefault: true,

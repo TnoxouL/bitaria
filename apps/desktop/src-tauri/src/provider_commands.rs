@@ -47,7 +47,7 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
     vec![
         AudioProviderStatus {
             provider_id: NETEASE_PROVIDER_ID.to_string(),
-            display_name: "网易云音乐（内置音源插件）".to_string(),
+            display_name: "网易云音乐".to_string(),
             enabled: netease_enabled,
             is_primary: netease_enabled && primary_id == NETEASE_PROVIDER_ID,
             has_cookie: if netease_enabled {
@@ -58,7 +58,7 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
         },
         AudioProviderStatus {
             provider_id: QQ_MUSIC_PROVIDER_ID.to_string(),
-            display_name: "QQ 音乐（官方 JS 音源插件）".to_string(),
+            display_name: "QQ 音乐".to_string(),
             enabled: registered.iter().any(|id| id == QQ_MUSIC_PROVIDER_ID),
             is_primary: primary_id == QQ_MUSIC_PROVIDER_ID,
             has_cookie: qq_has_cookie,

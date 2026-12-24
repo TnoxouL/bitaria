@@ -383,9 +383,16 @@ export function QualityPopover({
             </button>
           </div>
 
+          {isDowngraded && (
+            <div className="mb-2 rounded-xl bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-200">
+              实际播放：{actualLabel}（偏好：{prefLabel}，当前音源未下发更高档位）
+            </div>
+          )}
+
           <div className="max-h-72 space-y-1 overflow-y-auto pr-0.5">
             {visible.map((opt) => {
-              const active = opt.tier === currentTier;
+              const active = opt.tier === effectiveTier;
+              const isPreferred = isDowngraded && opt.tier === currentTier;
               const bitHint = TIER_BIT_HINT[opt.tier];
               const isNativeLossless =
                 !opt.is_ai_remaster &&
@@ -431,6 +438,11 @@ export function QualityPopover({
                           原生
                         </span>
                       ) : null}
+                      {isPreferred && (
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-zinc-300">
+                          偏好
+                        </span>
+                      )}
                     </div>
                     {specParts.length > 0 && (
                       <div className="mt-0.5 text-[11px] tabular-nums text-zinc-400">

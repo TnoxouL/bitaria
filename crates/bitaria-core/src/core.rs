@@ -267,18 +267,15 @@ impl BitAriaCore {
             guard.preloaded_index = None;
             guard.preloaded_expires_at_ms = None;
             guard.queue_generation = guard.queue_generation.wrapping_add(1);
-            let active = if changed {
-                guard.current_index.and_then(|idx| {
-                    let item = guard.queue.get(idx)?.clone();
-                    matches!(item, PlayableItem::ProviderTrack { .. }).then_some((
-                        idx,
-                        item,
-                        guard.queue.len(),
-                    ))
-                })
-            } else {
-                None
-            };
+            let active = guard.current_index.and_then(|idx| {
+                let item = guard.queue.get(idx)?.clone();
+                matches!(item, PlayableItem::ProviderTrack { .. }).then_some((
+                    idx,
+                    item,
+                    guard.queue.len(),
+                ))
+            });
+            let _ = changed;
             (
                 guard.settings.clone(),
                 guard.preferences_path.clone(),
