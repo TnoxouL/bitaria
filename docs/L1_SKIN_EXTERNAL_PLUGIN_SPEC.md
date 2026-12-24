@@ -58,7 +58,7 @@
 
 ## 四、官方内置皮肤迁出路线
 
-1. **阶段 1（声明式令牌包外置化）**：将 `official.abyss-aurora`、`official.kyoto-crimson`、`official.editorial-cream` 拆分为标准目录包，宿主新增 `list_skin_packages`、`install_skin_package`、`uninstall_skin_package` 命令。
+1. **阶段 1（声明式令牌包外置化 — 已完成）**：已将 `official.abyss-aurora`、`official.kyoto-crimson`、`official.editorial-cream` 拆分为 `plugins/skins/` 标准目录包；内核实现目录扫描、安全样式校验与三端 `bundled-skins/` 种子同步；宿主暴露 `list_skin_packages`、`pick_skin_package_file`、`install_skin_package`、`uninstall_skin_package` 命令；Windows / Linux / macOS 三端脚本与多平台 CI 已统一对齐。
 2. **阶段 2（沉浸页皮肤配置外置化）**：将 `official.material-you-nowplaying` 与默认黑胶杂志的视觉预设与配置 schema 外置，并支持用户导入社区 `.zip` 皮肤包。
 3. **阶段 3（可视化视口插件）**：开放音频频谱/示波器低延迟帧桥接协议，允许第三方编写独立可视化 L1 插件。
 
