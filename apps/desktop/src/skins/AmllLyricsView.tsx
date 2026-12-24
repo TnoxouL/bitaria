@@ -44,15 +44,16 @@ function synthesizeLineWords(
   if (line.words.length > 0) return line.words;
   const raw = line.text.trim();
   if (raw.length === 0) return [];
+  const tokens = raw.match(/[A-Za-z0-9'’-]+\s*|./gu) ?? Array.from(raw);
+  if (tokens.length === 0) return [];
   const rawDur =
     line.durationMs && line.durationMs > 0
       ? line.durationMs
       : nextLine
         ? Math.max(900, nextLine.startMs - line.startMs)
         : 3600;
-  const totalDur = Math.min(9000, Math.max(900, rawDur * 0.88));
-  const tokens = raw.match(/[A-Za-z0-9'’-]+\s*|./gu) ?? Array.from(raw);
-  if (tokens.length === 0) return [];
+  const estVocalDur = Math.max(1200, Math.min(7200, tokens.length * 340));
+  const totalDur = Math.min(estVocalDur, Math.max(900, rawDur * 0.86));
   const totalWeight = tokens.reduce((acc, tk) => acc + Math.max(1, tk.trim().length * 0.75), 0);
   let cursorMs = line.startMs;
   return tokens.map((tk) => {
@@ -494,18 +495,33 @@ export function AmllLyricsView({
           const lineKey = `${line.startMs}-${idx}`;
 
           const nextLine = timeline.lines[idx + 1];
-          const gapMs = nextLine ? nextLine.startMs - line.startMs : 0;
+          const activeWords =
+            ls.wordByWord && isActive && cursor.lineIndex >= 0
+              ? synthesizeLineWords(line, nextLine)
+              : [];
+          const lineVocalEndMs =
+            line.words.length > 0
+              ? line.words[line.words.length - 1].endMs
+              : activeWords.length > 0
+                ? activeWords[activeWords.length - 1].endMs
+                : line.startMs +
+                  Math.min(
+                    nextLine ? Math.max(1000, (nextLine.startMs - line.startMs) * 0.82) : 3200,
+                    Math.max(1200, line.text.trim().length * 340),
+                  );
+          const interludeStartMs = lineVocalEndMs + 250;
+          const interludeSpanMs = nextLine ? nextLine.startMs - interludeStartMs : 0;
           const inGap =
             ls.interludeDots &&
             !copyMode &&
             cursor.lineIndex === idx &&
             nextLine !== undefined &&
-            gapMs >= 5500 &&
-            effectivePosMs - line.startMs >= 2600 &&
+            interludeSpanMs >= 2200 &&
+            effectivePosMs >= interludeStartMs &&
             nextLine.startMs - effectivePosMs >= 900;
           const gapProgress =
-            inGap && nextLine
-              ? Math.max(0, Math.min(1, (effectivePosMs - line.startMs - 2600) / (gapMs - 2600)))
+            inGap && nextLine && interludeSpanMs > 0
+              ? Math.max(0, Math.min(1, (effectivePosMs - interludeStartMs) / interludeSpanMs))
               : 0;
 
           if (copyMode) {
@@ -560,17 +576,17 @@ export function AmllLyricsView({
             ls.scrollStyle === "focus" && !isActive ? Math.max(0.84, 1 - dist * 0.045) : 1;
           const scaleVal = isActive ? ls.activeScale : depthScale;
 
-          const activeWords =
-            ls.wordByWord && isActive && cursor.lineIndex >= 0
-              ? synthesizeLineWords(line, nextLine)
-              : [];
-
           let activeWordIdx = -1;
           let activeWordProgress = 0;
           if (activeWords.length > 0) {
             if (line.words.length > 0) {
-              activeWordIdx = cursor.wordIndex;
-              activeWordProgress = cursor.wordProgress;
+              if (effectivePosMs >= lineVocalEndMs) {
+                activeWordIdx = activeWords.length - 1;
+                activeWordProgress = 1;
+              } else {
+                activeWordIdx = cursor.wordIndex;
+                activeWordProgress = cursor.wordProgress;
+              }
             } else {
               for (let w = 0; w < activeWords.length; w += 1) {
                 if (effectivePosMs >= activeWords[w].startMs) {
@@ -589,6 +605,15 @@ export function AmllLyricsView({
             }
           }
 
+          const contentWidthStyle =
+            scaleVal > 1 ? `${(100 / scaleVal).toFixed(2)}%` : "100%";
+          const contentAlignMargin =
+            effectiveAlign === "center"
+              ? "mx-auto"
+              : effectiveAlign === "right"
+                ? "ml-auto"
+                : "";
+
           return (
             <div key={lineKey} className="space-y-3">
               <button
@@ -603,20 +628,20 @@ export function AmllLyricsView({
                 style={{
                   filter: blurPx > 0 ? `blur(${blurPx.toFixed(2)}px)` : "none",
                   opacity,
-                  transform: `translate3d(${shiftX}px, ${waveY.toFixed(1)}px, 0) scale(${scaleVal.toFixed(3)})`,
+                  transform: `translate3d(0, ${waveY.toFixed(1)}px, 0)`,
                   transition: waveY !== 0 ? "opacity 320ms ease, filter 320ms ease" : lineTransition,
                 }}
                 className={
                   `group/line relative block w-full cursor-pointer rounded-xl py-0.5 ` +
                   `${compact ? "px-1.5" : effectiveAlign === "right" ? "pl-14 pr-2" : "pl-2 pr-14"} ` +
-                  `hover:!opacity-100 hover:!blur-none ${textAlignCls}`
+                  `hover:!opacity-100 hover:!blur-none`
                 }
               >
                 {ls.hoverTimestamp && !compact && (
                   <span
                     className={
-                      "pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full " +
-                      "px-2 py-0.5 font-mono text-[10px] opacity-0 transition-opacity duration-200 " +
+                      "pointer-events-none absolute top-1/2 z-10 -translate-y-1/2 whitespace-nowrap " +
+                      "rounded-full px-2 py-0.5 font-mono text-[10px] opacity-0 transition-opacity duration-200 " +
                       "group-hover/line:opacity-100 " +
                       (effectiveAlign === "right" ? "left-2" : "right-2") +
                       (isLight
@@ -628,6 +653,14 @@ export function AmllLyricsView({
                   </span>
                 )}
 
+                <div
+                  style={{
+                    maxWidth: contentWidthStyle,
+                    transform: `translate3d(${shiftX}px, 0, 0) scale(${scaleVal.toFixed(3)})`,
+                    transition: lineTransition,
+                  }}
+                  className={`${contentAlignMargin} ${textAlignCls}`}
+                >
                 <div
                   style={{
                     fontSize: `${isActive ? baseActivePx : baseInactivePx}px`,
@@ -743,6 +776,7 @@ export function AmllLyricsView({
                     {line.translation}
                   </div>
                 )}
+                </div>
               </button>
 
               {inGap && (
