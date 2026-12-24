@@ -38,7 +38,7 @@ SetCompressor zlib
 !if "${EMBED_DACLOCK}" == "1"
   !define MUI_FINISHPAGE_RUN
   !define MUI_FINISHPAGE_RUN_FUNCTION RunOptionalDacLockInstaller
-  !define MUI_FINISHPAGE_RUN_TEXT "安装 / 升级 DacLock v${DACLOCK_VERSION} 独占直通组件（含 VB-CABLE）"
+  !define MUI_FINISHPAGE_RUN_TEXT "安装 DacLock v${DACLOCK_VERSION} 音频直通"
   !define MUI_FINISHPAGE_SHOWREADME
   !define MUI_FINISHPAGE_SHOWREADME_FUNCTION LaunchBitAriaAfterFinish
   !define MUI_FINISHPAGE_SHOWREADME_TEXT "完成后立即启动 BitAria"
@@ -97,14 +97,19 @@ SetCompressor zlib
 Function OnFinishPageShow
   ClearErrors
   ReadRegStr $0 HKLM "Software\DacLock" "Version"
+  ${If} $0 == ""
+    SetRegView 64
+    ReadRegStr $0 HKLM "Software\DacLock" "Version"
+    SetRegView 32
+  ${EndIf}
   ${If} $0 != ""
     ${VersionCompare} "$0" "${DACLOCK_VERSION}" $1
     ${If} $1 == 0
     ${OrIf} $1 == 1
       ${NSD_Uncheck} $mui.FinishPage.Run
-      ${NSD_SetText} $mui.FinishPage.Run "重新安装 DacLock v${DACLOCK_VERSION}（已安装 v$0，无需升级）"
+      ${NSD_SetText} $mui.FinishPage.Run "重装 DacLock（已装 v$0）"
     ${Else}
-      ${NSD_SetText} $mui.FinishPage.Run "升级 DacLock（v$0 -> v${DACLOCK_VERSION}，可选）"
+      ${NSD_SetText} $mui.FinishPage.Run "升级 DacLock 至 v${DACLOCK_VERSION}"
     ${EndIf}
   ${EndIf}
 FunctionEnd
