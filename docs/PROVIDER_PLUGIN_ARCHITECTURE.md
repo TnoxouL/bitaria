@@ -34,7 +34,8 @@ BitAria 本体仅保留**纯本地高解析度音频播放引擎**与**统一的
 1. **已完成**：
    - 引入 `ProviderCapabilities` 与 `invoke_extension` 通用通道（覆盖 Rust 原生与 JS 沙箱双端）；
    - 将网易云每日云贝签到与黑胶 VIP 乐签完全移入 `official.provider-netease` 插件运行时及独立插件设置项，经由 `provider_invoke_extension("netease", "daily_signin", {})` 调用；
-   - 首页主音源探测与心动模式入口改为能力声明驱动，移除 `"netease"` / `"qqmusic"` 硬编码判断。
+   - 后端 `daily_signin`、`cloud_tracks`、`intelligence_list` 改为通过 `first_provider_with_capability` 能力路由并经由 `ProviderRegistry::invoke_extension` 分发，停用声源后不再绕过注册表直连；
+   - 前端抽离共享 `useProviderCapabilities` Hook，首页主音源与心动模式、账号面板同步逻辑、以及播放舞台的一起听/评论入口全部按 `ProviderCapabilities` 动态渲染。
 2. **后续阶段**：
-   - 将云盘（`cloud_tracks` / `cloud_upload`）、心动模式（`intelligence_list`）、私人漫游（`personal_roaming`）与一起听（`listen_together_*`）的前端调用全部切换至 `provider_invoke_extension`，并逐步废弃本体上残留的平台专属 Tauri 命令；
+   - 将剩余前端专属调用（`cloud_upload`、`personal_roaming`、`listen_together_*`）切换至 `provider_invoke_extension`，并逐步废弃本体上残留的平台专属 Tauri 命令；
    - 将内置网易云桥接服务拆分为可独立安装、更新与卸载的外部声源插件包，与 QQ 音乐及其他第三方声源共享同一安装与生命周期管理。

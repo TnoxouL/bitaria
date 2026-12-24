@@ -19,13 +19,13 @@ import { ArtistTextLink } from "../components/ArtistTextLink";
 import { RoamingModeBar } from "../components/RoamingModeBar";
 import { TrackContextMenu, type TrackContextMenuState } from "../components/TrackContextMenu";
 import type {
-  AudioProviderStatus,
   AuthSessionStatus,
   PlayableItem,
   PlaylistSummary,
   TrackSummary,
 } from "../types";
 import { formatDurationMs } from "../utils/format";
+import { useProviderCapabilities } from "../utils/useProviderCapabilities";
 
 export type HomeDeckKey = "liked" | "roaming" | "daily" | "radar";
 
@@ -94,44 +94,24 @@ export function HomeGalleryView({
   const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
   const [roamingLabel, setRoamingLabel] = useState("默认漫游");
   const [dailyCover, setDailyCover] = useState<string | null>(sessionDailyCover);
-  const [primaryProvider, setPrimaryProvider] = useState<AudioProviderStatus | null>(null);
-  const [hasHeartbeatProvider, setHasHeartbeatProvider] = useState(false);
-  const [providerSyncSeq, setProviderSyncSeq] = useState(0);
+  const { primaryProvider, anyCapability, syncSeq: providerSyncSeq } = useProviderCapabilities();
+  const prevPrimaryIdRef = useRef<string | null>(null);
   const [contextMenu, setContextMenu] = useState<TrackContextMenuState | null>(null);
   const noticeRef = useRef(onNotice);
   noticeRef.current = onNotice;
 
-  useEffect(() => {
-    const syncPrimary = () => {
-      void bitariaApi
-        .listAudioProviders()
-        .then((list) => {
-          const primary =
-            list.find((p) => p.enabled && p.is_primary) ??
-            list.find((p) => p.enabled) ??
-            null;
-          setHasHeartbeatProvider(
-            list.some((p) => p.enabled && Boolean(p.capabilities?.heartbeat_mode)),
-          );
-          setPrimaryProvider((prev) => {
-            const nextId = primary?.provider_id ?? null;
-            if ((prev?.provider_id ?? null) !== nextId) {
-              sessionDeckCache.clear();
-              sessionDailyCover = null;
-              setDailyCover(null);
-            }
-            return primary;
-          });
-          setProviderSyncSeq((s) => s + 1);
-        })
-        .catch(() => {});
-    };
-    syncPrimary();
-    window.addEventListener("bitaria:providers-changed", syncPrimary);
-    return () => window.removeEventListener("bitaria:providers-changed", syncPrimary);
-  }, []);
-
   const primaryProviderId = primaryProvider?.provider_id ?? null;
+  const hasHeartbeatProvider = anyCapability.heartbeat_mode;
+
+  useEffect(() => {
+    if (prevPrimaryIdRef.current !== primaryProviderId) {
+      prevPrimaryIdRef.current = primaryProviderId;
+      sessionDeckCache.clear();
+      sessionDailyCover = null;
+      setDailyCover(null);
+    }
+  }, [primaryProviderId]);
+
   const likedPlaylist = playlists[0] ?? null;
   const likedPlaylistId = likedPlaylist?.id ?? null;
   const todayNum = new Date().getDate();

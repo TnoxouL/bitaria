@@ -57,9 +57,13 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
         }),
       );
       setCards(nextCards);
-      const neteaseCard = nextCards.find((c) => c.provider.provider_id === "netease");
-      if (neteaseCard?.status) {
-        onAuthUpdatedRef.current(neteaseCard.status);
+      const primaryCard =
+        nextCards.find((c) => c.provider.is_primary && c.status?.logged_in) ??
+        nextCards.find((c) => c.status?.logged_in) ??
+        nextCards.find((c) => c.provider.is_primary) ??
+        nextCards[0];
+      if (primaryCard?.status) {
+        onAuthUpdatedRef.current(primaryCard.status);
       }
     } catch {
       setCards([]);

@@ -15,6 +15,7 @@ import {
 import type { BitAriaPluginContextValue } from "../plugins/sdk";
 import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
+import { useProviderCapabilities } from "../utils/useProviderCapabilities";
 import { ArtistTextLink } from "../components/ArtistTextLink";
 import {
   LyricDualTogglePill,
@@ -60,6 +61,7 @@ export function RightStagePanel({
   const [showTranslation, setShowTranslation] = useState(true);
   const [showRomanization, setShowRomanization] = useState(false);
   const { activeTheme } = usePluginManager();
+  const { anyCapability } = useProviderCapabilities();
   const isLight = activeTheme.colorScheme === "light";
   const { progress, queue, settings, lyric, availableQualities, localTrackMap, likedIds, actions } = ctx;
   const item = progress.current_item;
@@ -221,27 +223,34 @@ export function RightStagePanel({
                 >
                   <HeartPulse className="h-3.5 w-3.5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => actions.openComments(providerTrack)}
-                  className={
-                    `ba-btn flex h-7 w-7 cursor-pointer items-center justify-center ` +
-                    `rounded-full ${ghostIconTone}`
-                  }
-                  title="查看歌曲评论"
-                >
-                  <MessageSquare className="h-3.5 w-3.5" />
-                </button>
+                {anyCapability.comments && (
+                  <button
+                    type="button"
+                    onClick={() => actions.openComments(providerTrack)}
+                    className={
+                      `ba-btn flex h-7 w-7 cursor-pointer items-center justify-center ` +
+                      `rounded-full ${ghostIconTone}`
+                    }
+                    title="查看歌曲评论"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </>
             )}
-            <button
-              type="button"
-              onClick={actions.openListenTogether}
-              className={`ba-btn flex h-7 w-7 cursor-pointer items-center justify-center rounded-full ${ghostIconTone}`}
-              title="一起听"
-            >
-              <Users className="h-3.5 w-3.5" />
-            </button>
+            {anyCapability.listen_together && (
+              <button
+                type="button"
+                onClick={actions.openListenTogether}
+                className={
+                  `ba-btn flex h-7 w-7 cursor-pointer items-center justify-center ` +
+                  `rounded-full ${ghostIconTone}`
+                }
+                title="一起听"
+              >
+                <Users className="h-3.5 w-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleQueueDrawer}

@@ -21,6 +21,7 @@ import type { SlotComponentProps } from "../plugins/sdk";
 import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
 import { useLyricSettings } from "../utils/lyricSettingsStore";
+import { useProviderCapabilities } from "../utils/useProviderCapabilities";
 import { ArtistTextLink } from "../components/ArtistTextLink";
 import {
   LyricDualTogglePill,
@@ -51,6 +52,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const [lyricMenuOpen, setLyricMenuOpen] = useState(false);
   const lyricMenuRef = useRef<HTMLDivElement | null>(null);
   const { activeTheme } = usePluginManager();
+  const { anyCapability } = useProviderCapabilities();
   const isLight = activeTheme.colorScheme === "light";
   const lyricSettings = useLyricSettings();
   const [fluidPalette, setFluidPalette] = useState<CoverVinylPalette | null>(null);
@@ -501,17 +503,19 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                       <ListPlus className="h-4 w-4" />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={actions.openListenTogether}
-                    className={
-                      `ba-btn flex h-8 w-8 cursor-pointer items-center justify-center ` +
-                      `rounded-full ${ghostIconTone}`
-                    }
-                    title="一起听"
-                  >
-                    <Users className="h-4 w-4" />
-                  </button>
+                  {anyCapability.listen_together && (
+                    <button
+                      type="button"
+                      onClick={actions.openListenTogether}
+                      className={
+                        `ba-btn flex h-8 w-8 cursor-pointer items-center justify-center ` +
+                        `rounded-full ${ghostIconTone}`
+                      }
+                      title="一起听"
+                    >
+                      <Users className="h-4 w-4" />
+                    </button>
+                  )}
                   {actions.toggleQueueDrawer && (
                     <button
                       type="button"
