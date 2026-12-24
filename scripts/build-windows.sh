@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${BITARIA_PORTABLE_DIR:-${ROOT_DIR}/dist/BitAria-Portable}"
 FFMPEG_WIN_BIN="${BITARIA_WINDOWS_FFMPEG:-}"
+INCLUDE_NCM_BRIDGE="${INCLUDE_NCM_BRIDGE:-0}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -24,14 +25,19 @@ done
 
 mkdir -p "${OUT_DIR}"
 
-echo "[1/4] Building Windows Go sidecar (bitaria-ncm-bridge.exe)..."
-(
-  cd "${ROOT_DIR}/sidecars/bitaria-ncm-bridge"
-  GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-    go build -trimpath -ldflags="-s -w" \
-    -o "${OUT_DIR}/bitaria-ncm-bridge.exe" \
-    ./cmd/bitaria-ncm-bridge
-)
+if [[ "${INCLUDE_NCM_BRIDGE}" == "1" ]]; then
+  echo "[1/4] Building Windows Go sidecar (bitaria-ncm-bridge.exe)..."
+  (
+    cd "${ROOT_DIR}/sidecars/bitaria-ncm-bridge"
+    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
+      go build -trimpath -ldflags="-s -w" \
+      -o "${OUT_DIR}/bitaria-ncm-bridge.exe" \
+      ./cmd/bitaria-ncm-bridge
+  )
+else
+  echo "[1/4] Skipping bundled bitaria-ncm-bridge.exe (external provider package mode)..."
+  rm -f "${OUT_DIR}/bitaria-ncm-bridge.exe"
+fi
 
 echo "[2/4] Building desktop frontend bundle..."
 (

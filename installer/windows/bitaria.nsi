@@ -7,8 +7,11 @@ Unicode True
 !ifndef EMBED_DACLOCK
   !define EMBED_DACLOCK "1"
 !endif
+!ifndef INCLUDE_NCM_BRIDGE
+  !define INCLUDE_NCM_BRIDGE "0"
+!endif
 !ifndef APP_VERSION
-  !define APP_VERSION "0.4.3"
+  !define APP_VERSION "0.5.0"
 !endif
 !ifndef DACLOCK_VERSION
   !define DACLOCK_VERSION "0.2.1"
@@ -139,7 +142,11 @@ Section "BitAria 播放器主程序" SecCore
   !insertmacro KillProcessByName "bitaria.exe"
   !insertmacro KillProcessByName "bitaria-ncm-bridge.exe"
   File "${STAGE_DIR}\bitaria.exe"
+!if "${INCLUDE_NCM_BRIDGE}" == "1"
   File "${STAGE_DIR}\bitaria-ncm-bridge.exe"
+!else
+  Delete "$INSTDIR\bitaria-ncm-bridge.exe"
+!endif
   File "${STAGE_DIR}\LICENSE"
   File "${STAGE_DIR}\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
 
