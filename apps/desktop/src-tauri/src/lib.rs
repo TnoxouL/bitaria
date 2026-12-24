@@ -360,6 +360,7 @@ pub fn run() {
             audio_assoc::get_audio_associations,
             audio_assoc::set_audio_associations,
             updater_commands::check_for_updates,
+            updater_commands::open_external_url,
             provider_commands::list_audio_providers,
             provider_commands::set_netease_provider_enabled,
             provider_commands::set_qq_provider_enabled,

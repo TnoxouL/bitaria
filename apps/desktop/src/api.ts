@@ -320,6 +320,7 @@ export const bitariaApi = {
   logClientEvent: (level: string, category: string, message: string): Promise<void> =>
     invoke("log_client_event", { level, category, message }),
   openLogsDir: (): Promise<string> => invoke("open_logs_dir"),
+  openExternalUrl: (url: string): Promise<void> => invoke("open_external_url", { url }),
   getDspConfig: (): Promise<DspConfig> => invoke("get_dsp_config"),
   setDspConfig: (config: DspConfig): Promise<DspConfig> => invoke("set_dsp_config", { config }),
   getDspPresets: (): Promise<DspPreset[]> => invoke("get_dsp_presets"),

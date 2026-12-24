@@ -17,6 +17,18 @@ window.addEventListener("unhandledrejection", (event) => {
   void bitariaApi.logClientEvent("ERROR", "window", `unhandledrejection: ${detail}`).catch(() => {});
 });
 
+document.addEventListener("click", (event) => {
+  const target = event.target as HTMLElement | null;
+  const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
+  if (!anchor) return;
+  const href = anchor.getAttribute("href")?.trim() ?? "";
+  if (!(href.startsWith("https://") || href.startsWith("http://"))) return;
+  event.preventDefault();
+  void bitariaApi.openExternalUrl(href).catch((err) => {
+    void bitariaApi.logClientEvent("ERROR", "link", `open_external_url failed: ${String(err)}`).catch(() => {});
+  });
+});
+
 const isLyricsWindow = new URLSearchParams(window.location.search).get("window") === "lyrics";
 if (isLyricsWindow) {
   document.documentElement.dataset.baLyricsWindow = "true";
