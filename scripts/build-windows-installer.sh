@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_VERSION="${1:-0.5.0}"
+APP_VERSION="${1:-0.6.0}"
 DACLOCK_VERSION="${DACLOCK_VERSION:-0.2.1}"
 INCLUDE_NCM_BRIDGE="${INCLUDE_NCM_BRIDGE:-1}"
 DEFAULT_DACLOCK_SETUP="${ROOT_DIR}/../daclock/dist/release/DacLock-${DACLOCK_VERSION}-windows-x64-setup.exe"

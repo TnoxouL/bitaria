@@ -11,7 +11,7 @@ Unicode True
   !define INCLUDE_NCM_BRIDGE "1"
 !endif
 !ifndef APP_VERSION
-  !define APP_VERSION "0.5.0"
+  !define APP_VERSION "0.6.0"
 !endif
 !ifndef DACLOCK_VERSION
   !define DACLOCK_VERSION "0.2.1"
