@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { PeqBand } from "../../types";
-import { formatFreqLabel } from "../../utils/dspResponse";
+import { formatFreqLabel, parseFreqInput } from "../../utils/dspResponse";
 
 interface DspVerticalFadersProps {
   bands: PeqBand[];
@@ -8,6 +8,7 @@ interface DspVerticalFadersProps {
   isLight: boolean;
   onSelectBand: (idx: number) => void;
   onChangeGain: (idx: number, gainDb: number) => void;
+  onChangeFreq: (idx: number, freqHz: number, commitSort: boolean) => number;
   onToggleBand: (idx: number, enabled: boolean) => void;
 }
 
@@ -20,17 +21,34 @@ export function DspVerticalFaders({
   isLight,
   onSelectBand,
   onChangeGain,
+  onChangeFreq,
   onToggleBand,
 }: DspVerticalFadersProps) {
-  const draggingRef = useRef<number | null>(null);
+  const draggingGainRef = useRef<number | null>(null);
+  const scrubRef = useRef<{
+    idx: number;
+    startX: number;
+    startFreq: number;
+    moved: boolean;
+  } | null>(null);
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [freqDraft, setFreqDraft] = useState("");
 
-  const commitPointer = (idx: number, el: HTMLDivElement, clientY: number) => {
+  const commitGainPointer = (idx: number, el: HTMLDivElement, clientY: number) => {
     const rect = el.getBoundingClientRect();
     if (rect.height <= 0) return;
     const ratio = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
     const raw = MAX_DB - ratio * (MAX_DB - MIN_DB);
     const snapped = Math.round(raw * 2) / 2;
     onChangeGain(idx, Math.min(MAX_DB, Math.max(MIN_DB, snapped)));
+  };
+
+  const commitFreqEdit = (idx: number) => {
+    const parsed = parseFreqInput(freqDraft);
+    setEditingIdx(null);
+    if (parsed !== null) {
+      onChangeFreq(idx, parsed, true);
+    }
   };
 
   return (
@@ -47,7 +65,7 @@ export function DspVerticalFaders({
             key={idx}
             onClick={() => onSelectBand(idx)}
             className={
-              "flex min-w-[50px] flex-1 flex-col items-center rounded-xl border px-1.5 py-2 transition " +
+              "flex min-w-[54px] flex-1 flex-col items-center rounded-xl border px-1 py-2 transition " +
               (active
                 ? "ba-accent-soft border-[var(--ba-accent)]/40"
                 : isLight
@@ -55,17 +73,23 @@ export function DspVerticalFaders({
                   : "border-white/[0.06] bg-white/[0.025] hover:bg-white/[0.05]")
             }
           >
-            <span
-              className={`font-mono text-[10px] tabular-nums ${
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleBand(idx, !band.enabled);
+              }}
+              title={band.enabled ? "点击旁路该频段" : "点击启用该频段"}
+              className={`cursor-pointer font-mono text-[10px] tabular-nums ${
                 band.enabled
                   ? isLight
                     ? "text-zinc-700"
                     : "text-zinc-200"
-                  : "text-zinc-500 opacity-50"
+                  : "line-through opacity-45"
               }`}
             >
               {band.gain_db >= 0 ? `+${band.gain_db.toFixed(1)}` : band.gain_db.toFixed(1)}
-            </span>
+            </button>
 
             <div
               role="slider"
@@ -80,18 +104,18 @@ export function DspVerticalFaders({
               onPointerDown={(e) => {
                 e.stopPropagation();
                 onSelectBand(idx);
-                draggingRef.current = idx;
+                draggingGainRef.current = idx;
                 e.currentTarget.setPointerCapture(e.pointerId);
-                commitPointer(idx, e.currentTarget, e.clientY);
+                commitGainPointer(idx, e.currentTarget, e.clientY);
               }}
               onPointerMove={(e) => {
-                if (draggingRef.current === idx) {
-                  commitPointer(idx, e.currentTarget, e.clientY);
+                if (draggingGainRef.current === idx) {
+                  commitGainPointer(idx, e.currentTarget, e.clientY);
                 }
               }}
               onPointerUp={(e) => {
-                if (draggingRef.current === idx) {
-                  draggingRef.current = null;
+                if (draggingGainRef.current === idx) {
+                  draggingGainRef.current = null;
                   if (e.currentTarget.hasPointerCapture(e.pointerId)) {
                     e.currentTarget.releasePointerCapture(e.pointerId);
                   }
@@ -128,19 +152,71 @@ export function DspVerticalFaders({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleBand(idx, !band.enabled);
-              }}
-              title={band.enabled ? "点击旁路该频段" : "点击启用该频段"}
-              className={`cursor-pointer font-mono text-[10px] tabular-nums ${
-                band.enabled ? "" : "line-through opacity-45"
-              }`}
-            >
-              {formatFreqLabel(band.freq_hz)}
-            </button>
+            {editingIdx === idx ? (
+              <input
+                type="text"
+                autoFocus
+                value={freqDraft}
+                onChange={(e) => setFreqDraft(e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                onBlur={() => commitFreqEdit(idx)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") commitFreqEdit(idx);
+                  if (e.key === "Escape") setEditingIdx(null);
+                }}
+                className={`w-12 rounded border px-1 py-0.5 text-center font-mono text-[10px] outline-none ${
+                  isLight
+                    ? "border-black/20 bg-white text-zinc-900"
+                    : "border-white/25 bg-black/60 text-white"
+                }`}
+              />
+            ) : (
+              <span
+                title="左右拖动调节频率（自动排序），单击可键盘输入（支持 k 如 1.5k）"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onSelectBand(idx);
+                  scrubRef.current = {
+                    idx,
+                    startX: e.clientX,
+                    startFreq: band.freq_hz,
+                    moved: false,
+                  };
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  const s = scrubRef.current;
+                  if (!s) return;
+                  const dx = e.clientX - s.startX;
+                  if (Math.abs(dx) > 3) s.moved = true;
+                  if (!s.moved) return;
+                  const factor = Math.pow(2, dx / 48);
+                  const nextFreq = Math.min(20000, Math.max(20, Math.round(s.startFreq * factor)));
+                  s.idx = onChangeFreq(s.idx, nextFreq, true);
+                }}
+                onPointerUp={(e) => {
+                  const s = scrubRef.current;
+                  if (s) {
+                    const wasMoved = s.moved;
+                    const finalIdx = s.idx;
+                    scrubRef.current = null;
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                    if (!wasMoved) {
+                      setEditingIdx(finalIdx);
+                      setFreqDraft(formatFreqLabel(bands[finalIdx]?.freq_hz ?? band.freq_hz));
+                    }
+                  }
+                }}
+                className={
+                  "cursor-ew-resize select-none rounded px-1 py-0.5 font-mono text-[10px] tabular-nums " +
+                  (isLight ? "hover:bg-black/[0.08]" : "hover:bg-white/[0.12]")
+                }
+              >
+                {formatFreqLabel(band.freq_hz)}
+              </span>
+            )}
           </div>
         );
       })}

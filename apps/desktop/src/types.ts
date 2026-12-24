@@ -125,6 +125,12 @@ export interface AutoEqImportResult {
   skipped_lines: number;
 }
 
+export interface AutoEqHeadphoneEntry {
+  name: string;
+  source: string;
+  rel_path: string;
+}
+
 export interface SignalPathSnapshot {
   requested_quality: AudioQualityTier | null;
   source_origin: SourceOriginTag;

@@ -180,6 +180,41 @@ export function parseFreqInput(raw: string): number | null {
   return Math.min(20000, Math.max(20, Math.round(hz)));
 }
 
+export function sortBandsTrackingIndex(
+  bands: PeqBand[],
+  trackedIdx: number,
+): { bands: PeqBand[]; nextIdx: number } {
+  const tagged = bands.map((band, idx) => ({ band, isTracked: idx === trackedIdx }));
+  tagged.sort((a, b) => a.band.freq_hz - b.band.freq_hz);
+  const nextIdx = Math.max(
+    0,
+    tagged.findIndex((item) => item.isTracked),
+  );
+  return {
+    bands: tagged.map((item) => item.band),
+    nextIdx,
+  };
+}
+
+export function pickSmartInsertFreq(bands: PeqBand[]): number {
+  if (bands.length === 0) return 1000;
+  const sorted = [...bands].map((b) => Math.min(20000, Math.max(20, b.freq_hz))).sort((a, b) => a - b);
+  const anchors = [20, ...sorted, 20000];
+  let bestSpan = -1;
+  let bestFreq = 1000;
+  for (let i = 0; i < anchors.length - 1; i += 1) {
+    const f1 = anchors[i];
+    const f2 = anchors[i + 1];
+    if (f2 <= f1 * 1.04) continue;
+    const span = Math.log10(f2 / f1);
+    if (span > bestSpan) {
+      bestSpan = span;
+      bestFreq = Math.round(Math.sqrt(f1 * f2));
+    }
+  }
+  return Math.min(20000, Math.max(20, bestFreq));
+}
+
 export function exportConfigToAutoEqText(config: DspConfig): string {
   const lines = [`Preamp: ${config.preamp_db.toFixed(1)} dB`];
   const typeMap: Record<PeqFilterType, string> = {

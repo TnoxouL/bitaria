@@ -7,6 +7,7 @@ import type {
   AudioProviderStatus,
   AudioQualityTier,
   AuthSessionStatus,
+  AutoEqHeadphoneEntry,
   AutoEqImportResult,
   CommentFloorPage,
   CommentPage,
@@ -327,4 +328,8 @@ export const bitariaApi = {
   parseAutoeqText: (text: string): Promise<AutoEqImportResult> => invoke("parse_autoeq_text", { text }),
   scanLocalReplayGain: (forceRescan = false): Promise<ReplayGainScanReport> =>
     invoke("scan_local_replay_gain", { forceRescan }),
+  searchAutoeqHeadphones: (query: string): Promise<AutoEqHeadphoneEntry[]> =>
+    invoke("search_autoeq_headphones", { query }),
+  fetchAutoeqProfile: (relPath: string): Promise<AutoEqImportResult> =>
+    invoke("fetch_autoeq_profile", { relPath }),
 };

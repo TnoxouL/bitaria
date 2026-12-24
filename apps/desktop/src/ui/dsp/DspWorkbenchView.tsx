@@ -15,7 +15,7 @@ import {
 import { bitariaApi } from "../../api";
 import { CustomSelect, CustomSlider, CustomToggle, HoverHint } from "../../components/UiControls";
 import { usePluginManager } from "../../plugins/registry";
-import type { DspConfig, DspPreset, PeqBand, PeqFilterType } from "../../types";
+import type { AutoEqImportResult, DspConfig, DspPreset, PeqBand, PeqFilterType } from "../../types";
 import {
   DSP_CHANGED_EVENT,
   estimatePeakGainDb,
@@ -25,7 +25,10 @@ import {
   notifyDspChanged,
   OPEN_DSP_WORKBENCH_EVENT,
   parseFreqInput,
+  pickSmartInsertFreq,
+  sortBandsTrackingIndex,
 } from "../../utils/dspResponse";
+import { AutoEqSearchPanel } from "./AutoEqSearchPanel";
 import { DspBottomDeck } from "./DspBottomDeck";
 import { DspVerticalFaders } from "./DspVerticalFaders";
 import { PeqCurveSvg } from "./PeqCurveSvg";
@@ -52,7 +55,6 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
   const [redoStack, setRedoStack] = useState<DspConfig[]>([]);
   const [presetName, setPresetName] = useState("");
   const [showAutoEq, setShowAutoEq] = useState(false);
-  const [autoEqText, setAutoEqText] = useState("");
   const [freqDraft, setFreqDraft] = useState("");
   const [gainDraft, setGainDraft] = useState("");
   const [qDraft, setQDraft] = useState("");
@@ -196,9 +198,16 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
     ? "rounded-lg border border-black/10 bg-white px-2 py-1 font-mono text-xs text-zinc-800 outline-none"
     : "rounded-lg border border-white/10 bg-black/35 px-2 py-1 font-mono text-xs text-zinc-100 outline-none";
 
-  const updateBand = (index: number, patch: Partial<PeqBand>, record = false) => {
-    const nextBands = config.peq_bands.map((b, i) => (i === index ? { ...b, ...patch } : b));
-    commitConfig({ ...config, active_preset_id: null, peq_bands: nextBands }, false, record);
+  const updateBand = (index: number, patch: Partial<PeqBand>, record = false): number => {
+    const rawBands = config.peq_bands.map((b, i) => (i === index ? { ...b, ...patch } : b));
+    if (patch.freq_hz !== undefined) {
+      const sorted = sortBandsTrackingIndex(rawBands, index);
+      setSelectedBand(sorted.nextIdx);
+      commitConfig({ ...config, active_preset_id: null, peq_bands: sorted.bands }, false, record);
+      return sorted.nextIdx;
+    }
+    commitConfig({ ...config, active_preset_id: null, peq_bands: rawBands }, false, record);
+    return index;
   };
 
   const addBandAt = (freqHz: number, gainDb: number) => {
@@ -206,13 +215,14 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
       onNotice?.("最多支持 24 段参数均衡器");
       return;
     }
-    const nextBands: PeqBand[] = [
+    const rawBands: PeqBand[] = [
       ...config.peq_bands,
       { enabled: true, filter_type: "peaking", freq_hz: freqHz, gain_db: gainDb, q: 1.41 },
     ];
-    setSelectedBand(nextBands.length - 1);
+    const sorted = sortBandsTrackingIndex(rawBands, rawBands.length - 1);
+    setSelectedBand(sorted.nextIdx);
     commitConfig(
-      { ...config, peq_enabled: true, active_preset_id: null, peq_bands: nextBands },
+      { ...config, peq_enabled: true, active_preset_id: null, peq_bands: sorted.bands },
       true,
     );
   };
@@ -269,28 +279,21 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
     }
   };
 
-  const handleImportAutoEq = async () => {
-    if (!autoEqText.trim()) return;
-    try {
-      const res = await bitariaApi.parseAutoeqText(autoEqText);
-      setSelectedBand(0);
-      setShowAutoEq(false);
-      setAutoEqText("");
-      commitConfig(
-        {
-          ...config,
-          enabled: true,
-          peq_enabled: true,
-          active_preset_id: null,
-          preamp_db: res.preamp_db,
-          peq_bands: res.bands,
-        },
-        true,
-      );
-      onNotice?.(`已导入 AutoEQ：${res.bands.length} 段，Preamp ${res.preamp_db.toFixed(1)} dB`);
-    } catch (err) {
-      onNotice?.(`AutoEQ 解析失败：${String(err)}`);
-    }
+  const handleApplyAutoEqProfile = (res: AutoEqImportResult, label: string) => {
+    const sorted = sortBandsTrackingIndex(res.bands, 0);
+    setSelectedBand(0);
+    commitConfig(
+      {
+        ...config,
+        enabled: true,
+        peq_enabled: true,
+        active_preset_id: null,
+        preamp_db: res.preamp_db,
+        peq_bands: sorted.bands,
+      },
+      true,
+    );
+    onNotice?.(`已应用 AutoEQ「${label}」：${sorted.bands.length} 段，Preamp ${res.preamp_db.toFixed(1)} dB`);
   };
 
   const handleExportAutoEq = async () => {
@@ -299,7 +302,6 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
       await navigator.clipboard.writeText(text);
       onNotice?.("已复制当前 EqualizerAPO / AutoEQ 参数文本到剪贴板");
     } catch {
-      setAutoEqText(text);
       setShowAutoEq(true);
     }
   };
@@ -430,13 +432,13 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
           <button
             type="button"
             onClick={() => setShowAutoEq((v) => !v)}
-            title="导入 EqualizerAPO / AutoEQ 文本曲线"
+            title="搜索 8,800+ 官方 AutoEQ 耳机库或粘贴文本导入"
             className={`ba-btn flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-xs ${
               showAutoEq ? "ba-accent-soft font-medium" : btnGhost
             }`}
           >
             <Upload className="h-3.5 w-3.5" />
-            <span>导入</span>
+            <span>AutoEQ 耳机库</span>
           </button>
           <button
             type="button"
@@ -472,38 +474,12 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
       </div>
 
       {showAutoEq && (
-        <div className={`${panelCls} space-y-2`}>
-          <textarea
-            rows={4}
-            value={autoEqText}
-            onChange={(e) => setAutoEqText(e.target.value)}
-            placeholder={
-              "粘贴 EqualizerAPO / AutoEQ 参数文本，例如：\n" +
-              "Preamp: -6.2 dB\nFilter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70"
-            }
-            className={`w-full rounded-xl border p-2.5 font-mono text-xs outline-none ${
-              isLight
-                ? "border-black/10 bg-white text-zinc-800"
-                : "border-white/10 bg-black/35 text-zinc-100"
-            }`}
-          />
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowAutoEq(false)}
-              className={`ba-btn cursor-pointer rounded-full px-3 py-1 text-xs ${subText}`}
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleImportAutoEq()}
-              className="ba-btn ba-accent-solid cursor-pointer rounded-full px-4 py-1 text-xs font-medium"
-            >
-              解析并应用 AutoEQ
-            </button>
-          </div>
-        </div>
+        <AutoEqSearchPanel
+          isLight={isLight}
+          onApplyProfile={handleApplyAutoEqProfile}
+          onNotice={onNotice}
+          onClose={() => setShowAutoEq(false)}
+        />
       )}
 
       <div className={`${panelCls} space-y-3`}>
@@ -542,7 +518,8 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
             </div>
             <button
               type="button"
-              onClick={() => addBandAt(1000, 0)}
+              onClick={() => addBandAt(pickSmartInsertFreq(config.peq_bands), 0)}
+              title="在当前最大频段空隙中自动插入新频段，不改变原有频段"
               className={`ba-btn flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs ${btnGhost}`}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -574,6 +551,7 @@ export function DspWorkbenchView({ onNotice, onClose }: DspWorkbenchViewProps) {
             isLight={isLight}
             onSelectBand={setSelectedBand}
             onChangeGain={(idx, gain_db) => updateBand(idx, { gain_db })}
+            onChangeFreq={(idx, freq_hz, record) => updateBand(idx, { freq_hz }, record)}
             onToggleBand={(idx, enabled) => updateBand(idx, { enabled }, true)}
           />
         ) : (
