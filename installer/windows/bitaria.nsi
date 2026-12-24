@@ -8,7 +8,7 @@ Unicode True
   !define EMBED_DACLOCK "1"
 !endif
 !ifndef INCLUDE_NCM_BRIDGE
-  !define INCLUDE_NCM_BRIDGE "0"
+  !define INCLUDE_NCM_BRIDGE "1"
 !endif
 !ifndef APP_VERSION
   !define APP_VERSION "0.5.0"
@@ -142,13 +142,18 @@ Section "BitAria 播放器主程序" SecCore
   !insertmacro KillProcessByName "bitaria.exe"
   !insertmacro KillProcessByName "bitaria-ncm-bridge.exe"
   File "${STAGE_DIR}\bitaria.exe"
-!if "${INCLUDE_NCM_BRIDGE}" == "1"
-  File "${STAGE_DIR}\bitaria-ncm-bridge.exe"
-!else
   Delete "$INSTDIR\bitaria-ncm-bridge.exe"
-!endif
   File "${STAGE_DIR}\LICENSE"
   File "${STAGE_DIR}\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
+
+!if "${INCLUDE_NCM_BRIDGE}" == "1"
+  SetShellVarContext current
+  CreateDirectory "$APPDATA\BitAria\plugins\providers\netease"
+  SetOutPath "$APPDATA\BitAria\plugins\providers\netease"
+  File "${STAGE_DIR}\providers\netease\bitaria-ncm-bridge.exe"
+  File "${STAGE_DIR}\providers\netease\manifest.json"
+  SetOutPath "$INSTDIR"
+!endif
 
 !if "${EMBED_DACLOCK}" == "1"
   InitPluginsDir

@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${BITARIA_PORTABLE_DIR:-${ROOT_DIR}/dist/BitAria-Portable}"
 FFMPEG_WIN_BIN="${BITARIA_WINDOWS_FFMPEG:-}"
-INCLUDE_NCM_BRIDGE="${INCLUDE_NCM_BRIDGE:-0}"
+INCLUDE_NCM_BRIDGE="${INCLUDE_NCM_BRIDGE:-1}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
