@@ -10,6 +10,7 @@ mod playback_flow;
 pub mod preferences;
 pub mod providers;
 pub mod queue;
+pub mod skins;
 
 pub use bitaria_dsp::{builtin_dsp_presets, compute_frequency_response_db, parse_autoeq_text};
 pub use bitaria_protocol::{
@@ -48,3 +49,8 @@ pub use hooks::{
 pub use library_store::{CrossSourcePlaylistRecord, LibraryStore, PluginTrackLink, ProviderRecord};
 pub use local_library::{LocalAlbumGroup, LocalArtistGroup, LocalLibrarySnapshot, LocalTrackEntry};
 pub use queue::{CoreEvent, MediaKeyAction, QueueSnapshot};
+pub use skins::{
+    InstalledSkinPackage, SkinManifestFile, clear_skin_uninstalled, list_installed_skin_packages,
+    load_skin_package_from_dir, mark_skin_uninstalled, seed_bundled_skins_if_needed,
+    skin_package_dir, skin_plugins_dir, validate_safe_skin_css, validate_skin_id,
+};
