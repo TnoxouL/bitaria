@@ -1,5 +1,6 @@
 mod aggregate;
 mod containers;
+pub mod cue;
 mod mp4_ogg;
 pub mod tag_io;
 mod tags;
@@ -43,6 +44,12 @@ pub struct LocalTrackEntry {
     pub cover_data_url: Option<String>,
     #[serde(default)]
     pub replay_gain: Option<ReplayGainInfo>,
+    #[serde(default)]
+    pub cue_start_ms: Option<u64>,
+    #[serde(default)]
+    pub cue_end_ms: Option<u64>,
+    #[serde(default)]
+    pub cue_sheet_path: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -126,6 +133,7 @@ pub fn is_supported_audio_extension(ext: &str) -> bool {
 pub fn scan_local_folders(folders: &[String]) -> LocalLibrarySnapshot {
     let mut visited_dirs: HashSet<PathBuf> = HashSet::new();
     let mut seen_files: HashSet<PathBuf> = HashSet::new();
+    let mut cue_files: Vec<PathBuf> = Vec::new();
     let mut tracks: Vec<LocalTrackEntry> = Vec::new();
     let mut skipped_files: Vec<String> = Vec::new();
 
@@ -188,6 +196,10 @@ pub fn scan_local_folders(folders: &[String]) -> LocalLibrarySnapshot {
                 else {
                     continue;
                 };
+                if ext == "cue" {
+                    cue_files.push(path);
+                    continue;
+                }
                 if !is_supported_audio_extension(&ext) {
                     continue;
                 }
@@ -205,6 +217,7 @@ pub fn scan_local_folders(folders: &[String]) -> LocalLibrarySnapshot {
         }
     }
 
+    cue::expand_cue_sheets(&cue_files, &mut tracks, &mut skipped_files);
     sort_tracks(&mut tracks);
     let albums = aggregate_albums(&tracks);
     let artists = aggregate_artists(&tracks);
@@ -322,5 +335,8 @@ fn parse_audio_file(
         file_size_bytes,
         cover_data_url: tag_io::extract_embedded_cover_data_url(path),
         replay_gain: tag_io::read_replay_gain_tags(path),
+        cue_start_ms: None,
+        cue_end_ms: None,
+        cue_sheet_path: None,
     })
 }

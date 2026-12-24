@@ -525,8 +525,36 @@ export function App() {
       .catch((err: unknown) => setStatusMessage(`播放歌单失败: ${String(err)}`));
   }
 
+  const cueRangeRef = useRef<{ path: string; title: string; endMs: number | null; advanced: boolean } | null>(null);
+
+  useEffect(() => {
+    const active = cueRangeRef.current;
+    if (!active || active.endMs === null || active.advanced) return;
+    const cur = progress.current_item;
+    if (
+      progress.phase.state === "playing" &&
+      cur?.source_type === "local_file" &&
+      cur.path === active.path &&
+      progress.position_ms >= active.endMs
+    ) {
+      active.advanced = true;
+      void bitariaApi.nextTrack().catch(() => {});
+    }
+  }, [progress]);
+
   function handlePlayLocalTracks(tracks: LocalTrackEntry[], startIndex: number) {
     roamingSessionRef.current = null;
+    const chosen = tracks[startIndex];
+    if (chosen && chosen.cue_start_ms !== undefined && chosen.cue_start_ms !== null) {
+      cueRangeRef.current = {
+        path: chosen.path,
+        title: chosen.title,
+        endMs: chosen.cue_end_ms ?? null,
+        advanced: false,
+      };
+    } else {
+      cueRangeRef.current = null;
+    }
     const items: PlayableItem[] = tracks.map(localTrackToPlayableItem);
     setQueue((prev) => ({ ...prev, items, current_index: startIndex }));
     setStatusMessage(null);
@@ -535,6 +563,9 @@ export function App() {
       .then((snap) => {
         setProgress(snap);
         loadLyricForItem(items[startIndex] ?? null);
+        if (chosen && chosen.cue_start_ms && chosen.cue_start_ms > 0) {
+          void bitariaApi.seekPlayback(chosen.cue_start_ms).catch(() => {});
+        }
       })
       .catch((err: unknown) => setStatusMessage(`本地播放失败: ${String(err)}`));
   }

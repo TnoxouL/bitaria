@@ -68,6 +68,7 @@ export function LocalLibraryView({
     color: "var(--ba-accent-contrast)",
   };
   const [subTab, setSubTab] = useState<LocalSubTab>("tracks");
+  const [smartFilter, setSmartFilter] = useState<"all" | "hires" | "lossless" | "cue">("all");
   const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
   const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
   const [trackFilter, setTrackFilter] = useState<string>("");
@@ -108,17 +109,41 @@ export function LocalLibraryView({
     );
   }, [selectedArtistName, snapshot.tracks]);
 
+  const isHiResTrack = (t: LocalTrackEntry) =>
+    (t.sample_rate_hz ?? 0) >= 88_200 || (t.bit_depth ?? 0) >= 24;
+  const isLosslessTrack = (t: LocalTrackEntry) =>
+    ["flac", "wav", "alac", "ape", "dsf", "wv", "aiff", "aif"].includes(t.format.toLowerCase());
+  const isCueTrack = (t: LocalTrackEntry) => t.cue_start_ms !== undefined && t.cue_start_ms !== null;
+
+  const smartCounts = useMemo(
+    () => ({
+      all: snapshot.tracks.length,
+      hires: snapshot.tracks.filter(isHiResTrack).length,
+      lossless: snapshot.tracks.filter(isLosslessTrack).length,
+      cue: snapshot.tracks.filter(isCueTrack).length,
+    }),
+    [snapshot.tracks],
+  );
+
   const filteredTracks = useMemo(() => {
+    const base =
+      smartFilter === "hires"
+        ? snapshot.tracks.filter(isHiResTrack)
+        : smartFilter === "lossless"
+          ? snapshot.tracks.filter(isLosslessTrack)
+          : smartFilter === "cue"
+            ? snapshot.tracks.filter(isCueTrack)
+            : snapshot.tracks;
     const q = trackFilter.trim().toLowerCase();
-    if (q === "") return snapshot.tracks;
-    return snapshot.tracks.filter(
+    if (q === "") return base;
+    return base.filter(
       (t) =>
         t.title.toLowerCase().includes(q) ||
         t.album.toLowerCase().includes(q) ||
         t.artists.some((a) => a.toLowerCase().includes(q)) ||
         t.path.toLowerCase().includes(q),
     );
-  }, [snapshot.tracks, trackFilter]);
+  }, [snapshot.tracks, smartFilter, trackFilter]);
 
   async function handlePickFolder() {
     try {
@@ -172,7 +197,7 @@ export function LocalLibraryView({
     const specText = [rateLabel, depthLabel].filter(Boolean).join(" / ");
     return (
       <div
-        key={track.path}
+        key={`${track.path}#${track.cue_start_ms ?? 0}#${track.track_number ?? idx}`}
         onClick={() => onPlayLocalTracks(list, idx)}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -234,7 +259,19 @@ export function LocalLibraryView({
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium text-zinc-100">{track.title}</div>
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-sm font-medium text-zinc-100">{track.title}</span>
+                {isCueTrack(track) && (
+                  <span
+                    className={
+                      "shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold " +
+                      "bg-amber-500/15 text-amber-300 ring-1 ring-amber-400/25"
+                    }
+                  >
+                    CUE
+                  </span>
+                )}
+              </div>
               <div className="mt-0.5 truncate text-[11px] text-zinc-400">
                 {track.artists.join(" / ") || "未知艺人"}
               </div>
@@ -385,6 +422,30 @@ export function LocalLibraryView({
                   }`}
                 >
                   {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="inline-flex flex-wrap gap-1 rounded-full bg-white/[0.04] p-1 text-[11px]">
+              {(
+                [
+                  { id: "all", label: `全部 (${smartCounts.all})` },
+                  { id: "hires", label: `Hi-Res (${smartCounts.hires})` },
+                  { id: "lossless", label: `无损 (${smartCounts.lossless})` },
+                  { id: "cue", label: `CUE 分轨 (${smartCounts.cue})` },
+                ] as const
+              ).map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setSmartFilter(chip.id)}
+                  className={`ba-btn cursor-pointer rounded-full px-2.5 py-1 transition ${
+                    smartFilter === chip.id
+                      ? "ba-accent-solid font-medium shadow-sm"
+                      : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+                  }`}
+                >
+                  {chip.label}
                 </button>
               ))}
             </div>

@@ -472,6 +472,9 @@ export interface LocalTrackEntry {
   file_size_bytes: number;
   cover_data_url?: string | null;
   replay_gain?: ReplayGainInfo | null;
+  cue_start_ms?: number | null;
+  cue_end_ms?: number | null;
+  cue_sheet_path?: string | null;
 }
 
 export interface LocalAlbumGroup {
