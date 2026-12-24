@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { PeqBand } from "../../types";
 import { formatFreqLabel, parseFreqInput } from "../../utils/dspResponse";
 
@@ -33,6 +33,52 @@ export function DspVerticalFaders({
   } | null>(null);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [freqDraft, setFreqDraft] = useState("");
+  const nextSlotIdRef = useRef(0);
+  const slotIdsRef = useRef<number[]>([]);
+  const cardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const prevRectsRef = useRef<Map<number, number> | null>(null);
+
+  if (slotIdsRef.current.length !== bands.length) {
+    slotIdsRef.current = bands.map(() => {
+      nextSlotIdRef.current += 1;
+      return nextSlotIdRef.current;
+    });
+  }
+
+  const snapshotAndReorderSlot = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx) return;
+    const rects = new Map<number, number>();
+    for (const id of slotIdsRef.current) {
+      const el = cardRefs.current.get(id);
+      if (el) rects.set(id, el.getBoundingClientRect().left);
+    }
+    prevRectsRef.current = rects;
+    const ids = [...slotIdsRef.current];
+    const [moved] = ids.splice(fromIdx, 1);
+    if (moved !== undefined) {
+      ids.splice(toIdx, 0, moved);
+      slotIdsRef.current = ids;
+    }
+  };
+
+  useLayoutEffect(() => {
+    const prevRects = prevRectsRef.current;
+    if (!prevRects) return;
+    prevRectsRef.current = null;
+    for (const id of slotIdsRef.current) {
+      const el = cardRefs.current.get(id);
+      const prevLeft = prevRects.get(id);
+      if (!el || prevLeft === undefined) continue;
+      const nextLeft = el.getBoundingClientRect().left;
+      const deltaX = prevLeft - nextLeft;
+      if (Math.abs(deltaX) < 1) continue;
+      el.style.transition = "none";
+      el.style.transform = `translateX(${deltaX}px)`;
+      void el.offsetWidth;
+      el.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+      el.style.transform = "translateX(0)";
+    }
+  });
 
   const commitGainPointer = (idx: number, el: HTMLDivElement, clientY: number) => {
     const rect = el.getBoundingClientRect();
@@ -47,13 +93,15 @@ export function DspVerticalFaders({
     const parsed = parseFreqInput(freqDraft);
     setEditingIdx(null);
     if (parsed !== null) {
-      onChangeFreq(idx, parsed, true);
+      const nextIdx = onChangeFreq(idx, parsed, true);
+      snapshotAndReorderSlot(idx, nextIdx);
     }
   };
 
   return (
     <div className="flex items-stretch gap-1.5 overflow-x-auto pb-1 pt-0.5">
       {bands.map((band, idx) => {
+        const slotId = slotIdsRef.current[idx] ?? idx;
         const active = idx === selectedIdx;
         const pct = ((band.gain_db - MIN_DB) / (MAX_DB - MIN_DB)) * 100;
         const clampedPct = Math.min(100, Math.max(0, pct));
@@ -62,12 +110,17 @@ export function DspVerticalFaders({
 
         return (
           <div
-            key={idx}
+            key={slotId}
+            ref={(el) => {
+              if (el) cardRefs.current.set(slotId, el);
+              else cardRefs.current.delete(slotId);
+            }}
             onClick={() => onSelectBand(idx)}
             className={
-              "flex min-w-[54px] flex-1 flex-col items-center rounded-xl border px-1 py-2 transition " +
+              "relative flex min-w-[54px] flex-1 flex-col items-center rounded-xl border px-1 py-2 " +
+              "transition-colors will-change-transform " +
               (active
-                ? "ba-accent-soft border-[var(--ba-accent)]/40"
+                ? "ba-accent-soft z-10 border-[var(--ba-accent)]/40"
                 : isLight
                   ? "border-black/[0.06] bg-black/[0.02] hover:bg-black/[0.04]"
                   : "border-white/[0.06] bg-white/[0.025] hover:bg-white/[0.05]")
@@ -192,7 +245,12 @@ export function DspVerticalFaders({
                   if (!s.moved) return;
                   const factor = Math.pow(2, dx / 48);
                   const nextFreq = Math.min(20000, Math.max(20, Math.round(s.startFreq * factor)));
-                  s.idx = onChangeFreq(s.idx, nextFreq, true);
+                  const prevIdx = s.idx;
+                  const nextIdx = onChangeFreq(prevIdx, nextFreq, true);
+                  if (nextIdx !== prevIdx) {
+                    snapshotAndReorderSlot(prevIdx, nextIdx);
+                  }
+                  s.idx = nextIdx;
                 }}
                 onPointerUp={(e) => {
                   const s = scrubRef.current;
