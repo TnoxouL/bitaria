@@ -146,6 +146,11 @@ pub struct AppState {
 }
 
 pub fn run() {
+    #[cfg(windows)]
+    let _single_instance = match win_frame::acquire_single_instance_or_focus() {
+        Some(guard) => guard,
+        None => return,
+    };
     app_log::init_startup_log();
     let core = BitAriaCore::new(CoreConfig::desktop_default()).expect("initialize BitAriaCore");
     let media_keys_enabled = core.playback_settings().global_media_keys_enabled;
