@@ -3,8 +3,8 @@ use std::sync::{Arc, RwLock};
 
 use bitaria_protocol::{
     AudioQualityTier, AuthSessionStatus, DEFAULT_LEGACY_PROVIDER_ID, LyricBundle, PlaylistDetail,
-    PlaylistSummary, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
-    SearchCategory, SearchPage, TrackSummary,
+    PlaylistSummary, ProviderCapabilities, ProviderHandshake, QrLoginTicket, QrPollState,
+    ResolvedAudioStream, SearchCategory, SearchPage, TrackSummary,
 };
 
 use crate::client::NeteaseProviderClient;
@@ -122,6 +122,21 @@ pub trait AudioSourceProvider: Send + Sync {
             capability: "toplists",
         })
     }
+
+    fn capabilities(&self) -> ProviderCapabilities {
+        ProviderCapabilities::default()
+    }
+
+    fn invoke_extension(
+        &self,
+        _action: &str,
+        _params: serde_json::Value,
+    ) -> Result<serde_json::Value, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "extension",
+        })
+    }
 }
 
 impl AudioSourceProvider for NeteaseProviderClient {
@@ -203,6 +218,46 @@ impl AudioSourceProvider for NeteaseProviderClient {
 
     fn toplists(&self) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
         NeteaseProviderClient::toplists(self)
+    }
+
+    fn capabilities(&self) -> ProviderCapabilities {
+        ProviderCapabilities {
+            daily_signin: true,
+            cloud_drive: true,
+            heartbeat_mode: true,
+            personal_roaming: true,
+            listen_together: true,
+            comments: true,
+            qr_login: true,
+        }
+    }
+
+    fn invoke_extension(
+        &self,
+        action: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, ProviderHostError> {
+        match action {
+            "daily_signin" => NeteaseProviderClient::daily_signin(self),
+            "cloud_tracks" => {
+                let limit = params.get("limit").and_then(|v| v.as_u64()).unwrap_or(50) as u32;
+                let offset = params.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                let page = NeteaseProviderClient::cloud_tracks(self, limit, offset)?;
+                serde_json::to_value(page).map_err(ProviderHostError::PayloadSerialize)
+            }
+            "personal_roaming" => {
+                let tracks = NeteaseProviderClient::personal_roaming(self)?;
+                serde_json::to_value(tracks).map_err(ProviderHostError::PayloadSerialize)
+            }
+            "listen_together_status" => {
+                let status = NeteaseProviderClient::listen_together_status(self)?;
+                serde_json::to_value(status).map_err(ProviderHostError::PayloadSerialize)
+            }
+            _ => Err(ProviderHostError::UnsupportedCapability {
+                provider_id: self.provider_id().to_string(),
+                capability: "extension",
+            }),
+        }
     }
 }
 
@@ -359,6 +414,21 @@ impl ProviderRegistry {
         cookie_snapshot: &str,
     ) -> Result<(), ProviderHostError> {
         self.get(provider_id)?.import_cookies(cookie_snapshot)
+    }
+
+    pub fn capabilities(&self, provider_id: &str) -> ProviderCapabilities {
+        self.get(provider_id)
+            .map(|p| p.capabilities())
+            .unwrap_or_default()
+    }
+
+    pub fn invoke_extension(
+        &self,
+        provider_id: &str,
+        action: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, ProviderHostError> {
+        self.get(provider_id)?.invoke_extension(action, params)
     }
 
     pub fn search_all(

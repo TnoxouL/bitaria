@@ -58,6 +58,24 @@ pub enum ProviderCapability {
     OptionalUnblockReplacement,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderCapabilities {
+    #[serde(default)]
+    pub daily_signin: bool,
+    #[serde(default)]
+    pub cloud_drive: bool,
+    #[serde(default)]
+    pub heartbeat_mode: bool,
+    #[serde(default)]
+    pub personal_roaming: bool,
+    #[serde(default)]
+    pub listen_together: bool,
+    #[serde(default)]
+    pub comments: bool,
+    #[serde(default)]
+    pub qr_login: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderHandshake {
     pub provider_id: String,

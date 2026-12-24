@@ -8,8 +8,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use bitaria_protocol::{
     AudioQualityTier, AuthSessionStatus, LyricBundle, PlaylistDetail, PlaylistSummary,
-    ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream, SearchCategory, SearchPage,
-    TrackSummary,
+    ProviderCapabilities, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
+    SearchCategory, SearchPage, TrackSummary,
 };
 use hmac::{Hmac, Mac};
 use md5::{Digest as _, Md5};
@@ -680,5 +680,26 @@ impl AudioSourceProvider for JsProviderSandbox {
 
     fn toplists(&self) -> Result<Vec<PlaylistSummary>, ProviderHostError> {
         self.call_method("toplists", json!({}))
+    }
+
+    fn capabilities(&self) -> ProviderCapabilities {
+        ProviderCapabilities {
+            qr_login: true,
+            ..ProviderCapabilities::default()
+        }
+    }
+
+    fn invoke_extension(
+        &self,
+        action: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, ProviderHostError> {
+        self.call_method(
+            "invokeExtension",
+            json!({
+                "action": action,
+                "params": params,
+            }),
+        )
     }
 }

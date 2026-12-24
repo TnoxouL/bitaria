@@ -13,7 +13,7 @@ pub use catalog::{
     CommentItem, CommentPage, CommentResourceType, CommentSortOrder, DEFAULT_LEGACY_PROVIDER_ID,
     DisplayTrackItem, HeaderPair, ListenTogetherRoomInfo, ListenTogetherStatus,
     ListenTogetherSyncPlaylist, ListenTogetherUser, LyricBundle, PlaylistDetail, PlaylistSummary,
-    ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
+    ProviderCapabilities, ProviderCapability, ProviderHandshake, QrLoginTicket, QrPollState, ResolvedAudioStream,
     SearchCategory, SearchPage, TrackQualityOption, TrackSummary, format_resource_key,
     parse_resource_key,
 };
