@@ -50,10 +50,5 @@ fi
 QQ_ZIP="$(fetch_zip "bitaria-provider-qqmusic-${PLUGIN_VERSION}.zip")"
 unzip_to "${QQ_ZIP}" "${DEST_DIR}/bundled-providers/qqmusic"
 
-for skin in official.abyss-aurora official.kyoto-crimson official.editorial-cream; do
-  SKIN_ZIP="$(fetch_zip "bitaria-skin-${skin}-${PLUGIN_VERSION}.zip")"
-  unzip_to "${SKIN_ZIP}" "${DEST_DIR}/bundled-skins/${skin}"
-done
-
 FEAT_ZIP="$(fetch_zip "bitaria-feature-official.playback-enhancer-${PLUGIN_VERSION}.zip")"
 unzip_to "${FEAT_ZIP}" "${DEST_DIR}/bundled-features/official.playback-enhancer"

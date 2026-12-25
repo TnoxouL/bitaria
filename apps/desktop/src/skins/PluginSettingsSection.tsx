@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Download, FolderInput, Globe, RefreshCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Download, FolderInput, Globe, RefreshCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { AudioProviderStatus, InstalledFeaturePackage } from "../types";
 import { bitariaApi } from "../api";
 import { AccentColorRow } from "../components/settings/AccentColorRow";
@@ -154,7 +154,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     void syncSources(sources, false);
   }, [sources, syncSources]);
 
-  const activeNowPlayingId = mgr.activeSlotIds.nowPlaying ?? mgr.slotPlugins[0]?.id ?? "";
+  const activeNowPlayingId = mgr.activeSlotIds.nowPlaying ?? "builtin.vinyl-editorial";
 
   const allCards = useMemo<UnifiedCard[]>(() => {
     const cards: UnifiedCard[] = [];
@@ -162,6 +162,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
 
     for (const p of mgr.slotPlugins.filter((s) => s.slot === "nowPlaying")) {
       installedIds.add(p.id);
+      if (p.id === "builtin.vinyl-editorial") continue;
       cards.push({
         id: p.id,
         name: p.name,
@@ -195,6 +196,26 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         hasConfig: false,
         gradient: themeGradient(p.tokens.bgBase, p.tokens.bgElevated, p.tokens.accent),
         sourceName: "外置皮肤包",
+      });
+    }
+
+    for (const p of mgr.themes) {
+      if (p.builtin || installedIds.has(p.id)) continue;
+      installedIds.add(p.id);
+      cards.push({
+        id: p.id,
+        name: p.name,
+        author: p.author,
+        version: p.version,
+        oneLine: p.description,
+        level: "L1",
+        cardKind: "skin",
+        installed: true,
+        active: mgr.activeTheme.id === p.id,
+        builtin: false,
+        hasConfig: false,
+        gradient: themeGradient(p.tokens.bgBase, p.tokens.bgElevated, p.tokens.accent),
+        sourceName: "已安装主题",
       });
     }
 
@@ -264,7 +285,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         author: m.author,
         version: m.version,
         oneLine: m.description,
-        level: m.kind === "provider" ? "L3" : "L1",
+        level: m.kind === "provider" ? "L3" : m.kind === "feature" ? "L2" : "L1",
         cardKind: m.kind === "theme" ? "skin" : undefined,
         installed: false,
         active: false,
@@ -365,7 +386,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
             [
               ["all", "全部"],
               ["installed", `已安装 (${installedCount})`],
-              ["store", "发现商店"],
+              ["store", "发现"],
             ] as const
           ).map(([val, lbl]) => (
             <button
@@ -530,10 +551,10 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
 
                 <div className="mt-4 flex items-center justify-between gap-2">
                   {card.installed ? (
-                    card.level === "L2" || card.level === "L3" ? (
-                      <CustomToggle
-                        checked={card.active}
-                        onChange={(next) => {
+                    <CustomToggle
+                      checked={card.active}
+                      onChange={(next) => {
+                        if (card.level === "L2" || card.level === "L3") {
                           if (card.cardKind === "external-provider" && card.providerId) {
                             void bitariaApi
                               .setAudioProviderEnabled(card.providerId, next)
@@ -546,51 +567,25 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                             mgr.toggleFeaturePlugin(card.id, next);
                             onNotice(`${next ? "已启用" : "已停用"}「${card.name}」`);
                           }
-                        }}
-                      />
-                    ) : card.active ? (
-                      <div className="flex items-center gap-2">
-                        <span className="ba-accent-text inline-flex items-center gap-1 text-xs font-medium">
-                          <Check className="h-3.5 w-3.5" />
-                          <span>当前使用中</span>
-                        </span>
-                        {card.cardKind === "skin" && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              mgr.setActiveThemeId("builtin.obsidian-gallery");
-                              onNotice("已恢复默认内置配色");
-                            }}
-                            className={
-                              "ba-btn cursor-pointer rounded-full bg-white/[0.06] px-2.5 py-0.5 " +
-                              "text-[11px] text-zinc-300 hover:bg-white/[0.14]"
-                            }
-                          >
-                            恢复默认
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (card.cardKind === "skin") {
+                        } else if (card.cardKind === "skin") {
+                          if (next) {
                             mgr.setActiveThemeId(card.id);
-                            onNotice(`已应用外置皮肤「${card.name}」`);
+                            onNotice(`已启用皮肤「${card.name}」`);
                           } else {
-                            mgr.setActiveSlotPlugin("nowPlaying", card.id);
-                            setReloadPrompt(card.name);
-                            onNotice(`已启用「${card.name}」`);
+                            mgr.setActiveThemeId("builtin.obsidian-gallery");
+                            onNotice("已恢复默认基础界面");
                           }
-                        }}
-                        className={
-                          "ba-btn cursor-pointer rounded-full bg-white/[0.09] px-3.5 py-1 text-xs " +
-                          "text-zinc-200 hover:bg-white/[0.16]"
+                        } else if (next) {
+                          mgr.setActiveSlotPlugin("nowPlaying", card.id);
+                          setReloadPrompt(card.name);
+                          onNotice(`已启用「${card.name}」`);
+                        } else {
+                          mgr.setActiveSlotPlugin("nowPlaying", "builtin.vinyl-editorial");
+                          setReloadPrompt("默认基础界面");
+                          onNotice(`已关闭「${card.name}」，恢复默认基础界面`);
                         }
-                      >
-                        {card.cardKind === "skin" ? "应用" : "启用"}
-                      </button>
-                    )
+                      }}
+                    />
                   ) : (
                     <span className="text-[11px] text-zinc-500">{card.sourceName}</span>
                   )}

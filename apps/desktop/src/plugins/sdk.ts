@@ -58,7 +58,7 @@ export interface PluginManifestV1 {
   name: string;
   version: string;
   apiVersion: typeof PLUGIN_API_VERSION;
-  kind: "theme" | "slot" | "provider";
+  kind: "theme" | "slot" | "feature" | "provider";
   author: string;
   description: string;
   providerId?: string;
