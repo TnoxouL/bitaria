@@ -1,6 +1,6 @@
 import type { AudioSpectrumFrame, BeatGridSnapshot } from "../types";
 
-export type DancerPose = "closed" | "sing" | "excited" | "hype";
+export type DancerPose = "idle" | "closed" | "sing" | "excited" | "hype";
 export type DancerMotionMode = "auto" | "lipsync" | "excited" | "hype";
 export type DancerSensitivity = "chill" | "normal" | "high";
 
@@ -13,6 +13,13 @@ export interface DancerSpriteSpec {
 }
 
 export const FANXUNER_SPRITES: Record<DancerPose, DancerSpriteSpec> = {
+  idle: {
+    pose: "idle",
+    url: "/plugins/fanxuner/idle.webp",
+    frames: 21,
+    beatsPerCycle: 1,
+    cellSize: 256,
+  },
   closed: {
     pose: "closed",
     url: "/plugins/fanxuner/closed.webp",
@@ -150,13 +157,18 @@ export class FanxunerBeatEngine {
     if (!gridReady) {
       this.vocalActive = false;
       this.vocalHoldSec = 0;
-      const idleBreath = Math.sin(this.elapsedSec * 2.2) * 0.5 + 0.5;
+      const idleCycleSec = 3.43;
+      const idleFrame = Math.min(
+        FANXUNER_SPRITES.idle.frames - 1,
+        Math.floor(((this.elapsedSec % idleCycleSec) / idleCycleSec) * FANXUNER_SPRITES.idle.frames),
+      );
+      const idleBreath = Math.sin(this.elapsedSec * 2.0) * 0.5 + 0.5;
       return {
-        pose: mode === "excited" ? "excited" : mode === "hype" ? "hype" : "closed",
-        frameIndex: 0,
+        pose: "idle",
+        frameIndex: idleFrame,
         beatPulse: 0,
         bpm: grid ? Math.round(grid.bpm) : 0,
-        gridStatusLabel: isPlaying ? "分析节奏中..." : "已暂停",
+        gridStatusLabel: isPlaying ? "分析节奏中..." : "已暂停 · 小酌休息",
         vocalActive: false,
         idleBreath,
       };

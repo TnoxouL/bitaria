@@ -93,11 +93,12 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
   });
   const dragRef = useRef<{
     active: boolean;
+    moved: boolean;
     startX: number;
     startY: number;
     originX: number;
     originY: number;
-  }>({ active: false, startX: 0, startY: 0, originX: 0, originY: 0 });
+  }>({ active: false, moved: false, startX: 0, startY: 0, originX: 0, originY: 0 });
 
   const visible = ctx.nowPlayingOpen;
   const isPlaying = ctx.progress.phase.state === "playing";
@@ -108,11 +109,13 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
         ? `local:${ctx.progress.current_item.path}`
         : "";
 
-  clockRef.current = {
-    basePosMs: ctx.progress.position_ms,
-    basePerfMs: performance.now(),
-    playing: isPlaying,
-  };
+  useEffect(() => {
+    clockRef.current = {
+      basePosMs: ctx.progress.position_ms,
+      basePerfMs: performance.now(),
+      playing: isPlaying,
+    };
+  }, [ctx.progress.position_ms, isPlaying]);
 
   const motionMode = (
     typeof settings.motionMode === "string" ? settings.motionMode : "auto"
@@ -124,6 +127,21 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
   const sizeKey = typeof settings.size === "string" ? settings.size : "md";
   const flipped = settings.flipX === true;
   const sizePx = SIZE_MAP[sizeKey] ?? 188;
+
+  const renderOptsRef = useRef({
+    isPlaying,
+    motionMode,
+    sensitivity,
+    sizePx,
+    flipped,
+  });
+  renderOptsRef.current = {
+    isPlaying,
+    motionMode,
+    sensitivity,
+    sizePx,
+    flipped,
+  };
 
   const [customPos, setCustomPos] = useState<CustomPos | null>(loadCustomPos);
   const [dragging, setDragging] = useState(false);
@@ -238,10 +256,11 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
       const dtSec = (now - lastTs) / 1000;
       lastTs = now;
 
+      const opts = renderOptsRef.current;
       const canvas = canvasRef.current;
       if (canvas) {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
-        const targetPx = Math.round(sizePx * dpr);
+        const targetPx = Math.round(opts.sizePx * dpr);
         if (canvas.width !== targetPx || canvas.height !== targetPx) {
           canvas.width = targetPx;
           canvas.height = targetPx;
@@ -257,9 +276,9 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
             interpPosMs,
             latestSpectrumRef.current,
             dtSec,
-            isPlaying,
-            motionMode,
-            sensitivity,
+            opts.isPlaying,
+            opts.motionMode,
+            opts.sensitivity,
           );
           statusLabelRef.current = out.gridStatusLabel;
           const spec = FANXUNER_SPRITES[out.pose];
@@ -270,19 +289,19 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
             const sx = out.frameIndex * spec.cellSize;
             const sy = 0;
             const activeGrid =
-              isPlaying &&
+              opts.isPlaying &&
               latestGridRef.current !== null &&
               latestGridRef.current.status !== "pending";
             const squashY = activeGrid
               ? 1 - out.beatPulse * 0.042
-              : 1 - out.idleBreath * 0.015;
+              : 1 - out.idleBreath * 0.012;
             const stretchX = activeGrid
               ? 1 + out.beatPulse * 0.028
-              : 1 + out.idleBreath * 0.008;
+              : 1 + out.idleBreath * 0.006;
 
             ctx2d.save();
             ctx2d.translate(targetPx / 2, targetPx);
-            ctx2d.scale(flipped ? -stretchX : stretchX, squashY);
+            ctx2d.scale(opts.flipped ? -stretchX : stretchX, squashY);
             ctx2d.imageSmoothingEnabled = true;
             ctx2d.imageSmoothingQuality = "high";
             ctx2d.drawImage(
@@ -306,7 +325,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
 
     rafId = window.requestAnimationFrame(render);
     return () => window.cancelAnimationFrame(rafId);
-  }, [visible, isPlaying, motionMode, sensitivity, sizePx, flipped]);
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -327,20 +346,25 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
     if (ev.button !== 0) return;
     ev.preventDefault();
     ev.stopPropagation();
-    setMenu(null);
+    if (menu) setMenu(null);
     dragRef.current = {
       active: true,
+      moved: false,
       startX: ev.clientX,
       startY: ev.clientY,
       originX: resolvedCoords.x,
       originY: resolvedCoords.y,
     };
-    setDragging(true);
 
     const onMove = (moveEv: PointerEvent) => {
       if (!dragRef.current.active) return;
       const dx = moveEv.clientX - dragRef.current.startX;
       const dy = moveEv.clientY - dragRef.current.startY;
+      if (!dragRef.current.moved) {
+        if (Math.hypot(dx, dy) < 4) return;
+        dragRef.current.moved = true;
+        setDragging(true);
+      }
       const clamped = clampCoords(
         dragRef.current.originX + dx,
         dragRef.current.originY + dy,
@@ -355,10 +379,13 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
 
     const onUp = (upEv: PointerEvent) => {
       if (!dragRef.current.active) return;
+      const didMove = dragRef.current.moved;
       dragRef.current.active = false;
-      setDragging(false);
+      dragRef.current.moved = false;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      if (!didMove) return;
+      setDragging(false);
       const dx = upEv.clientX - dragRef.current.startX;
       const dy = upEv.clientY - dragRef.current.startY;
       const clamped = clampCoords(
