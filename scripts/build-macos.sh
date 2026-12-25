@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_VERSION="${1:-0.6.2}"
+APP_VERSION="${1:-0.6.3}"
 OFFICIAL_PLUGINS_VERSION="${OFFICIAL_PLUGINS_VERSION:-0.6.2}"
 RAW_ARCH="${MACOS_ARCH:-$(uname -m)}"
 ARCH="arm64"
