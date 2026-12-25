@@ -781,20 +781,32 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                 {card.coverUrl && (
                   <>
                     <img
-                      src={toFastCoverUrl(card.coverUrl)}
+                      src={
+                        card.coverUrl.startsWith("data:")
+                          ? card.coverUrl
+                          : toFastCoverUrl(card.coverUrl)
+                      }
                       alt=""
                       referrerPolicy="no-referrer"
+                      onLoad={(e) => {
+                        e.currentTarget.style.opacity = "1";
+                      }}
                       onError={(e) => {
                         const el = e.currentTarget;
-                        if (card.coverUrl && el.src !== card.coverUrl) {
+                        if (
+                          card.coverUrl &&
+                          !card.coverUrl.startsWith("data:") &&
+                          el.src !== card.coverUrl
+                        ) {
                           el.src = card.coverUrl;
                         } else {
                           el.style.display = "none";
                         }
                       }}
+                      style={{ opacity: card.coverUrl.startsWith("data:") ? 1 : 0 }}
                       className={
                         "pointer-events-none absolute inset-0 h-full w-full object-cover " +
-                        "transition-transform duration-500 group-hover:scale-[1.04]"
+                        "transition-[transform,opacity] duration-500 group-hover:scale-[1.04]"
                       }
                     />
                     <div

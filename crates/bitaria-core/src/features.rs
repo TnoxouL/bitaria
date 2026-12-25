@@ -205,11 +205,85 @@ pub fn load_feature_package_from_dir(dir: &Path) -> Result<InstalledFeaturePacka
         },
         description: manifest.description.trim().to_string(),
         repo: manifest.repo.trim().to_string(),
-        cover: manifest.cover.trim().to_string(),
+        cover: resolve_local_cover_data_url(dir, manifest.cover.trim())
+            .unwrap_or_else(|| manifest.cover.trim().to_string()),
         enabled_by_default: manifest.enabled_by_default,
         settings_schema: manifest.settings_schema,
         package_path: dir.to_string_lossy().into_owned(),
     })
+}
+
+fn resolve_local_cover_data_url(dir: &Path, manifest_cover: &str) -> Option<String> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if !manifest_cover.is_empty()
+        && !manifest_cover.starts_with("http://")
+        && !manifest_cover.starts_with("https://")
+        && !manifest_cover.starts_with("data:")
+        && !manifest_cover.contains("..")
+    {
+        candidates.push(dir.join(manifest_cover));
+    }
+    for rel in [
+        "assets/cover.webp",
+        "assets/cover.png",
+        "assets/cover.svg",
+        "assets/cover.jpg",
+        "cover.webp",
+        "cover.png",
+        "cover.svg",
+        "cover.jpg",
+    ] {
+        candidates.push(dir.join(rel));
+    }
+    for path in candidates {
+        if !path.is_file() {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        if bytes.is_empty() || bytes.len() > 2 * 1024 * 1024 {
+            continue;
+        }
+        let mime = match path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("webp") => "image/webp",
+            Some("png") => "image/png",
+            Some("svg") => "image/svg+xml",
+            Some("jpg") | Some("jpeg") => "image/jpeg",
+            _ => continue,
+        };
+        return Some(format!("data:{mime};base64,{}", encode_base64(&bytes)));
+    }
+    None
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = if chunk.len() > 1 { u32::from(chunk[1]) } else { 0 };
+        let b2 = if chunk.len() > 2 { u32::from(chunk[2]) } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
 }
 
 pub fn list_installed_feature_packages_in(dir: &Path) -> Vec<InstalledFeaturePackage> {
