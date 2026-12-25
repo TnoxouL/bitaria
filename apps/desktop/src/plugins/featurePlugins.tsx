@@ -308,15 +308,15 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
     runtimeComponent: PlaybackEnhancerRuntime,
   },
   {
-    id: "official.fanxuner-dancer",
+    id: "community.fanxuner-dancer",
     name: "酒鬼女神 · 梵醺儿沉浸律动",
-    author: "BitAria Official",
+    author: "个人插件",
     version: "1.0.0",
     description:
       "在沉浸播放页加入透明底梵醺儿挂件，实时按低频鼓点锁相踩点、中频人声动嘴跟唱，高潮自动切换举拳狂欢动作。",
     category: "feature",
-    builtin: true,
-    enabledByDefault: true,
+    builtin: false,
+    enabledByDefault: false,
     settingsSchema: [
       {
         key: "motionMode",

@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, FolderInput, Globe, RefreshCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import {
+  Download,
+  FolderInput,
+  Globe,
+  PackagePlus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { AudioProviderStatus, InstalledFeaturePackage } from "../types";
 import { bitariaApi } from "../api";
 import { AccentColorRow } from "../components/settings/AccentColorRow";
@@ -102,6 +113,8 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [dynamicProviders, setDynamicProviders] = useState<AudioProviderStatus[]>([]);
   const [diskFeatures, setDiskFeatures] = useState<InstalledFeaturePackage[]>([]);
+  const [dragOver, setDragOver] = useState(false);
+  const [installingLocal, setInstallingLocal] = useState(false);
   const [uninstalledIds, setUninstalledIds] = useState<string[]>(() => {
     try {
       const raw = window.localStorage.getItem("bitaria.plugins.uninstalled_builtin.v1");
@@ -285,6 +298,9 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         continue;
       }
       const isExternalFeature = diskFeatures.some((df) => df.id === p.id);
+      if (p.builtin === false && !isExternalFeature) {
+        continue;
+      }
       installedIds.add(p.id);
       const isProvider = p.category === "provider";
       const providerGrad = p.id.includes("netease")
@@ -461,8 +477,99 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     );
   }
 
+  const handleInstallLocalPaths = useCallback(
+    async (paths: string[]) => {
+      if (paths.length === 0 || installingLocal) return;
+      setInstallingLocal(true);
+      try {
+        const report = await bitariaApi.installLocalPluginPackages(paths);
+        await mgr.refreshDiskSkins();
+        const [nextFeatures, nextProviders] = await Promise.all([
+          bitariaApi.listFeaturePackages().catch(() => [] as InstalledFeaturePackage[]),
+          bitariaApi.listAudioProviders().catch(() => [] as AudioProviderStatus[]),
+        ]);
+        setDiskFeatures(nextFeatures);
+        setDynamicProviders(nextProviders);
+        for (const item of report.installed) {
+          if (item.level === "L2") {
+            mgr.toggleFeaturePlugin(item.id, true);
+          }
+          if (item.level === "L3") {
+            window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+          }
+        }
+        if (report.installed.length > 0 && report.skipped.length === 0) {
+          const names = report.installed.map((i) => i.name).join("、");
+          onNotice(`已安装 ${report.installed.length} 个本地插件：${names}`);
+        } else if (report.installed.length > 0 && report.skipped.length > 0) {
+          const names = report.installed.map((i) => i.name).join("、");
+          onNotice(
+            `已安装 ${report.installed.length} 个插件（${names}），跳过 ${report.skipped.length} 个不合规文件`,
+          );
+        } else if (report.skipped.length > 0) {
+          const first = report.skipped[0];
+          onNotice(`未安装任何插件：${first.fileName}（${first.reason}）`);
+        }
+      } catch (err) {
+        onNotice(`安装本地插件失败：${String(err)}`);
+      } finally {
+        setInstallingLocal(false);
+      }
+    },
+    [installingLocal, mgr, onNotice],
+  );
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    try {
+      void getCurrentWebview()
+        .onDragDropEvent((event) => {
+          if (disposed) return;
+          if (event.payload.type === "enter" || event.payload.type === "over") {
+            setDragOver(true);
+          } else if (event.payload.type === "leave") {
+            setDragOver(false);
+          } else if (event.payload.type === "drop") {
+            setDragOver(false);
+            const droppedPaths = event.payload.paths ?? [];
+            if (droppedPaths.length > 0) {
+              void handleInstallLocalPaths(droppedPaths);
+            }
+          }
+        })
+        .then((fn) => {
+          if (disposed) fn();
+          else unlisten = fn;
+        })
+        .catch(() => {});
+    } catch {
+      void 0;
+    }
+    return () => {
+      disposed = true;
+      setDragOver(false);
+      if (unlisten) unlisten();
+    };
+  }, [handleInstallLocalPaths]);
+
   return (
-    <div className="space-y-4">
+    <div className="relative space-y-4">
+      {dragOver && (
+        <div
+          className={
+            "pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center " +
+            "gap-3 rounded-2xl border-2 border-dashed border-[var(--ba-accent)] " +
+            "bg-black/70 backdrop-blur-md transition"
+          }
+        >
+          <PackagePlus className="h-10 w-10 text-[var(--ba-accent)]" />
+          <div className="text-sm font-semibold text-white">拖拽到此处松开即可安装本地插件</div>
+          <div className="text-xs text-zinc-300">
+            支持一次拖入多个 .zip / .json 文件，自动识别 L1 / L2 / L3 并跳过不合规文件
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex gap-1 rounded-full bg-white/[0.06] p-1 text-xs ring-1 ring-white/[0.08]">
           {(
@@ -511,18 +618,20 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
 
           <button
             type="button"
+            disabled={installingLocal}
             onClick={() => {
-              void mgr.installDiskSkinPackage().then((res) => {
-                if (res.message) onNotice(res.message);
-              });
+              void bitariaApi
+                .pickLocalPluginFiles()
+                .then((paths) => handleInstallLocalPaths(paths))
+                .catch((err) => onNotice(`选择本地插件失败：${String(err)}`));
             }}
             className={
               "ba-btn flex cursor-pointer items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 py-1.5 " +
-              "text-xs text-zinc-200 hover:bg-white/[0.14]"
+              "text-xs text-zinc-200 hover:bg-white/[0.14] disabled:opacity-50"
             }
           >
             <FolderInput className="h-3.5 w-3.5 text-emerald-400" />
-            <span>导入皮肤包</span>
+            <span>{installingLocal ? "安装中..." : "安装本地插件"}</span>
           </button>
 
           <button

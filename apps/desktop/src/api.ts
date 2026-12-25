@@ -393,4 +393,11 @@ export const bitariaApi = {
     downloadUrl: string,
   ): Promise<AudioProviderStatus[]> =>
     invoke("install_provider_package_from_url", { providerId, downloadUrl }),
+  pickLocalPluginFiles: (): Promise<string[]> => invoke("pick_local_plugin_files"),
+  installLocalPluginPackages: (
+    paths: string[],
+  ): Promise<{
+    installed: Array<{ id: string; name: string; level: string }>;
+    skipped: Array<{ fileName: string; reason: string }>;
+  }> => invoke("install_local_plugin_packages", { paths }),
 };
