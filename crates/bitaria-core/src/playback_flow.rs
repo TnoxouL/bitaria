@@ -210,10 +210,19 @@ pub(crate) fn resolve_source_for_item(
                 settings.allow_unblock,
             )?;
             let expires_at = stream.expires_at_unix_ms;
+            let container_tag = stream
+                .container_hint
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("raw");
             let cache_spec = audio_cache_dir.map(|dir| StreamCacheSpec {
                 cache_dir: dir.clone(),
-                cache_key: format!("{pid}_{}_{:?}", track.id, settings.quality_tier)
-                    .to_ascii_lowercase(),
+                cache_key: format!(
+                    "{pid}_{}_{:?}_{container_tag}",
+                    track.id, settings.quality_tier
+                )
+                .to_ascii_lowercase(),
                 max_bytes: u64::from(settings.audio_cache_max_mb)
                     .saturating_mul(1024)
                     .saturating_mul(1024),

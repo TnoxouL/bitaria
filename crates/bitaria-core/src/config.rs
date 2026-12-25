@@ -378,14 +378,20 @@ pub fn seed_bundled_providers_if_needed() -> usize {
                 continue;
             }
             let dst_dir = provider_package_dir(&pid);
+            let version_file = dst_dir.join(".bundled-app-version");
+            let current_ver = env!("CARGO_PKG_VERSION");
             let already_present = std::fs::read_dir(&dst_dir)
                 .ok()
                 .and_then(|mut it| it.next())
                 .is_some();
-            if already_present {
+            let synced_ver = std::fs::read_to_string(&version_file)
+                .ok()
+                .map(|s| s.trim().to_string());
+            if already_present && synced_ver.as_deref() == Some(current_ver) {
                 continue;
             }
             if copy_dir_entries(&src_dir, &dst_dir) > 0 {
+                let _ = std::fs::write(&version_file, current_ver);
                 seeded += 1;
             }
         }
