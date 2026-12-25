@@ -1,8 +1,23 @@
-import type { PluginSlotName, SlotPluginDefinition } from "../plugins/sdk";
+import {
+  DEFAULT_MAIN_SHELL_ID,
+  type PluginSlotName,
+  type SlotPluginDefinition,
+} from "../plugins/sdk";
+import { BuiltinVinylSplitShell } from "./BuiltinVinylSplitShell";
 import { MaterialYouNowPlayingSkin } from "./MaterialYouNowPlayingSkin";
 import { VinylNowPlayingSkin } from "./VinylNowPlayingSkin";
 
 export const BUILTIN_SLOT_PLUGINS: SlotPluginDefinition[] = [
+  {
+    id: DEFAULT_MAIN_SHELL_ID,
+    name: "黑胶杂志双栏骨架（默认）",
+    author: "BitAria",
+    version: "1.0.0",
+    description: "顶部极简导航 + 左侧工作区 + 右侧常驻播放与歌词舞台。",
+    slot: "mainShell",
+    builtin: true,
+    component: BuiltinVinylSplitShell,
+  },
   {
     id: "builtin.vinyl-editorial",
     name: "黑胶杂志（默认）",
@@ -86,5 +101,6 @@ export const BUILTIN_SLOT_PLUGINS: SlotPluginDefinition[] = [
 ];
 
 export const DEFAULT_SLOT_IDS: Partial<Record<PluginSlotName, string>> = {
+  mainShell: DEFAULT_MAIN_SHELL_ID,
   nowPlaying: "builtin.vinyl-editorial",
 };

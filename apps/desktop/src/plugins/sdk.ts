@@ -30,7 +30,7 @@ export interface MainShellProps {
   mainContent: ReactNode;
   rightStage: ReactNode;
   navView: NavView;
-  onSelectView: (view: NavView) => void;
+  onSelectView: (view: Exclude<NavView, "playlist_detail">) => void;
   canGoBack: boolean;
   onGoBack: () => void;
   playlists: PlaylistSummary[];
@@ -38,7 +38,7 @@ export interface MainShellProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onSearchSubmit: (q: string) => void;
-  authStatus: AuthSessionStatus;
+  authStatus: AuthSessionStatus | null;
   onOpenSettings: () => void;
   onOpenDsp: () => void;
   onOpenQueue: () => void;
