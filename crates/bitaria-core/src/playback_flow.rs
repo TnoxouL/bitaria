@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bitaria_protocol::{DEFAULT_LEGACY_PROVIDER_ID, PlayableItem};
+use bitaria_protocol::{AudioQualityTier, DEFAULT_LEGACY_PROVIDER_ID, PlayableItem, TrackSummary};
 use bitaria_provider::{
     CredentialVault, NeteaseProviderClient, ProviderLaunchConfig, ProviderRegistry,
 };
@@ -14,7 +14,7 @@ use bitaria_session::{
     PlaybackSessionController, SessionEvent, SessionMediaSource, StreamCacheSpec,
 };
 
-use crate::config::PlaybackSettings;
+use crate::config::{PlaybackSettings, resolve_effective_download_dir};
 use crate::error::CoreError;
 use crate::hooks::HookPipeline;
 use crate::local_library::LocalLibrarySnapshot;
@@ -181,6 +181,128 @@ pub(crate) fn maybe_persist_playback_progress(state: &Mutex<CoreState>, position
     let _ = save_playback_session(&payload.0, &payload.1);
 }
 
+fn normalize_match_token(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect::<String>()
+        .trim()
+        .to_ascii_lowercase()
+}
+
+fn audio_ext_priority(ext: &str) -> Option<u8> {
+    match ext.to_ascii_lowercase().as_str() {
+        "flac" | "wav" | "alac" | "aiff" | "ape" | "wv" => Some(3),
+        "m4a" | "aac" | "opus" | "ogg" => Some(2),
+        "mp3" => Some(1),
+        _ => None,
+    }
+}
+
+fn find_downloaded_audio_for_track(
+    settings: &PlaybackSettings,
+    track: &TrackSummary,
+) -> Option<PathBuf> {
+    let dir = resolve_effective_download_dir(&settings.download_dir);
+    let entries = fs::read_dir(&dir).ok()?;
+    let title_norm = normalize_match_token(&track.title);
+    if title_norm.is_empty() {
+        return None;
+    }
+    let artist_joined = normalize_match_token(&track.artists.join(" & "));
+    let first_artist = track
+        .artists
+        .first()
+        .map(|a| normalize_match_token(a))
+        .unwrap_or_default();
+
+    let mut best: Option<(u8, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.len() < 4096 {
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+            continue;
+        };
+        let Some(prio) = audio_ext_priority(ext) else {
+            continue;
+        };
+        let Some(stem_raw) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let stem = normalize_match_token(stem_raw);
+        let exact_title = stem == title_norm;
+        let artist_title = !artist_joined.is_empty()
+            && (stem == format!("{artist_joined} - {title_norm}")
+                || stem == format!("{title_norm} - {artist_joined}"));
+        let first_artist_title = !first_artist.is_empty()
+            && (stem == format!("{first_artist} - {title_norm}")
+                || stem == format!("{title_norm} - {first_artist}"));
+        let suffix_match = stem.ends_with(&format!(" - {title_norm}"));
+        if exact_title || artist_title || first_artist_title || suffix_match {
+            let score = prio + if artist_title || first_artist_title { 4 } else { 0 };
+            if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+                best = Some((score, path));
+            }
+        }
+    }
+    best.map(|(_, p)| p)
+}
+
+fn find_cached_audio_for_track(
+    audio_cache_dir: Option<&PathBuf>,
+    pid: &str,
+    track_id: &str,
+    preferred_tier: AudioQualityTier,
+) -> Option<PathBuf> {
+    let dir = audio_cache_dir?;
+    let entries = fs::read_dir(dir).ok()?;
+    let prefix = format!("{pid}_{track_id}_").to_ascii_lowercase();
+    let tier_tag = format!("{preferred_tier:?}").to_ascii_lowercase();
+    let mut best: Option<(u8, u64, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name_raw) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name_raw.starts_with('.') || name_raw.ends_with(".part") {
+            continue;
+        }
+        let name = name_raw.to_ascii_lowercase();
+        if !name.starts_with(&prefix) {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.len() < 4096 {
+            continue;
+        }
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let ext_score = audio_ext_priority(ext).unwrap_or(0);
+        let tier_score = if name.contains(&format!("_{tier_tag}")) { 4 } else { 0 };
+        let score = ext_score + tier_score;
+        let len = meta.len();
+        if best
+            .as_ref()
+            .map(|(s, l, _)| score > *s || (score == *s && len > *l))
+            .unwrap_or(true)
+        {
+            best = Some((score, len, path));
+        }
+    }
+    best.map(|(_, _, p)| p)
+}
+
 pub(crate) fn resolve_source_for_item(
     registry: &ProviderRegistry,
     item: &PlayableItem,
@@ -198,17 +320,41 @@ pub(crate) fn resolve_source_for_item(
             Ok((source, None))
         }
         PlayableItem::ProviderTrack { track } => {
+            if let Some(downloaded_path) = find_downloaded_audio_for_track(settings, track) {
+                let rg = crate::local_library::tag_io::read_replay_gain_tags(&downloaded_path);
+                let source = SessionMediaSource::local_file(&downloaded_path)
+                    .with_optional_ffmpeg_bin(ffmpeg_bin.cloned())
+                    .with_replay_gain(rg);
+                return Ok((source, None));
+            }
             let pid = if track.provider_id.trim().is_empty() {
                 DEFAULT_LEGACY_PROVIDER_ID
             } else {
                 track.provider_id.trim()
             };
-            let stream = registry.resolve_stream(
+            let stream = match registry.resolve_stream(
                 pid,
                 &track.id,
                 settings.quality_tier,
                 settings.allow_unblock,
-            )?;
+            ) {
+                Ok(s) => s,
+                Err(err) => {
+                    if let Some(cached_path) = find_cached_audio_for_track(
+                        audio_cache_dir,
+                        pid,
+                        &track.id,
+                        settings.quality_tier,
+                    ) {
+                        let rg = crate::local_library::tag_io::read_replay_gain_tags(&cached_path);
+                        let source = SessionMediaSource::local_file(&cached_path)
+                            .with_optional_ffmpeg_bin(ffmpeg_bin.cloned())
+                            .with_replay_gain(rg);
+                        return Ok((source, None));
+                    }
+                    return Err(err.into());
+                }
+            };
             let expires_at = stream.expires_at_unix_ms;
             let container_tag = stream
                 .container_hint

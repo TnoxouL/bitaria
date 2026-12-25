@@ -11,6 +11,7 @@ import { SearchCardGrid } from "../skins/SearchCardGrid";
 import { CompositeSearchView } from "../ui/CompositeSearchView";
 import { CloudUploadButton } from "../ui/CloudUploadButton";
 import { ListSearchInput } from "../ui/ListSearchInput";
+import { loadOfflinePlaylistDetail, saveOfflinePlaylistTracks } from "../utils/offlineCache";
 import type { CommentTarget } from "./CommentsPanel";
 import { RoamingModeBar } from "./RoamingModeBar";
 import { ArrowDownCircle, Check, HeartPulse } from "lucide-react";
@@ -168,13 +169,27 @@ export function LibraryPanel(props: LibraryPanelProps) {
   const openPlaylistById = useCallback(
     (id: string, subscribedDefault: boolean) =>
       runTask("打开歌单失败", true, async () => {
-        const detail = await bitariaApi.playlistDetail(id);
-        setContextMode("playlist");
-        setActivePlaylist(detail.summary);
-        setPlaylistSubscribed(subscribedDefault);
-        applyView(detail.tracks, [], detail.summary.title, `${detail.tracks.length} 首曲目`);
+        try {
+          const detail = await bitariaApi.playlistDetail(id);
+          setContextMode("playlist");
+          setActivePlaylist(detail.summary);
+          setPlaylistSubscribed(subscribedDefault);
+          applyView(detail.tracks, [], detail.summary.title, `${detail.tracks.length} 首曲目`);
+          if (detail.tracks.length > 0) saveOfflinePlaylistTracks(id, detail.tracks);
+        } catch (err) {
+          const offline = loadOfflinePlaylistDetail(id, userPlaylists);
+          if (offline !== null) {
+            setContextMode("playlist");
+            setActivePlaylist(offline.summary);
+            setPlaylistSubscribed(subscribedDefault);
+            applyView(offline.tracks, [], offline.summary.title, `离线缓存 · ${offline.tracks.length} 首曲目`);
+            onNotice(`当前离线，已加载本地缓存歌单「${offline.summary.title}」`);
+            return;
+          }
+          throw err;
+        }
       }),
-    [applyView, runTask],
+    [applyView, onNotice, runTask, userPlaylists],
   );
 
   const openArtistDetail = useCallback(

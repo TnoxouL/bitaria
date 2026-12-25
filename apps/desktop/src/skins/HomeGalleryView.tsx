@@ -26,6 +26,7 @@ import type {
   TrackSummary,
 } from "../types";
 import { formatDurationMs } from "../utils/format";
+import { loadOfflinePlaylistTracks, saveOfflinePlaylistTracks } from "../utils/offlineCache";
 import { useProviderCapabilities } from "../utils/useProviderCapabilities";
 
 export type HomeDeckKey = "liked" | "roaming" | "daily" | "radar";
@@ -158,6 +159,7 @@ export function HomeGalleryView({
         if (deck === "liked" && likedPlaylistId !== null) {
           const detail = await bitariaApi.playlistDetail(likedPlaylistId);
           fetched = detail.tracks;
+          if (fetched.length > 0) saveOfflinePlaylistTracks(likedPlaylistId, fetched);
         } else if (deck === "roaming") {
           fetched = await bitariaApi.personalFmMode(rMode, rSub, 12);
         } else if (deck === "daily") {
@@ -177,6 +179,15 @@ export function HomeGalleryView({
           onPlayTracks(fetched, 0, { mode: modeForMeta, subMode: subForMeta, cacheKey });
         }
       } catch (err: unknown) {
+        if (deck === "liked" && likedPlaylistId !== null) {
+          const offline = loadOfflinePlaylistTracks(likedPlaylistId);
+          if (offline.length > 0) {
+            sessionDeckCache.set(cacheKey, offline);
+            setTracks(offline);
+            noticeRef.current(`当前离线，已加载本地缓存歌单 (${offline.length} 首)`);
+            return;
+          }
+        }
         noticeRef.current(`加载首页内容失败: ${String(err)}`);
       } finally {
         setLoading(false);

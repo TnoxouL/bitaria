@@ -42,6 +42,7 @@ import { extendRoamingQueue, fetchIntelligenceTracks, type RoamingSession } from
 import { useAppPreferences } from "./utils/useAppPreferences";
 import { useRouteMotionClass, usePresenceExit } from "./utils/useViewMotion";
 import { useAppShortcuts } from "./utils/useAppShortcuts";
+import { loadOfflinePlaylists, saveOfflinePlaylists } from "./utils/offlineCache";
 
 export function App() {
   const [progress, setProgress] = useState<PlaybackProgressSnapshot>(EMPTY_PROGRESS);
@@ -148,14 +149,21 @@ export function App() {
 
   const refreshUserPlaylists = useCallback((status: AuthSessionStatus | null) => {
     if (status === null || !status.logged_in) {
-      setUserPlaylists([]);
+      const offline = loadOfflinePlaylists();
+      setUserPlaylists(offline);
       return;
     }
     const uid = status.user_id !== null ? String(status.user_id) : null;
     void bitariaApi
       .userPlaylists(uid, 100, 0)
-      .then(setUserPlaylists)
-      .catch(() => {});
+      .then((list) => {
+        setUserPlaylists(list);
+        if (list.length > 0) saveOfflinePlaylists(list);
+      })
+      .catch(() => {
+        const offline = loadOfflinePlaylists();
+        if (offline.length > 0) setUserPlaylists(offline);
+      });
   }, []);
 
   const lyricReqSeqRef = useRef(0);
