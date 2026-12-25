@@ -126,6 +126,7 @@ jobs:
           $outExe = Join-Path $PWD "dist\release\BitAria-$version-windows-x64-setup.exe"
           $iconPath = Join-Path $PWD "apps\desktop\src-tauri\icons\icon.ico"
           & $makensis `
+            "/INPUTCHARSET" "UTF8" `
             "/DAPP_VERSION=$version" `
             "/DDACLOCK_VERSION=$($env:DACLOCK_VERSION)" `
             "/DEMBED_DACLOCK=$embedDaclock" `

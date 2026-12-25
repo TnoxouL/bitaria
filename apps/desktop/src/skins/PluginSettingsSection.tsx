@@ -297,7 +297,8 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
       ) {
         continue;
       }
-      const isExternalFeature = diskFeatures.some((df) => df.id === p.id);
+      const diskPkg = diskFeatures.find((df) => df.id === p.id);
+      const isExternalFeature = Boolean(diskPkg);
       if (p.builtin === false && !isExternalFeature) {
         continue;
       }
@@ -313,8 +314,8 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
       cards.push({
         id: p.id,
         name: p.name,
-        author: p.author,
-        version: p.version,
+        author: diskPkg?.author || p.author,
+        version: diskPkg?.version || p.version,
         oneLine: p.description,
         level: isProvider ? "L3" : "L2",
         cardKind: isExternalFeature ? "external-feature" : "feature",
