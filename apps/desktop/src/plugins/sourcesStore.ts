@@ -12,8 +12,8 @@ const STORAGE_KEY = "bitaria.plugin.sources.v1";
 export const OFFICIAL_PLUGIN_SOURCE: PluginSourceEntry = {
   id: "official-registry",
   name: "BitAria 官方插件索引",
-  url: "https://cdn.jsdelivr.net/gh/TnoxouL/bitaria-plugins-registry@main/registry.json",
-  fallbackUrl: "https://raw.githubusercontent.com/TnoxouL/bitaria-plugins-registry/main/registry.json",
+  url: "https://raw.githubusercontent.com/TnoxouL/bitaria-plugins-registry/main/registry.json",
+  fallbackUrl: "https://cdn.jsdelivr.net/gh/TnoxouL/bitaria-plugins-registry@main/registry.json",
   builtin: true,
   enabled: true,
 };

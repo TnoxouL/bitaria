@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PLUGIN_VERSION="${1:-0.6.3}"
+PLUGIN_VERSION="${1:-0.6.4}"
 PLATFORM="${2:-windows-x64}"
 DEST_DIR="${3:?dest dir required}"
 PLUGINS_REPO="${BITARIA_OFFICIAL_PLUGINS_REPO:-TnoxouL/bitaria-official-plugins}"

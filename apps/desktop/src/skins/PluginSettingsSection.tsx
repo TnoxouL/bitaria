@@ -293,34 +293,46 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     }
 
     for (const item of catalog) {
-      if (installedIds.has(item.manifest.id)) continue;
       const m = item.manifest;
+      const alreadyInstalled = installedIds.has(m.id);
+      if (alreadyInstalled && scope !== "store") continue;
       cards.push({
-        id: m.id,
+        id: alreadyInstalled ? `store-view:${m.id}` : m.id,
         name: m.name,
         author: m.author,
         version: m.version,
         oneLine: m.description,
         level: m.kind === "provider" ? "L3" : m.kind === "feature" ? "L2" : "L1",
         cardKind: m.kind === "theme" ? "skin" : undefined,
-        installed: false,
+        installed: alreadyInstalled,
         active: false,
         hasConfig: false,
-        gradient: themeGradient(m.tokens?.bgBase, m.tokens?.bgElevated, m.tokens?.accent),
+        gradient:
+          m.kind === "provider" && m.id.includes("netease")
+            ? "linear-gradient(135deg,#450a0a 0%,#b91c1c 55%,#f87171 100%)"
+            : m.kind === "provider" && m.id.includes("qqmusic")
+              ? "linear-gradient(135deg,#052e16 0%,#15803d 55%,#4ade80 100%)"
+              : m.kind === "feature"
+                ? "linear-gradient(135deg,#064e3b 0%,#0d9488 55%,#34d399 100%)"
+                : themeGradient(m.tokens?.bgBase, m.tokens?.bgElevated, m.tokens?.accent),
         sourceName: item.sourceName,
         storeManifest: m,
       });
     }
     return cards;
-  }, [mgr, activeNowPlayingId, catalog, dynamicProviders, diskFeatures, uninstalledIds]);
+  }, [mgr, activeNowPlayingId, catalog, dynamicProviders, diskFeatures, uninstalledIds, scope]);
 
-  const installedCount = useMemo(() => allCards.filter((c) => c.installed).length, [allCards]);
+  const installedCount = useMemo(
+    () => allCards.filter((c) => c.installed && !c.id.startsWith("store-view:")).length,
+    [allCards],
+  );
 
   const visibleCards = useMemo(() => {
     const kw = query.trim().toLowerCase();
     return allCards.filter((c) => {
-      if (scope === "installed" && !c.installed) return false;
-      if (scope === "store" && c.installed) return false;
+      if (scope === "installed" && (!c.installed || c.id.startsWith("store-view:"))) return false;
+      if (scope === "store" && !c.storeManifest) return false;
+      if (scope === "all" && c.id.startsWith("store-view:")) return false;
       if (level !== "ALL" && c.level !== level) return false;
       if (kw !== "" && !(c.name + c.oneLine + c.author + c.id).toLowerCase().includes(kw)) return false;
       return true;
@@ -566,7 +578,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                 </div>
 
                 <div className="mt-4 flex items-center justify-between gap-2">
-                  {card.installed ? (
+                  {card.installed && !card.id.startsWith("store-view:") ? (
                     <CustomToggle
                       checked={card.active}
                       onChange={(next) => {
@@ -607,7 +619,16 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                   )}
 
                   <div className="flex items-center gap-1.5">
-                    {card.installed && (
+                    {card.installed && card.id.startsWith("store-view:") && (
+                      <span
+                        className={
+                          "rounded-full bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-zinc-400"
+                        }
+                      >
+                        已安装
+                      </span>
+                    )}
+                    {card.installed && !card.id.startsWith("store-view:") && (
                       <button
                         type="button"
                         onClick={() => {

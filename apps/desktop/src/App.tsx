@@ -221,6 +221,26 @@ export function App() {
       });
   }, []);
 
+  const applyAuthStatus = useCallback((next: AuthSessionStatus | null) => {
+    setAuth((prev) => {
+      if (
+        next !== null &&
+        next.logged_in &&
+        prev !== null &&
+        prev.logged_in &&
+        prev.user_id === next.user_id
+      ) {
+        return {
+          ...next,
+          vip_icon_url: next.vip_icon_url ?? prev.vip_icon_url ?? null,
+          vip_dynamic_icon_url: next.vip_dynamic_icon_url ?? prev.vip_dynamic_icon_url ?? null,
+          vip_label: next.vip_label ?? prev.vip_label ?? null,
+        };
+      }
+      return next;
+    });
+  }, []);
+
   const refreshPrimaryAuth = useCallback(async () => {
     try {
       const providers = await bitariaApi.listAudioProviders();
@@ -230,20 +250,20 @@ export function App() {
         primary !== null
           ? await bitariaApi.providerAuthStatus(primary.provider_id)
           : await bitariaApi.authStatus();
-      setAuth(status);
+      applyAuthStatus(status);
       refreshLikedIds(status);
       refreshUserPlaylists(status);
     } catch {
       try {
         const status = await bitariaApi.authStatus();
-        setAuth(status);
+        applyAuthStatus(status);
         refreshLikedIds(status);
         refreshUserPlaylists(status);
       } catch {
-        setAuth(null);
+        applyAuthStatus(null);
       }
     }
-  }, [refreshLikedIds, refreshUserPlaylists]);
+  }, [applyAuthStatus, refreshLikedIds, refreshUserPlaylists]);
 
   useEffect(() => {
     let disposed = false;
