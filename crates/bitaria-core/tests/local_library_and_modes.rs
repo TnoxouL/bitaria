@@ -302,6 +302,7 @@ fn core_repeat_one_repeat_all_shuffle_and_media_keys_behave_accurately() {
         "expected RepeatOne to self-loop TrackChanged >= 3 times, got {repeat_a_changes}"
     );
 
+    core.stop().expect("stop repeat_one loop before manual navigation");
     let next_snap = core.next_track().expect("manual next in RepeatOne");
     assert_eq!(next_snap.queue_index, Some(1));
     let prev_snap = core.prev_track().expect("manual prev in RepeatOne");
