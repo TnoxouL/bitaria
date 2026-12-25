@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GWL_STYLE, GetWindowLongPtrW, IsZoomed, NCCALCSIZE_PARAMS, SW_RESTORE, SW_SHOW,
     SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
     SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_NCCALCSIZE, WS_CAPTION,
-    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU, WS_THICKFRAME,
+    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
 use windows::core::{PCWSTR, w};
 
@@ -93,7 +93,8 @@ pub fn enable_fancyzones_compatible_frame(hwnd_raw: isize) {
             | WS_MAXIMIZEBOX
             | WS_SYSMENU)
             .0 as isize;
-        let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, style | needed);
+        let next_style = (style & !(WS_POPUP.0 as isize)) | needed;
+        let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, next_style);
         let _ = SetWindowSubclass(hwnd, Some(frame_subclass_proc), FRAME_SUBCLASS_ID, 0);
         let margins = MARGINS {
             cxLeftWidth: 0,
