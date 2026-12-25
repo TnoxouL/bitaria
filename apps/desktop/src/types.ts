@@ -455,6 +455,8 @@ export interface InstalledFeaturePackage {
   version: string;
   author: string;
   description: string;
+  repo?: string;
+  cover?: string;
   enabledByDefault: boolean;
   settingsSchema: unknown[];
   packagePath: string;

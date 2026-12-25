@@ -104,6 +104,8 @@ export interface PluginManifestV1 {
   author: string;
   description: string;
   providerId?: string;
+  repo?: string;
+  cover?: string;
   downloadUrl?: string;
   downloads?: Record<string, string>;
   slots?: PluginSlotName[];

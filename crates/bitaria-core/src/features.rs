@@ -16,6 +16,10 @@ pub struct FeatureManifestFile {
     pub author: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default)]
+    pub repo: String,
+    #[serde(default)]
+    pub cover: String,
     #[serde(default = "default_true")]
     pub enabled_by_default: bool,
     #[serde(default)]
@@ -34,6 +38,10 @@ pub struct InstalledFeaturePackage {
     pub version: String,
     pub author: String,
     pub description: String,
+    #[serde(default)]
+    pub repo: String,
+    #[serde(default)]
+    pub cover: String,
     pub enabled_by_default: bool,
     pub settings_schema: Vec<Value>,
     pub package_path: String,
@@ -196,6 +204,8 @@ pub fn load_feature_package_from_dir(dir: &Path) -> Result<InstalledFeaturePacka
             manifest.author.trim().to_string()
         },
         description: manifest.description.trim().to_string(),
+        repo: manifest.repo.trim().to_string(),
+        cover: manifest.cover.trim().to_string(),
         enabled_by_default: manifest.enabled_by_default,
         settings_schema: manifest.settings_schema,
         package_path: dir.to_string_lossy().into_owned(),
