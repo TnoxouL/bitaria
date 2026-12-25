@@ -22,7 +22,7 @@ fetch_zip() {
     cp -f "${LOCAL_DIST}/${filename}" "${cached}"
   elif [[ ! -f "${cached}" ]]; then
     local url="https://github.com/${PLUGINS_REPO}/releases/download/v${PLUGIN_VERSION}/${filename}"
-    echo "Downloading ${url}..."
+    echo "Downloading ${url}..." >&2
     curl -fsSL -o "${cached}" "${url}"
   fi
   echo "${cached}"
