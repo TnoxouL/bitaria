@@ -505,10 +505,12 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                     }
                     title={
                       vizMode === "bars"
-                        ? "实时频谱：柱状（点击切换波形）"
-                        : vizMode === "wave"
-                          ? "实时频谱：波形（点击关闭）"
-                          : "实时频谱已关闭（点击开启）"
+                        ? "实时频谱：纤细律动条（点击切换居中镜像）"
+                        : vizMode === "mirror"
+                          ? "实时频谱：居中镜像条（点击切换流体丝带）"
+                          : vizMode === "wave"
+                            ? "实时频谱：双层流体丝带（点击关闭）"
+                            : "实时频谱已关闭（点击开启）"
                     }
                   >
                     <AudioWaveform className="h-4 w-4" />
@@ -574,8 +576,12 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
       </main>
 
       {vizMode !== "off" && (
-        <div className="pointer-events-none absolute inset-x-10 bottom-0 z-10 h-16 opacity-55">
-          <AudioSpectrumCanvas isPlaying={isPlaying} mode={vizMode} />
+        <div className="pointer-events-none absolute inset-x-6 bottom-0 z-10 h-14 opacity-80">
+          <AudioSpectrumCanvas
+            isPlaying={isPlaying}
+            mode={vizMode}
+            tintHex={isLight ? undefined : "#fde68a"}
+          />
         </div>
       )}
     </div>

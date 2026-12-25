@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
-pub const SPECTRUM_BANDS: usize = 32;
-const FFT_SIZE: usize = 256;
+pub const SPECTRUM_BANDS: usize = 96;
+const FFT_SIZE: usize = 2048;
 const INV_Q31_SCALE: f64 = 1.0 / 2_147_483_648.0;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -94,41 +94,77 @@ impl SpectrumTap {
 
         let mut re = [0.0_f64; FFT_SIZE];
         let mut im = [0.0_f64; FFT_SIZE];
+        let inv_n = 1.0 / ((FFT_SIZE - 1) as f64);
         for i in 0..FFT_SIZE {
             let idx = (self.write_pos + i) & (FFT_SIZE - 1);
-            let win = 0.5 * (1.0 - (2.0 * PI * (i as f64) / ((FFT_SIZE - 1) as f64)).cos());
+            let win = 0.5 * (1.0 - (2.0 * PI * (i as f64) * inv_n).cos());
             re[i] = self.ring[idx] * win;
         }
         fft_radix2(&mut re, &mut im);
 
-        let nyquist = (sample_rate_hz.max(8_000) as f64) * 0.5;
-        let bin_hz = (sample_rate_hz.max(8_000) as f64) / (FFT_SIZE as f64);
-        let min_hz = 40.0_f64.min(nyquist * 0.5);
+        let sr = sample_rate_hz.max(8_000) as f64;
+        let nyquist = sr * 0.5;
+        let bin_hz = sr / (FFT_SIZE as f64);
+        let min_hz = 28.0_f64.min(nyquist * 0.5);
         let max_hz = 16_000.0_f64.min(nyquist * 0.95).max(min_hz * 2.0);
-        let ratio = max_hz / min_hz;
         let half = FFT_SIZE / 2;
+
+        let mut mags = [0.0_f64; FFT_SIZE / 2];
+        let norm_scale = 2.0 / (FFT_SIZE as f64);
+        for k in 0..half {
+            mags[k] = (re[k] * re[k] + im[k] * im[k]).sqrt() * norm_scale;
+        }
+
+        let min_bark = hz_to_bark(min_hz);
+        let max_bark = hz_to_bark(max_hz);
+        let log_ratio = max_hz / min_hz;
+        let mut raw_bands = [0.0_f32; SPECTRUM_BANDS];
 
         for b in 0..SPECTRUM_BANDS {
             let t0 = (b as f64) / (SPECTRUM_BANDS as f64);
             let t1 = ((b + 1) as f64) / (SPECTRUM_BANDS as f64);
-            let f0 = min_hz * ratio.powf(t0);
-            let f1 = min_hz * ratio.powf(t1);
-            let i0 = ((f0 / bin_hz).floor() as usize).clamp(1, half - 1);
-            let i1 = ((f1 / bin_hz).ceil() as usize).clamp(i0 + 1, half);
-            let mut sum_sq = 0.0_f64;
-            let count = (i1 - i0).max(1) as f64;
-            for k in i0..i1 {
-                let mag = (re[k] * re[k] + im[k] * im[k]).sqrt() / (half as f64);
-                sum_sq += mag * mag;
-            }
-            let rms = (sum_sq / count).sqrt();
-            let db = 20.0 * (rms + 1e-6).log10();
-            let norm = ((db + 64.0) / 56.0).clamp(0.0, 1.0) as f32;
-            let prev = self.smoothed[b];
-            self.smoothed[b] = if norm > prev {
-                prev * 0.35 + norm * 0.65
+            let f0 = blend_perceptual_hz(t0, min_hz, log_ratio, min_bark, max_bark);
+            let f1 = blend_perceptual_hz(t1, min_hz, log_ratio, min_bark, max_bark);
+            let fc = (f0 * f1).sqrt();
+
+            let pos0 = (f0 / bin_hz).clamp(1.0, (half - 2) as f64);
+            let pos1 = (f1 / bin_hz).clamp(pos0, (half - 1) as f64);
+            let i0 = pos0.floor() as usize;
+            let i1 = pos1.ceil() as usize;
+
+            let rms = if i1 <= i0 + 1 {
+                sample_mag_linear(&mags, (fc / bin_hz).clamp(1.0, (half - 1) as f64))
             } else {
-                prev * 0.72 + norm * 0.28
+                let mut sum_sq = 0.0_f64;
+                let mut count = 0.0_f64;
+                for k in i0..i1.min(half) {
+                    sum_sq += mags[k] * mags[k];
+                    count += 1.0;
+                }
+                (sum_sq / count.max(1.0)).sqrt()
+            };
+
+            let octaves_from_ref = (fc / 1000.0).log2();
+            let pink_tilt_db = octaves_from_ref * 3.4;
+            let db = 20.0 * (rms + 1e-7).log10() + pink_tilt_db;
+            let linear = ((db + 64.0) / 56.0).clamp(0.0, 1.0);
+            raw_bands[b] = linear.powf(1.18) as f32;
+        }
+
+        for b in 0..SPECTRUM_BANDS {
+            let left = if b > 0 { raw_bands[b - 1] } else { raw_bands[b] };
+            let mid = raw_bands[b];
+            let right = if b + 1 < SPECTRUM_BANDS {
+                raw_bands[b + 1]
+            } else {
+                raw_bands[b]
+            };
+            let spatial = left * 0.2 + mid * 0.6 + right * 0.2;
+            let prev = self.smoothed[b];
+            self.smoothed[b] = if spatial > prev {
+                prev * 0.25 + spatial * 0.75
+            } else {
+                prev * 0.72 + spatial * 0.28
             };
         }
 
@@ -139,6 +175,37 @@ impl SpectrumTap {
             guard.active = true;
         }
     }
+}
+
+fn hz_to_bark(hz: f64) -> f64 {
+    13.0 * (0.00076 * hz).atan() + 3.5 * ((hz / 7500.0).powi(2)).atan()
+}
+
+fn bark_to_hz(bark: f64) -> f64 {
+    let mut lo = 20.0_f64;
+    let mut hi = 22_000.0_f64;
+    for _ in 0..18 {
+        let mid = 0.5 * (lo + hi);
+        if hz_to_bark(mid) < bark {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
+}
+
+fn blend_perceptual_hz(t: f64, min_hz: f64, log_ratio: f64, min_bark: f64, max_bark: f64) -> f64 {
+    let log_hz = min_hz * log_ratio.powf(t);
+    let bark_hz = bark_to_hz(min_bark + (max_bark - min_bark) * t);
+    0.55 * log_hz + 0.45 * bark_hz
+}
+
+fn sample_mag_linear(mags: &[f64], pos: f64) -> f64 {
+    let lo = (pos.floor() as usize).min(mags.len().saturating_sub(1));
+    let hi = (lo + 1).min(mags.len().saturating_sub(1));
+    let frac = (pos - (lo as f64)).clamp(0.0, 1.0);
+    mags[lo] * (1.0 - frac) + mags[hi] * frac
 }
 
 fn fft_radix2(re: &mut [f64; FFT_SIZE], im: &mut [f64; FFT_SIZE]) {
@@ -192,10 +259,11 @@ mod tests {
     #[test]
     fn silence_produces_zero_spectrum() {
         let mut tap = SpectrumTap::new();
-        let silent = vec![0_i32; 1024];
+        let silent = vec![0_i32; FFT_SIZE * 2];
         tap.observe_interleaved_i32(&silent, 48_000);
         let frame = tap.shared_handle().lock().expect("lock").clone();
         assert!(frame.active);
+        assert_eq!(frame.bands.len(), SPECTRUM_BANDS);
         assert!(frame.bands.iter().all(|&v| v < 0.01));
         assert_eq!(frame.peak_left, 0.0);
         assert_eq!(frame.peak_right, 0.0);
@@ -205,8 +273,8 @@ mod tests {
     fn sine_wave_peaks_in_expected_frequency_band() {
         let mut tap = SpectrumTap::new();
         let rate = 48_000_u32;
-        let mut buf = Vec::with_capacity(1024);
-        for n in 0..512 {
+        let mut buf = Vec::with_capacity(FFT_SIZE * 2);
+        for n in 0..FFT_SIZE {
             let sample = ((2.0 * PI * 1000.0 * (n as f64) / (rate as f64)).sin()
                 * 1_600_000_000.0) as i32;
             buf.push(sample);
@@ -222,6 +290,6 @@ mod tests {
             .map(|(i, _)| i)
             .expect("band");
         assert!(frame.bands[max_idx] > 0.4);
-        assert!((14..=19).contains(&max_idx), "unexpected peak band {max_idx}");
+        assert!((42..=58).contains(&max_idx), "unexpected peak band {max_idx}");
     }
 }
