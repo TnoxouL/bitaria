@@ -438,6 +438,17 @@ export interface AudioSpectrumFrame {
   rhythm?: RhythmSnapshot;
 }
 
+export interface BeatGridSnapshot {
+  track_key: string;
+  status: "pending" | "partial" | "complete";
+  tempo_kind: "fixed" | "variable";
+  bpm: number;
+  bpm_min: number;
+  bpm_max: number;
+  analyzed_duration_ms: number;
+  beat_times_ms: number[];
+}
+
 export interface InstalledFeaturePackage {
   id: string;
   name: string;

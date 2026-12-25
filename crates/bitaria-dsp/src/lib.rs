@@ -1,4 +1,5 @@
 pub mod autoeq;
+pub mod beat_grid;
 pub mod biquad;
 pub mod bs2b;
 pub mod loudness;
@@ -10,6 +11,7 @@ pub mod spectrum;
 pub use autoeq::{
     build_autoeq_profile_url, parse_autoeq_index, parse_autoeq_text, search_autoeq_entries,
 };
+pub use beat_grid::{BeatGridAnalyzer, BeatGridSnapshot, BeatGridStatus, TempoKind};
 pub use biquad::{BiquadCoeffs, StereoBiquad};
 pub use bs2b::Bs2bCrossfeed;
 pub use loudness::{

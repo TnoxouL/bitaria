@@ -1,4 +1,4 @@
-import type { AudioSpectrumFrame } from "../types";
+import type { AudioSpectrumFrame, BeatGridSnapshot } from "../types";
 
 export type DancerPose = "closed" | "sing" | "excited" | "hype";
 export type DancerMotionMode = "auto" | "lipsync" | "excited" | "hype";
@@ -48,27 +48,64 @@ export interface DancerStepOutput {
   frameIndex: number;
   beatPulse: number;
   bpm: number;
-  confidence: number;
-  tempoChanging: boolean;
+  gridStatusLabel: string;
   vocalActive: boolean;
   idleBreath: number;
 }
 
-function wrappedPhaseError(target: number, current: number): number {
-  let err = target - current;
-  while (err > 0.5) err -= 1.0;
-  while (err < -0.5) err += 1.0;
-  return err;
+function locateBeatPosition(
+  beats: number[],
+  positionMs: number,
+  fallbackBpm: number,
+): { beatIndex: number; beatFrac: number; localBpm: number } {
+  const n = beats.length;
+  if (n < 2) {
+    return { beatIndex: 0, beatFrac: 0, localBpm: fallbackBpm };
+  }
+  const firstPeriod = Math.max(240, beats[1] - beats[0]);
+  if (positionMs < beats[0]) {
+    const before = (beats[0] - positionMs) / firstPeriod;
+    const steps = Math.ceil(before);
+    const frac = 1 - (before - Math.floor(before));
+    return {
+      beatIndex: ((100000 - steps) % 2 + 2) % 2,
+      beatFrac: frac >= 1 ? 0 : frac,
+      localBpm: 60000 / firstPeriod,
+    };
+  }
+  const lastPeriod = Math.max(240, beats[n - 1] - beats[n - 2]);
+  if (positionMs >= beats[n - 1]) {
+    const after = (positionMs - beats[n - 1]) / lastPeriod;
+    const steps = Math.floor(after);
+    return {
+      beatIndex: n - 1 + steps,
+      beatFrac: after - steps,
+      localBpm: 60000 / lastPeriod,
+    };
+  }
+
+  let lo = 0;
+  let hi = n - 2;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (positionMs < beats[mid]) {
+      hi = mid - 1;
+    } else if (positionMs >= beats[mid + 1]) {
+      lo = mid + 1;
+    } else {
+      const span = Math.max(180, beats[mid + 1] - beats[mid]);
+      return {
+        beatIndex: mid,
+        beatFrac: Math.min(0.9999, Math.max(0, (positionMs - beats[mid]) / span)),
+        localBpm: 60000 / span,
+      };
+    }
+  }
+  return { beatIndex: 0, beatFrac: 0, localBpm: fallbackBpm };
 }
 
 export class FanxunerBeatEngine {
   private lastFrameSeq = -1;
-  private displayPhase = 0;
-  private smoothedBpm = 120;
-  private targetBeatPhase = 0;
-  private targetConfidence = 0;
-  private tempoChanging = false;
-  private beatPulse = 0;
   private elapsedSec = 0;
   private vocalHoldSec = 0;
   private vocalActive = false;
@@ -81,12 +118,6 @@ export class FanxunerBeatEngine {
 
   public reset() {
     this.lastFrameSeq = -1;
-    this.displayPhase = 0;
-    this.smoothedBpm = 120;
-    this.targetBeatPhase = 0;
-    this.targetConfidence = 0;
-    this.tempoChanging = false;
-    this.beatPulse = 0;
     this.elapsedSec = 0;
     this.vocalHoldSec = 0;
     this.vocalActive = false;
@@ -99,6 +130,8 @@ export class FanxunerBeatEngine {
   }
 
   public step(
+    grid: BeatGridSnapshot | null,
+    positionMs: number,
     frame: AudioSpectrumFrame | null,
     dtSec: number,
     isPlaying: boolean,
@@ -108,8 +141,13 @@ export class FanxunerBeatEngine {
     const dt = Math.min(0.05, Math.max(0.001, dtSec));
     this.elapsedSec += dt;
 
-    if (!isPlaying || !frame || !frame.active) {
-      this.beatPulse = Math.max(0, this.beatPulse - dt * 4.5);
+    const gridReady =
+      isPlaying &&
+      grid !== null &&
+      grid.status !== "pending" &&
+      grid.beat_times_ms.length >= 2;
+
+    if (!gridReady) {
       this.vocalActive = false;
       this.vocalHoldSec = 0;
       const idleBreath = Math.sin(this.elapsedSec * 2.2) * 0.5 + 0.5;
@@ -117,46 +155,25 @@ export class FanxunerBeatEngine {
         pose: mode === "excited" ? "excited" : mode === "hype" ? "hype" : "closed",
         frameIndex: 0,
         beatPulse: 0,
-        bpm: Math.round(this.smoothedBpm),
-        confidence: 0,
-        tempoChanging: false,
+        bpm: grid ? Math.round(grid.bpm) : 0,
+        gridStatusLabel: isPlaying ? "分析节奏中..." : "已暂停",
         vocalActive: false,
         idleBreath,
       };
     }
 
-    const rhythm = frame.rhythm;
-    if (rhythm && rhythm.frame_seq !== this.lastFrameSeq) {
+    const rhythm = frame?.rhythm;
+    if (frame?.active && rhythm && rhythm.frame_seq !== this.lastFrameSeq) {
       this.lastFrameSeq = rhythm.frame_seq;
-      const rawBpm = Math.min(185, Math.max(65, rhythm.bpm || 120));
-      const bpmAlpha = rhythm.tempo_changing ? 0.32 : 0.14;
-      this.smoothedBpm = this.smoothedBpm * (1 - bpmAlpha) + rawBpm * bpmAlpha;
-      this.targetBeatPhase = ((rhythm.beat_phase % 1) + 1) % 1;
-      this.targetConfidence = Math.min(1, Math.max(0, rhythm.beat_confidence));
-      this.tempoChanging = Boolean(rhythm.tempo_changing);
       this.energySmooth = this.energySmooth * 0.65 + rhythm.energy * 0.35;
       this.vocalSmooth = this.vocalSmooth * 0.55 + rhythm.vocal_level * 0.45;
-      this.beatPulse = Math.max(this.beatPulse, rhythm.beat_pulse);
-    } else {
-      this.beatPulse = Math.max(0, this.beatPulse - dt * 4.8);
     }
 
     const sensScale = sensitivity === "high" ? 0.78 : sensitivity === "chill" ? 1.24 : 1.0;
-    const activeMotion = this.energySmooth > 0.03;
-
-    if (activeMotion) {
-      const baseRate = this.smoothedBpm / 60;
-      const curBeatFrac = this.displayPhase % 1;
-      const phaseErr = wrappedPhaseError(this.targetBeatPhase, curBeatFrac);
-      const lockGain =
-        this.targetConfidence > 0.35 ? (this.tempoChanging ? 1.45 : 0.95) : 0.25;
-      const rateScale = Math.min(1.28, Math.max(0.80, 1.0 + phaseErr * lockGain));
-      this.displayPhase = (this.displayPhase + dt * baseRate * rateScale) % 2.0;
-    }
 
     const vocalOnThreshold = 0.28 * sensScale;
     const vocalOffThreshold = 0.17 * sensScale;
-    if (this.vocalSmooth >= vocalOnThreshold && this.energySmooth > 0.05) {
+    if (this.vocalSmooth >= vocalOnThreshold && this.energySmooth > 0.04) {
       this.vocalHoldSec = 0.18;
       this.vocalActive = true;
     } else if (this.vocalSmooth < vocalOffThreshold) {
@@ -216,17 +233,30 @@ export class FanxunerBeatEngine {
       pose = this.vocalActive ? "sing" : "closed";
     }
 
+    const located = locateBeatPosition(grid.beat_times_ms, positionMs, grid.bpm || 120);
     const spec = FANXUNER_SPRITES[pose];
-    const cyclePhase = (this.displayPhase % spec.beatsPerCycle) / spec.beatsPerCycle;
-    const frameIndex = Math.min(spec.frames - 1, Math.floor(cyclePhase * spec.frames));
+    const cyclePos =
+      ((located.beatIndex % spec.beatsPerCycle) + located.beatFrac) / spec.beatsPerCycle;
+    const frameIndex = Math.min(spec.frames - 1, Math.floor(cyclePos * spec.frames));
+    const beatPulse = Math.exp(-located.beatFrac * 7.5);
+
+    const statusSuffix =
+      grid.status === "partial"
+        ? "前段预览"
+        : grid.tempo_kind === "variable"
+          ? "变速网格"
+          : "固定网格";
+    const bpmText =
+      grid.tempo_kind === "variable" && grid.status === "complete"
+        ? `${Math.round(located.localBpm)} BPM`
+        : `${Math.round(grid.bpm)} BPM`;
 
     return {
       pose,
       frameIndex,
-      beatPulse: this.beatPulse,
-      bpm: Math.round(this.smoothedBpm),
-      confidence: this.targetConfidence,
-      tempoChanging: this.tempoChanging,
+      beatPulse,
+      bpm: Math.round(located.localBpm),
+      gridStatusLabel: `${bpmText} · ${statusSuffix}`,
       vocalActive: this.vocalActive,
       idleBreath: 0,
     };

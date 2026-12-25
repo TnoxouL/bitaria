@@ -15,6 +15,7 @@ use bitaria_session::{
 };
 
 use crate::config::{PlaybackSettings, resolve_effective_download_dir};
+use crate::beat_grid_service::BeatGridService;
 use crate::error::CoreError;
 use crate::hooks::HookPipeline;
 use crate::local_library::LocalLibrarySnapshot;
@@ -44,6 +45,7 @@ pub(crate) struct CoreState {
     pub(crate) preloaded_expires_at_ms: Option<u64>,
     pub(crate) recovery_attempts: u32,
     pub(crate) queue_generation: u64,
+    pub(crate) beat_grid: Arc<BeatGridService>,
 }
 
 #[derive(Default)]
@@ -392,12 +394,13 @@ pub(crate) fn load_index_into_session(
     queue_len: usize,
     start_offset_ms: Option<u64>,
 ) -> Result<(), CoreError> {
-    let (settings, ffmpeg_bin, audio_cache_dir) = {
+    let (settings, ffmpeg_bin, audio_cache_dir, beat_grid) = {
         let guard = state.lock().unwrap_or_else(|p| p.into_inner());
         (
             guard.settings.clone(),
             guard.ffmpeg_bin.clone(),
             guard.audio_cache_dir.clone(),
+            Arc::clone(&guard.beat_grid),
         )
     };
     let (source, expires_at) = resolve_source_for_item(
@@ -420,6 +423,15 @@ pub(crate) fn load_index_into_session(
             guard.recovery_attempts = 0;
         }
     }
+
+    let hint_duration_ms = match &item {
+        PlayableItem::ProviderTrack { track, .. } => track
+            .duration_ms
+            .and_then(|v| u32::try_from(v).ok())
+            .filter(|&v| v > 0),
+        PlayableItem::LocalFile { .. } => None,
+    };
+    beat_grid.start_analysis(&item, &source, hint_duration_ms);
 
     session.set_queue_context(Some(index), queue_len)?;
     session.load_and_play(item.clone(), source, start_offset_ms)?;

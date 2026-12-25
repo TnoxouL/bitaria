@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { bitariaApi } from "../api";
-import type { AudioSpectrumFrame } from "../types";
+import type { AudioSpectrumFrame, BeatGridSnapshot } from "../types";
 import {
   FANXUNER_SPRITES,
   FanxunerBeatEngine,
@@ -28,9 +28,7 @@ interface CustomPos {
 interface MenuState {
   x: number;
   y: number;
-  bpm: number;
-  tempoChanging: boolean;
-  vocalActive: boolean;
+  statusLabel: string;
 }
 
 function loadCustomPos(): CustomPos | null {
@@ -86,7 +84,13 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
   const engineRef = useRef<FanxunerBeatEngine>(new FanxunerBeatEngine());
   const imagesRef = useRef<Partial<Record<DancerPose, HTMLImageElement>>>({});
   const latestSpectrumRef = useRef<AudioSpectrumFrame | null>(null);
-  const liveTelemetryRef = useRef({ bpm: 120, tempoChanging: false, vocalActive: false });
+  const latestGridRef = useRef<BeatGridSnapshot | null>(null);
+  const statusLabelRef = useRef<string>("分析节奏中...");
+  const clockRef = useRef<{ basePosMs: number; basePerfMs: number; playing: boolean }>({
+    basePosMs: 0,
+    basePerfMs: performance.now(),
+    playing: false,
+  });
   const dragRef = useRef<{
     active: boolean;
     startX: number;
@@ -99,10 +103,16 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
   const isPlaying = ctx.progress.phase.state === "playing";
   const trackKey =
     ctx.progress.current_item?.source_type === "provider_track"
-      ? ctx.progress.current_item.track.id
+      ? `track:${ctx.progress.current_item.track.id}`
       : ctx.progress.current_item?.source_type === "local_file"
-        ? ctx.progress.current_item.path
+        ? `local:${ctx.progress.current_item.path}`
         : "";
+
+  clockRef.current = {
+    basePosMs: ctx.progress.position_ms,
+    basePerfMs: performance.now(),
+    playing: isPlaying,
+  };
 
   const motionMode = (
     typeof settings.motionMode === "string" ? settings.motionMode : "auto"
@@ -142,7 +152,37 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
 
   useEffect(() => {
     engineRef.current.reset();
+    latestGridRef.current = null;
   }, [trackKey]);
+
+  useEffect(() => {
+    if (!visible || !trackKey) return;
+    let alive = true;
+    let timerId: number | null = null;
+    const pollGrid = async () => {
+      if (!alive) return;
+      try {
+        const snap = await bitariaApi.getCurrentBeatGrid();
+        if (!alive) return;
+        if (snap.track_key === trackKey) {
+          latestGridRef.current = snap;
+          if (snap.status === "complete") {
+            return;
+          }
+        }
+      } catch {
+        void 0;
+      }
+      if (alive) {
+        timerId = window.setTimeout(() => void pollGrid(), 450);
+      }
+    };
+    void pollGrid();
+    return () => {
+      alive = false;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [visible, trackKey]);
 
   useEffect(() => {
     if (!visible) return;
@@ -179,7 +219,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
         void 0;
       }
       if (alive) {
-        timerId = window.setTimeout(() => void poll(), 24);
+        timerId = window.setTimeout(() => void poll(), 40);
       }
     };
     void poll();
@@ -208,18 +248,20 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
         }
         const ctx2d = canvas.getContext("2d");
         if (ctx2d) {
+          const clk = clockRef.current;
+          const interpPosMs = clk.playing
+            ? clk.basePosMs + Math.max(0, now - clk.basePerfMs)
+            : clk.basePosMs;
           const out = engineRef.current.step(
+            latestGridRef.current,
+            interpPosMs,
             latestSpectrumRef.current,
             dtSec,
             isPlaying,
             motionMode,
             sensitivity,
           );
-          liveTelemetryRef.current = {
-            bpm: out.bpm,
-            tempoChanging: out.tempoChanging,
-            vocalActive: out.vocalActive,
-          };
+          statusLabelRef.current = out.gridStatusLabel;
           const spec = FANXUNER_SPRITES[out.pose];
           const sprite = imagesRef.current[out.pose] ?? imagesRef.current.closed;
 
@@ -227,11 +269,15 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
           if (sprite && sprite.complete && sprite.naturalWidth > 0) {
             const sx = out.frameIndex * spec.cellSize;
             const sy = 0;
-            const squashY = isPlaying
-              ? 1 - out.beatPulse * 0.036
+            const activeGrid =
+              isPlaying &&
+              latestGridRef.current !== null &&
+              latestGridRef.current.status !== "pending";
+            const squashY = activeGrid
+              ? 1 - out.beatPulse * 0.042
               : 1 - out.idleBreath * 0.015;
-            const stretchX = isPlaying
-              ? 1 + out.beatPulse * 0.024
+            const stretchX = activeGrid
+              ? 1 + out.beatPulse * 0.028
               : 1 + out.idleBreath * 0.008;
 
             ctx2d.save();
@@ -335,17 +381,14 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
   const handleContextMenu = (ev: React.MouseEvent<HTMLDivElement>) => {
     ev.preventDefault();
     ev.stopPropagation();
-    const menuW = 228;
-    const menuH = 310;
+    const menuW = 240;
+    const menuH = 316;
     const x = Math.min(window.innerWidth - menuW - 12, Math.max(12, ev.clientX));
     const y = Math.min(window.innerHeight - menuH - 12, Math.max(12, ev.clientY));
-    const tel = liveTelemetryRef.current;
     setMenu({
       x,
       y,
-      bpm: tel.bpm,
-      tempoChanging: tel.tempoChanging,
-      vocalActive: tel.vocalActive,
+      statusLabel: statusLabelRef.current,
     });
   };
 
@@ -398,16 +441,14 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
           onPointerDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
           className={
-            "fixed z-[80] w-[228px] rounded-xl border border-white/15 bg-zinc-950/90 " +
+            "fixed z-[80] w-[240px] rounded-xl border border-white/15 bg-zinc-950/90 " +
             "p-2 text-xs text-zinc-200 shadow-2xl backdrop-blur-xl"
           }
           style={{ left: menu.x, top: menu.y }}
         >
           <div className="mb-2 flex items-center justify-between border-b border-white/10 px-2 pb-1.5">
             <span className="font-semibold text-white">梵醺儿律动控制</span>
-            <span className="text-[11px] text-zinc-400">
-              {menu.bpm} BPM · {menu.tempoChanging ? "变速" : "锁拍"}
-            </span>
+            <span className="text-[11px] text-zinc-400">{menu.statusLabel}</span>
           </div>
 
           <div className="mb-1 px-2 text-[10px] font-medium text-zinc-400">动作模式</div>
@@ -448,7 +489,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
             ))}
           </div>
 
-          <div className="mb-1 px-2 text-[10px] font-medium text-zinc-400">节拍灵敏度</div>
+          <div className="mb-1 px-2 text-[10px] font-medium text-zinc-400">人声与能量灵敏度</div>
           <div className="mb-2 grid grid-cols-3 gap-1 px-1">
             {sensItems.map((it) => (
               <button

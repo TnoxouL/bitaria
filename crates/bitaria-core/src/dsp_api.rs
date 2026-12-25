@@ -36,6 +36,14 @@ impl BitAriaCore {
         self.inner.session.spectrum_snapshot()
     }
 
+    pub fn current_beat_grid(&self) -> bitaria_dsp::BeatGridSnapshot {
+        let service = {
+            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            std::sync::Arc::clone(&guard.beat_grid)
+        };
+        service.current_snapshot()
+    }
+
     pub fn set_dsp_config(&self, config: DspConfig) -> Result<DspConfig, CoreError> {
         let sanitized = config.sanitized();
         self.inner.session.set_dsp_config(sanitized.clone())?;

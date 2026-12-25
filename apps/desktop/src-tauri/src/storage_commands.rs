@@ -467,6 +467,11 @@ pub fn get_audio_spectrum(state: State<'_, AppState>) -> bitaria_core::AudioSpec
 }
 
 #[tauri::command]
+pub fn get_current_beat_grid(state: State<'_, AppState>) -> bitaria_core::BeatGridSnapshot {
+    state.core.current_beat_grid()
+}
+
+#[tauri::command]
 pub fn set_dsp_config(
     state: State<'_, AppState>,
     config: bitaria_core::DspConfig,

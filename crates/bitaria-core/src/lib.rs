@@ -1,3 +1,4 @@
+mod beat_grid_service;
 pub mod catalog_ext;
 pub mod config;
 pub mod core;
@@ -14,7 +15,8 @@ pub mod queue;
 pub mod skins;
 
 pub use bitaria_dsp::{
-    AudioSpectrumFrame, builtin_dsp_presets, compute_frequency_response_db, parse_autoeq_text,
+    AudioSpectrumFrame, BeatGridSnapshot, BeatGridStatus, TempoKind, builtin_dsp_presets,
+    compute_frequency_response_db, parse_autoeq_text,
 };
 pub use bitaria_protocol::{
     AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, AudioQualityTier, AuthSessionStatus,

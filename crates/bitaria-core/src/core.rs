@@ -13,6 +13,7 @@ use bitaria_protocol::{
 use bitaria_provider::{AudioSourceProvider, NeteaseProviderClient, ProviderRegistry};
 use bitaria_session::PlaybackSessionController;
 
+use crate::beat_grid_service::BeatGridService;
 use crate::config::{CoreConfig, PlaybackSettings};
 use crate::error::CoreError;
 use crate::hooks::HookPipeline;
@@ -132,6 +133,7 @@ impl BitAriaCore {
             None
         };
         let hooks = Arc::new(HookPipeline::default());
+        let beat_grid = Arc::new(BeatGridService::new(config.audio_cache_dir.as_deref()));
         let state = Arc::new(Mutex::new(CoreState {
             queue: restored_queue,
             current_index: restored_index,
@@ -152,6 +154,7 @@ impl BitAriaCore {
             preloaded_expires_at_ms: None,
             recovery_attempts: 0,
             queue_generation: 0,
+            beat_grid,
         }));
         let coordinator_stop = Arc::new(AtomicBool::new(false));
         let session_rx = session.subscribe();
