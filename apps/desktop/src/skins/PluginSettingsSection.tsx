@@ -411,6 +411,83 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     });
   }, [allCards, scope, level, query]);
 
+  const handleInstallLocalPaths = useCallback(
+    async (paths: string[]) => {
+      if (paths.length === 0 || installingLocal) return;
+      setInstallingLocal(true);
+      try {
+        const report = await bitariaApi.installLocalPluginPackages(paths);
+        await mgr.refreshDiskSkins();
+        const [nextFeatures, nextProviders] = await Promise.all([
+          bitariaApi.listFeaturePackages().catch(() => [] as InstalledFeaturePackage[]),
+          bitariaApi.listAudioProviders().catch(() => [] as AudioProviderStatus[]),
+        ]);
+        setDiskFeatures(nextFeatures);
+        setDynamicProviders(nextProviders);
+        for (const item of report.installed) {
+          if (item.level === "L2") {
+            mgr.toggleFeaturePlugin(item.id, true);
+          }
+          if (item.level === "L3") {
+            window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+          }
+        }
+        if (report.installed.length > 0 && report.skipped.length === 0) {
+          const names = report.installed.map((i) => i.name).join("、");
+          onNotice(`已安装 ${report.installed.length} 个本地插件：${names}`);
+        } else if (report.installed.length > 0 && report.skipped.length > 0) {
+          const names = report.installed.map((i) => i.name).join("、");
+          onNotice(
+            `已安装 ${report.installed.length} 个插件（${names}），跳过 ${report.skipped.length} 个不合规文件`,
+          );
+        } else if (report.skipped.length > 0) {
+          const first = report.skipped[0];
+          onNotice(`未安装任何插件：${first.fileName}（${first.reason}）`);
+        }
+      } catch (err) {
+        onNotice(`安装本地插件失败：${String(err)}`);
+      } finally {
+        setInstallingLocal(false);
+      }
+    },
+    [installingLocal, mgr, onNotice],
+  );
+
+  useEffect(() => {
+    if (configuringId !== null || sourcesOpen) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    try {
+      void getCurrentWebview()
+        .onDragDropEvent((event) => {
+          if (disposed) return;
+          if (event.payload.type === "enter" || event.payload.type === "over") {
+            setDragOver(true);
+          } else if (event.payload.type === "leave") {
+            setDragOver(false);
+          } else if (event.payload.type === "drop") {
+            setDragOver(false);
+            const droppedPaths = event.payload.paths ?? [];
+            if (droppedPaths.length > 0) {
+              void handleInstallLocalPaths(droppedPaths);
+            }
+          }
+        })
+        .then((fn) => {
+          if (disposed) fn();
+          else unlisten = fn;
+        })
+        .catch(() => {});
+    } catch {
+      void 0;
+    }
+    return () => {
+      disposed = true;
+      setDragOver(false);
+      if (unlisten) unlisten();
+    };
+  }, [configuringId, sourcesOpen, handleInstallLocalPaths]);
+
   if (configuringId !== null) {
     const slotTarget = mgr.slotPlugins.find((p) => p.id === configuringId);
     const featTarget = mgr.featurePlugins.find((p) => p.id === configuringId);
@@ -477,82 +554,6 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
       />
     );
   }
-
-  const handleInstallLocalPaths = useCallback(
-    async (paths: string[]) => {
-      if (paths.length === 0 || installingLocal) return;
-      setInstallingLocal(true);
-      try {
-        const report = await bitariaApi.installLocalPluginPackages(paths);
-        await mgr.refreshDiskSkins();
-        const [nextFeatures, nextProviders] = await Promise.all([
-          bitariaApi.listFeaturePackages().catch(() => [] as InstalledFeaturePackage[]),
-          bitariaApi.listAudioProviders().catch(() => [] as AudioProviderStatus[]),
-        ]);
-        setDiskFeatures(nextFeatures);
-        setDynamicProviders(nextProviders);
-        for (const item of report.installed) {
-          if (item.level === "L2") {
-            mgr.toggleFeaturePlugin(item.id, true);
-          }
-          if (item.level === "L3") {
-            window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
-          }
-        }
-        if (report.installed.length > 0 && report.skipped.length === 0) {
-          const names = report.installed.map((i) => i.name).join("、");
-          onNotice(`已安装 ${report.installed.length} 个本地插件：${names}`);
-        } else if (report.installed.length > 0 && report.skipped.length > 0) {
-          const names = report.installed.map((i) => i.name).join("、");
-          onNotice(
-            `已安装 ${report.installed.length} 个插件（${names}），跳过 ${report.skipped.length} 个不合规文件`,
-          );
-        } else if (report.skipped.length > 0) {
-          const first = report.skipped[0];
-          onNotice(`未安装任何插件：${first.fileName}（${first.reason}）`);
-        }
-      } catch (err) {
-        onNotice(`安装本地插件失败：${String(err)}`);
-      } finally {
-        setInstallingLocal(false);
-      }
-    },
-    [installingLocal, mgr, onNotice],
-  );
-
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | null = null;
-    try {
-      void getCurrentWebview()
-        .onDragDropEvent((event) => {
-          if (disposed) return;
-          if (event.payload.type === "enter" || event.payload.type === "over") {
-            setDragOver(true);
-          } else if (event.payload.type === "leave") {
-            setDragOver(false);
-          } else if (event.payload.type === "drop") {
-            setDragOver(false);
-            const droppedPaths = event.payload.paths ?? [];
-            if (droppedPaths.length > 0) {
-              void handleInstallLocalPaths(droppedPaths);
-            }
-          }
-        })
-        .then((fn) => {
-          if (disposed) fn();
-          else unlisten = fn;
-        })
-        .catch(() => {});
-    } catch {
-      void 0;
-    }
-    return () => {
-      disposed = true;
-      setDragOver(false);
-      if (unlisten) unlisten();
-    };
-  }, [handleInstallLocalPaths]);
 
   return (
     <div className="relative space-y-4">

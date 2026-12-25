@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { EyeOff, FlipHorizontal2, RotateCcw } from "lucide-react";
 import { bitariaApi } from "../api";
 import type { AudioSpectrumFrame, BeatGridSnapshot } from "../types";
 import {
@@ -12,6 +13,7 @@ import { usePluginManager } from "./registry";
 import type { FeaturePluginRuntimeProps } from "./sdk";
 
 const PLUGIN_ID = "community.fanxuner-dancer";
+const PLUGIN_VERSION = "v1.0.0";
 const POS_STORAGE_KEY = "bitaria.fanxuner.customPos.v1";
 
 const SIZE_MAP: Record<string, number> = {
@@ -28,7 +30,6 @@ interface CustomPos {
 interface MenuState {
   x: number;
   y: number;
-  statusLabel: string;
 }
 
 function loadCustomPos(): CustomPos | null {
@@ -408,15 +409,11 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
   const handleContextMenu = (ev: React.MouseEvent<HTMLDivElement>) => {
     ev.preventDefault();
     ev.stopPropagation();
-    const menuW = 240;
-    const menuH = 316;
+    const menuW = 248;
+    const menuH = 342;
     const x = Math.min(window.innerWidth - menuW - 12, Math.max(12, ev.clientX));
     const y = Math.min(window.innerHeight - menuH - 12, Math.max(12, ev.clientY));
-    setMenu({
-      x,
-      y,
-      statusLabel: statusLabelRef.current,
-    });
+    setMenu({ x, y });
   };
 
   const setSetting = (key: string, val: unknown) => {
@@ -468,81 +465,119 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
           onPointerDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
           className={
-            "fixed z-[80] w-[240px] rounded-xl border border-white/15 bg-zinc-950/90 " +
-            "p-2 text-xs text-zinc-200 shadow-2xl backdrop-blur-xl"
+            "fixed z-[80] w-[248px] rounded-2xl border border-white/[0.12] bg-[#16171d]/92 " +
+            "p-3 text-xs text-zinc-200 shadow-[0_20px_48px_rgba(0,0,0,0.55)] backdrop-blur-2xl"
           }
           style={{ left: menu.x, top: menu.y }}
         >
-          <div className="mb-2 flex items-center justify-between border-b border-white/10 px-2 pb-1.5">
-            <span className="font-semibold text-white">梵醺儿律动控制</span>
-            <span className="text-[11px] text-zinc-400">{menu.statusLabel}</span>
+          <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+            <span className="text-[13px] font-semibold tracking-tight text-white">梵醺儿律动</span>
+            <span
+              className={
+                "rounded-full border border-white/[0.10] bg-white/[0.06] " +
+                "px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-300"
+              }
+            >
+              {PLUGIN_VERSION}
+            </span>
           </div>
 
-          <div className="mb-1 px-2 text-[10px] font-medium text-zinc-400">动作模式</div>
-          <div className="mb-2 grid grid-cols-2 gap-1 px-1">
-            {modeItems.map((it) => (
-              <button
-                key={it.value}
-                type="button"
-                onClick={() => setSetting("motionMode", it.value)}
+          <div className="space-y-2.5">
+            <div>
+              <div className="mb-1.5 text-[11px] font-medium text-zinc-400">动作模式</div>
+              <div
                 className={
-                  "rounded-md px-2 py-1 text-left transition-colors " +
-                  (motionMode === it.value
-                    ? "bg-[var(--ba-accent)] text-white"
-                    : "text-zinc-300 hover:bg-white/10")
+                  "grid grid-cols-2 gap-1 rounded-xl border border-white/[0.06] " +
+                  "bg-white/[0.04] p-1"
                 }
               >
-                {it.label}
-              </button>
-            ))}
+                {modeItems.map((it) => (
+                  <button
+                    key={it.value}
+                    type="button"
+                    onClick={() => setSetting("motionMode", it.value)}
+                    className={
+                      "rounded-lg px-2 py-1.5 text-center text-[11px] font-medium transition-all " +
+                      (motionMode === it.value
+                        ? "bg-[var(--ba-accent)] text-white shadow-sm"
+                        : "text-zinc-300 hover:bg-white/[0.08] hover:text-white")
+                    }
+                  >
+                    {it.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <div className="mb-1.5 text-[11px] font-medium text-zinc-400">尺寸</div>
+                <div
+                  className={
+                    "grid grid-cols-3 gap-0.5 rounded-xl border border-white/[0.06] " +
+                    "bg-white/[0.04] p-0.5"
+                  }
+                >
+                  {sizeItems.map((it) => (
+                    <button
+                      key={it.value}
+                      type="button"
+                      onClick={() => setSetting("size", it.value)}
+                      className={
+                        "rounded-lg py-1 text-center text-[11px] font-medium transition-all " +
+                        (sizeKey === it.value
+                          ? "bg-[var(--ba-accent)] text-white shadow-sm"
+                          : "text-zinc-400 hover:bg-white/[0.08] hover:text-white")
+                      }
+                    >
+                      {it.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 text-[11px] font-medium text-zinc-400">灵敏度</div>
+                <div
+                  className={
+                    "grid grid-cols-3 gap-0.5 rounded-xl border border-white/[0.06] " +
+                    "bg-white/[0.04] p-0.5"
+                  }
+                >
+                  {sensItems.map((it) => (
+                    <button
+                      key={it.value}
+                      type="button"
+                      onClick={() => setSetting("sensitivity", it.value)}
+                      className={
+                        "rounded-lg py-1 text-center text-[11px] font-medium transition-all " +
+                        (sensitivity === it.value
+                          ? "bg-[var(--ba-accent)] text-white shadow-sm"
+                          : "text-zinc-400 hover:bg-white/[0.08] hover:text-white")
+                      }
+                    >
+                      {it.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="mb-1 px-2 text-[10px] font-medium text-zinc-400">角色尺寸</div>
-          <div className="mb-2 grid grid-cols-3 gap-1 px-1">
-            {sizeItems.map((it) => (
-              <button
-                key={it.value}
-                type="button"
-                onClick={() => setSetting("size", it.value)}
-                className={
-                  "rounded-md py-1 text-center transition-colors " +
-                  (sizeKey === it.value
-                    ? "bg-[var(--ba-accent)] text-white"
-                    : "text-zinc-300 hover:bg-white/10")
-                }
-              >
-                {it.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="mb-1 px-2 text-[10px] font-medium text-zinc-400">人声与能量灵敏度</div>
-          <div className="mb-2 grid grid-cols-3 gap-1 px-1">
-            {sensItems.map((it) => (
-              <button
-                key={it.value}
-                type="button"
-                onClick={() => setSetting("sensitivity", it.value)}
-                className={
-                  "rounded-md py-1 text-center transition-colors " +
-                  (sensitivity === it.value
-                    ? "bg-[var(--ba-accent)] text-white"
-                    : "text-zinc-300 hover:bg-white/10")
-                }
-              >
-                {it.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="space-y-0.5 border-t border-white/10 pt-1.5">
+          <div className="mt-3 space-y-0.5 border-t border-white/[0.08] pt-2">
             <button
               type="button"
               onClick={() => setSetting("flipX", !flipped)}
-              className="flex w-full items-center justify-between rounded-md px-2 py-1.5 hover:bg-white/10"
+              className={
+                "flex w-full items-center justify-between rounded-lg px-2 py-1.5 " +
+                "text-zinc-200 transition-colors hover:bg-white/[0.08]"
+              }
             >
-              <span>水平镜像翻转</span>
-              <span className="text-[11px] text-zinc-400">{flipped ? "已翻转" : "默认"}</span>
+              <span className="flex items-center gap-2">
+                <FlipHorizontal2 className="h-3.5 w-3.5 text-zinc-400" />
+                <span>水平镜像</span>
+              </span>
+              <span className="text-[11px] text-zinc-400">{flipped ? "已开启" : "关闭"}</span>
             </button>
             <button
               type="button"
@@ -551,8 +586,12 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
                 saveCustomPos(null);
                 setMenu(null);
               }}
-              className="flex w-full items-center justify-between rounded-md px-2 py-1.5 hover:bg-white/10"
+              className={
+                "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 " +
+                "text-zinc-200 transition-colors hover:bg-white/[0.08]"
+              }
             >
+              <RotateCcw className="h-3.5 w-3.5 text-zinc-400" />
               <span>重置默认位置</span>
             </button>
             <button
@@ -563,10 +602,11 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
                 notify("已隐藏梵醺儿挂件，可在「插件与商店」随时重新开启");
               }}
               className={
-                "flex w-full items-center justify-between rounded-md px-2 py-1.5 " +
-                "text-rose-300 hover:bg-rose-500/15"
+                "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 " +
+                "text-rose-300 transition-colors hover:bg-rose-500/15"
               }
             >
+              <EyeOff className="h-3.5 w-3.5" />
               <span>隐藏挂件</span>
             </button>
           </div>
