@@ -9,8 +9,8 @@ use crate::AppState;
 
 const TRAY_ID: &str = "bitaria-tray";
 const TRAY_MENU_LABEL: &str = "tray-menu";
-const TRAY_MENU_W: f64 = 232.0;
-const TRAY_MENU_H: f64 = 286.0;
+const TRAY_MENU_W: f64 = 236.0;
+const TRAY_MENU_H: f64 = 316.0;
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {

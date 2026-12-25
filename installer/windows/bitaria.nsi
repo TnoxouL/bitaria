@@ -132,7 +132,7 @@ Function RunOptionalDacLockInstaller
 FunctionEnd
 
 Function LaunchBitAriaAfterFinish
-  Exec '"$INSTDIR\bitaria.exe"'
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\bitaria.exe"'
 FunctionEnd
 !endif
 

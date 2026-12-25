@@ -163,7 +163,7 @@ export function TrayMenuWindow() {
       <div
         className={
           "flex h-full w-full flex-col overflow-hidden rounded-xl border " +
-          "border-white/12 bg-[#23242a]/96 text-zinc-200 shadow-2xl"
+          "border-white/12 bg-[#23242a] text-zinc-200 shadow-2xl"
         }
       >
         <button
