@@ -22,6 +22,8 @@ pub struct PersistedPluginsState {
     pub custom_themes: Vec<serde_json::Value>,
     #[serde(default)]
     pub plugin_settings: HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub suspended_by_layout: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

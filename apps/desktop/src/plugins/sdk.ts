@@ -1,17 +1,56 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type {
   AudioQualityTier,
+  AuthSessionStatus,
   LocalTrackEntry,
   LyricBundle,
+  NavView,
   PlayMode,
   PlaybackProgressSnapshot,
   PlaybackSettings,
+  PlaylistSummary,
   QueueSnapshot,
   TrackQualityOption,
   TrackSummary,
 } from "../types";
 
 export const PLUGIN_API_VERSION = "1" as const;
+export const DEFAULT_MAIN_SHELL_ID = "builtin.shell-vinyl-split" as const;
+
+export type PluginLayoutBindingMode = "any" | "preferred" | "required";
+
+export interface PluginLayoutBinding {
+  compatibleLayouts?: string[];
+  preferredLayout?: string;
+  layoutMode?: PluginLayoutBindingMode;
+}
+
+export interface MainShellProps {
+  topBar: ReactNode;
+  mainContent: ReactNode;
+  rightStage: ReactNode;
+  navView: NavView;
+  onSelectView: (view: NavView) => void;
+  canGoBack: boolean;
+  onGoBack: () => void;
+  playlists: PlaylistSummary[];
+  onOpenPlaylist: (playlist: PlaylistSummary) => void;
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  onSearchSubmit: (q: string) => void;
+  authStatus: AuthSessionStatus;
+  onOpenSettings: () => void;
+  onOpenDsp: () => void;
+  onOpenQueue: () => void;
+  desktopLyricsVisible: boolean;
+  onToggleDesktopLyrics: () => void;
+  onOpenComments: () => void;
+  onStartWindowDrag: () => void;
+  windowMaximized: boolean;
+  onMinimizeWindow: () => void;
+  onToggleMaximizeWindow: () => void;
+  onCloseWindow: () => void;
+}
 
 export type PluginSlotName =
   | "nowPlaying"
@@ -51,6 +90,7 @@ export interface ThemePluginDefinition {
   lightTokens?: ThemeTokens;
   darkTokens?: ThemeTokens;
   customCss?: string;
+  layoutBinding?: PluginLayoutBinding;
 }
 
 export interface PluginManifestV1 {
@@ -71,6 +111,9 @@ export interface PluginManifestV1 {
   entry?: string;
   style?: string;
   permissions?: PluginPermission[];
+  compatibleLayouts?: string[];
+  preferredLayout?: string;
+  layoutMode?: PluginLayoutBindingMode;
 }
 
 export interface BitAriaPluginActions {
@@ -113,6 +156,7 @@ export interface BitAriaPluginContextValue {
 
 export interface SlotComponentProps {
   ctx: BitAriaPluginContextValue;
+  shell?: MainShellProps;
 }
 
 export interface PluginSettingField {
@@ -146,6 +190,7 @@ export interface FeaturePluginDefinition {
   builtin?: boolean;
   enabledByDefault: boolean;
   settingsSchema?: PluginSettingField[];
+  layoutBinding?: PluginLayoutBinding;
   configComponent?: ComponentType<PluginCustomConfigProps>;
   runtimeComponent: ComponentType<FeaturePluginRuntimeProps>;
 }
@@ -159,6 +204,7 @@ export interface SlotPluginDefinition {
   slot: PluginSlotName;
   builtin?: boolean;
   settingsSchema?: PluginSettingField[];
+  layoutBinding?: PluginLayoutBinding;
   component: ComponentType<SlotComponentProps>;
 }
 
@@ -213,6 +259,18 @@ export function validatePluginManifest(raw: unknown): ManifestValidationResult {
     typeof obj.tokens === "object" && obj.tokens !== null ? (obj.tokens as Partial<ThemeTokens>) : undefined;
   const customCss = typeof obj.customCss === "string" ? obj.customCss : undefined;
 
+  const compatibleLayouts = Array.isArray(obj.compatibleLayouts)
+    ? obj.compatibleLayouts.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    : undefined;
+  const preferredLayout =
+    typeof obj.preferredLayout === "string" && obj.preferredLayout.trim().length > 0
+      ? obj.preferredLayout.trim()
+      : undefined;
+  const layoutMode: PluginLayoutBindingMode | undefined =
+    obj.layoutMode === "any" || obj.layoutMode === "preferred" || obj.layoutMode === "required"
+      ? obj.layoutMode
+      : undefined;
+
   return {
     ok: true,
     manifest: {
@@ -229,6 +287,9 @@ export function validatePluginManifest(raw: unknown): ManifestValidationResult {
       customCss,
       entry: typeof obj.entry === "string" ? obj.entry : undefined,
       style: typeof obj.style === "string" ? obj.style : undefined,
+      compatibleLayouts,
+      preferredLayout,
+      layoutMode,
     },
   };
 }

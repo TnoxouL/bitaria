@@ -8,82 +8,45 @@ import {
   type ReactNode,
 } from "react";
 import { bitariaApi } from "../api";
-import type { InstalledSkinPackage } from "../types";
 import { pushToast } from "../ui/ToastStack";
 import { applyAccentPrefToDocument, useAccentPref } from "../utils/accentColorStore";
 import { BUILTIN_FEATURE_PLUGINS, SourceManagerRuntime } from "./featurePlugins";
+import {
+  evaluateActivationBinding,
+  reconcileLayoutSwitch,
+} from "./layoutBinding";
 import { extractMonetPalette, type MonetPalette } from "./monet";
 import {
+  DEFAULT_MAIN_SHELL_ID,
   PLUGIN_API_VERSION,
   validatePluginManifest,
   type BitAriaPluginContextValue,
   type FeaturePluginDefinition,
+  type MainShellProps,
   type PluginColorScheme,
+  type PluginLayoutBinding,
   type PluginSlotName,
   type SlotPluginDefinition,
   type ThemePluginDefinition,
 } from "./sdk";
 import { SlotBoundary } from "./SlotBoundary";
 import {
+  STORAGE_COLOR_SCHEME,
+  STORAGE_THEME_ID,
+  convertInstalledSkinPackage,
+  isThemeDefinition,
+  loadStoredActiveSlots,
+  loadStoredCustomThemes,
+  loadStoredPluginSettings,
+  loadStoredSuspendedByLayout,
+  persistPluginsToDisk,
+} from "./storage";
+import {
   applyThemeToDocument,
   BUILTIN_THEMES,
   mergeThemeTokens,
   resolveThemeForScheme,
 } from "./themes";
-
-const STORAGE_THEME_ID = "bitaria.plugin.activeThemeId";
-const STORAGE_COLOR_SCHEME = "bitaria.plugin.colorScheme";
-const STORAGE_CUSTOM_THEMES = "bitaria.plugin.customThemes";
-const STORAGE_ACTIVE_SLOTS = "bitaria.plugin.activeSlots";
-const STORAGE_PLUGIN_SETTINGS = "bitaria.plugin.settings";
-
-function isThemeDefinition(item: unknown): item is ThemePluginDefinition {
-  return (
-    typeof item === "object" &&
-    item !== null &&
-    typeof (item as ThemePluginDefinition).id === "string" &&
-    typeof (item as ThemePluginDefinition).tokens === "object"
-  );
-}
-
-function loadStoredPluginSettings(): Record<string, Record<string, unknown>> {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_PLUGIN_SETTINGS);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    return typeof parsed === "object" && parsed !== null
-      ? (parsed as Record<string, Record<string, unknown>>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function persistPluginsToDisk(
-  activeThemeId: string,
-  activeSlotIds: Partial<Record<PluginSlotName, string>>,
-  customThemes: ThemePluginDefinition[],
-  pluginSettings: Record<string, Record<string, unknown>>,
-) {
-  window.localStorage.setItem(STORAGE_THEME_ID, activeThemeId);
-  window.localStorage.setItem(STORAGE_ACTIVE_SLOTS, JSON.stringify(activeSlotIds));
-  window.localStorage.setItem(STORAGE_CUSTOM_THEMES, JSON.stringify(customThemes));
-  window.localStorage.setItem(STORAGE_PLUGIN_SETTINGS, JSON.stringify(pluginSettings));
-  const cleanSlots: Record<string, string> = {};
-  for (const [k, v] of Object.entries(activeSlotIds)) {
-    if (typeof v === "string" && v.length > 0) {
-      cleanSlots[k] = v;
-    }
-  }
-  void bitariaApi
-    .savePluginsState({
-      active_theme_id: activeThemeId,
-      active_slot_ids: cleanSlots,
-      custom_themes: customThemes,
-      plugin_settings: pluginSettings,
-    })
-    .catch(() => {});
-}
 
 export interface PluginManagerValue {
   themes: ThemePluginDefinition[];
@@ -100,6 +63,11 @@ export interface PluginManagerValue {
   uninstallDiskSkinPackage: (skinId: string) => Promise<void>;
   refreshDiskSkins: () => Promise<void>;
   slotPlugins: SlotPluginDefinition[];
+  layoutPlugins: SlotPluginDefinition[];
+  activeLayoutId: string;
+  setActiveLayout: (layoutId: string) => void;
+  suspendedByLayout: Record<string, string>;
+  isPluginSuspendedByLayout: (pluginId: string) => boolean;
   activeSlotIds: Partial<Record<PluginSlotName, string>>;
   setActiveSlotPlugin: (slot: PluginSlotName, pluginId: string) => void;
   registerSlotPlugin: (plugin: SlotPluginDefinition) => void;
@@ -115,37 +83,6 @@ export interface PluginManagerValue {
 const PluginDataContext = createContext<BitAriaPluginContextValue | null>(null);
 const PluginManagerContext = createContext<PluginManagerValue | null>(null);
 
-function loadStoredCustomThemes(): ThemePluginDefinition[] {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_CUSTOM_THEMES);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is ThemePluginDefinition =>
-        typeof item === "object" &&
-        item !== null &&
-        typeof (item as ThemePluginDefinition).id === "string" &&
-        typeof (item as ThemePluginDefinition).tokens === "object",
-    );
-  } catch {
-    return [];
-  }
-}
-
-function loadStoredActiveSlots(
-  defaults: Partial<Record<PluginSlotName, string>>,
-): Partial<Record<PluginSlotName, string>> {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_ACTIVE_SLOTS);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<Record<PluginSlotName, string>>;
-    return { ...defaults, ...parsed };
-  } catch {
-    return defaults;
-  }
-}
-
 interface BitAriaPluginProviderProps {
   value: BitAriaPluginContextValue;
   builtinSlotPlugins: SlotPluginDefinition[];
@@ -160,36 +97,6 @@ declare global {
       registerSlot: (plugin: SlotPluginDefinition) => void;
     };
   }
-}
-
-function convertInstalledSkinPackage(pkg: InstalledSkinPackage): ThemePluginDefinition {
-  const scheme: PluginColorScheme = pkg.colorScheme === "light" ? "light" : "dark";
-  const baseDark = BUILTIN_THEMES[0].darkTokens ?? BUILTIN_THEMES[0].tokens;
-  const baseLight = BUILTIN_THEMES[0].lightTokens ?? BUILTIN_THEMES[0].tokens;
-  const darkTokens = pkg.darkTokens
-    ? mergeThemeTokens(baseDark, pkg.darkTokens)
-    : pkg.tokens && scheme === "dark"
-      ? mergeThemeTokens(baseDark, pkg.tokens)
-      : undefined;
-  const lightTokens = pkg.lightTokens
-    ? mergeThemeTokens(baseLight, pkg.lightTokens)
-    : pkg.tokens && scheme === "light"
-      ? mergeThemeTokens(baseLight, pkg.tokens)
-      : undefined;
-  const base = scheme === "light" ? baseLight : baseDark;
-  return {
-    id: pkg.id,
-    name: pkg.name,
-    author: pkg.author,
-    version: pkg.version,
-    description: pkg.description || "外置 L1 皮肤包",
-    colorScheme: scheme,
-    builtin: false,
-    tokens: mergeThemeTokens(base, pkg.tokens ?? (scheme === "light" ? pkg.lightTokens : pkg.darkTokens) ?? undefined),
-    darkTokens,
-    lightTokens,
-    customCss: pkg.css ?? undefined,
-  };
 }
 
 export function BitAriaPluginProvider({
@@ -216,6 +123,9 @@ export function BitAriaPluginProvider({
   );
   const [pluginSettings, setPluginSettings] = useState<Record<string, Record<string, unknown>>>(
     loadStoredPluginSettings,
+  );
+  const [suspendedByLayout, setSuspendedByLayout] = useState<Record<string, string>>(
+    loadStoredSuspendedByLayout,
   );
   const [monetPalette, setMonetPalette] = useState<MonetPalette | null>(null);
 
@@ -260,6 +170,11 @@ export function BitAriaPluginProvider({
     () => [...builtinSlotPlugins, ...externalSlots],
     [builtinSlotPlugins, externalSlots],
   );
+  const layoutPlugins = useMemo(
+    () => slotPlugins.filter((item) => item.slot === "mainShell"),
+    [slotPlugins],
+  );
+  const activeLayoutId = activeSlotIds.mainShell || DEFAULT_MAIN_SHELL_ID;
 
   const currentCoverUrl =
     value.progress.current_item?.source_type === "provider_track"
@@ -310,8 +225,21 @@ export function BitAriaPluginProvider({
           if (Object.keys(diskSettings).length > 0) {
             setPluginSettings(diskSettings);
           }
+          if (
+            persisted.suspended_by_layout &&
+            typeof persisted.suspended_by_layout === "object" &&
+            Object.keys(persisted.suspended_by_layout).length > 0
+          ) {
+            setSuspendedByLayout(persisted.suspended_by_layout);
+          }
         } else {
-          persistPluginsToDisk(activeThemeId, activeSlotIds, customThemes, pluginSettings);
+          persistPluginsToDisk(
+            activeThemeId,
+            activeSlotIds,
+            customThemes,
+            pluginSettings,
+            suspendedByLayout,
+          );
         }
       })
       .catch(() => {});
@@ -384,9 +312,9 @@ export function BitAriaPluginProvider({
   const setActiveThemeId = useCallback(
     (id: string) => {
       setActiveThemeIdState(id);
-      persistPluginsToDisk(id, activeSlotIds, customThemes, pluginSettings);
+      persistPluginsToDisk(id, activeSlotIds, customThemes, pluginSettings, suspendedByLayout);
     },
-    [activeSlotIds, customThemes, pluginSettings],
+    [activeSlotIds, customThemes, pluginSettings, suspendedByLayout],
   );
 
   const importThemeManifestJson = useCallback(
@@ -416,13 +344,19 @@ export function BitAriaPluginProvider({
         const updated = [...customThemes.filter((item) => item.id !== nextTheme.id), nextTheme];
         setCustomThemes(updated);
         setActiveThemeIdState(nextTheme.id);
-        persistPluginsToDisk(nextTheme.id, activeSlotIds, updated, pluginSettings);
+        persistPluginsToDisk(
+          nextTheme.id,
+          activeSlotIds,
+          updated,
+          pluginSettings,
+          suspendedByLayout,
+        );
         return { ok: true, message: `已安装并启用主题：${nextTheme.name}` };
       } catch (err: unknown) {
         return { ok: false, message: `JSON 解析失败：${String(err)}` };
       }
     },
-    [activeSlotIds, customThemes, pluginSettings],
+    [activeSlotIds, customThemes, pluginSettings, suspendedByLayout],
   );
 
   const installDiskSkinPackage = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
@@ -457,10 +391,16 @@ export function BitAriaPluginProvider({
       setDiskSkins(pkgs.map(convertInstalledSkinPackage));
       if (activeThemeId === skinId) {
         setActiveThemeIdState(BUILTIN_THEMES[0].id);
-        persistPluginsToDisk(BUILTIN_THEMES[0].id, activeSlotIds, customThemes, pluginSettings);
+        persistPluginsToDisk(
+          BUILTIN_THEMES[0].id,
+          activeSlotIds,
+          customThemes,
+          pluginSettings,
+          suspendedByLayout,
+        );
       }
     },
-    [activeThemeId, activeSlotIds, customThemes, pluginSettings],
+    [activeThemeId, activeSlotIds, customThemes, pluginSettings, suspendedByLayout],
   );
 
   const removeCustomTheme = useCallback(
@@ -471,18 +411,123 @@ export function BitAriaPluginProvider({
       if (nextActiveId !== activeThemeId) {
         setActiveThemeIdState(nextActiveId);
       }
-      persistPluginsToDisk(nextActiveId, activeSlotIds, updated, pluginSettings);
+      persistPluginsToDisk(
+        nextActiveId,
+        activeSlotIds,
+        updated,
+        pluginSettings,
+        suspendedByLayout,
+      );
     },
-    [activeSlotIds, activeThemeId, customThemes, pluginSettings],
+    [activeSlotIds, activeThemeId, customThemes, pluginSettings, suspendedByLayout],
+  );
+
+  const setActiveLayout = useCallback(
+    (layoutId: string) => {
+      const targetLayoutId = layoutId || DEFAULT_MAIN_SHELL_ID;
+      const slotBindings: Record<string, PluginLayoutBinding | undefined> = {};
+      for (const sp of slotPlugins) {
+        slotBindings[sp.id] = sp.layoutBinding;
+      }
+      const featureEnabledMap: Record<string, boolean> = {};
+      const featureBindings: Record<string, PluginLayoutBinding | undefined> = {};
+      for (const fp of BUILTIN_FEATURE_PLUGINS) {
+        const stored = pluginSettings[fp.id]?.__enabled;
+        featureEnabledMap[fp.id] = typeof stored === "boolean" ? stored : fp.enabledByDefault;
+        featureBindings[fp.id] = fp.layoutBinding;
+      }
+      const reconciled = reconcileLayoutSwitch({
+        nextLayoutId: targetLayoutId,
+        activeSlotIds,
+        defaultSlotIds,
+        slotBindings,
+        featureEnabledMap,
+        featureBindings,
+        suspendedByLayout,
+      });
+      const nextSlots = reconciled.nextActiveSlotIds as Partial<Record<PluginSlotName, string>>;
+      const nextSettings = { ...pluginSettings };
+      for (const [pid, en] of Object.entries(reconciled.nextFeatureChanges)) {
+        nextSettings[pid] = { ...(nextSettings[pid] ?? {}), __enabled: en };
+      }
+      setActiveSlotIds(nextSlots);
+      setPluginSettings(nextSettings);
+      setSuspendedByLayout(reconciled.nextSuspendedByLayout);
+      persistPluginsToDisk(
+        activeThemeId,
+        nextSlots,
+        customThemes,
+        nextSettings,
+        reconciled.nextSuspendedByLayout,
+      );
+      if (reconciled.suspendedIds.length > 0) {
+        pushToast(`已自动暂停 ${reconciled.suspendedIds.length} 个不兼容当前布局的绑定插件`);
+      }
+      if (reconciled.restoredIds.length > 0) {
+        pushToast(`已自动恢复 ${reconciled.restoredIds.length} 个与当前布局匹配的插件`);
+      }
+    },
+    [
+      activeSlotIds,
+      activeThemeId,
+      customThemes,
+      defaultSlotIds,
+      pluginSettings,
+      slotPlugins,
+      suspendedByLayout,
+    ],
   );
 
   const setActiveSlotPlugin = useCallback(
     (slot: PluginSlotName, pluginId: string) => {
-      const next = { ...activeSlotIds, [slot]: pluginId };
-      setActiveSlotIds(next);
-      persistPluginsToDisk(activeThemeId, next, customThemes, pluginSettings);
+      if (slot === "mainShell") {
+        setActiveLayout(pluginId);
+        return;
+      }
+      const targetPlugin = slotPlugins.find((p) => p.id === pluginId);
+      const installedLayouts = layoutPlugins.map((l) => l.id);
+      const decision = evaluateActivationBinding(
+        targetPlugin?.layoutBinding,
+        activeLayoutId,
+        installedLayouts,
+      );
+      if (decision.action === "missing_required_layout") {
+        pushToast(`该插件需搭配布局「${decision.targetLayoutId}」使用，请先安装对应布局插件`);
+        return;
+      }
+      let nextSlots: Partial<Record<PluginSlotName, string>> = {
+        ...activeSlotIds,
+        [slot]: pluginId,
+      };
+      if (decision.action === "auto_switch") {
+        nextSlots = { ...nextSlots, mainShell: decision.targetLayoutId };
+        const layoutName =
+          layoutPlugins.find((l) => l.id === decision.targetLayoutId)?.name ??
+          decision.targetLayoutId;
+        pushToast(`已自动切换至绑定布局「${layoutName}」`);
+      } else if (decision.action === "suggest_switch") {
+        const layoutName =
+          layoutPlugins.find((l) => l.id === decision.targetLayoutId)?.name ??
+          decision.targetLayoutId;
+        pushToast(`提示：该插件推荐搭配「${layoutName}」使用`);
+      }
+      const nextSuspended = { ...suspendedByLayout };
+      delete nextSuspended[`slot:${slot}`];
+      setActiveSlotIds(nextSlots);
+      setSuspendedByLayout(nextSuspended);
+      persistPluginsToDisk(activeThemeId, nextSlots, customThemes, pluginSettings, nextSuspended);
     },
-    [activeSlotIds, activeThemeId, customThemes, pluginSettings],
+    [
+      activeLayoutId,
+      activeSlotIds,
+      activeThemeId,
+      customThemes,
+      layoutPlugins,
+      pluginSettings,
+      setActiveLayout,
+      slotPlugins,
+      suspendedByLayout,
+    ],
   );
 
   const updatePluginSetting = useCallback(
@@ -492,9 +537,9 @@ export function BitAriaPluginProvider({
         [pluginId]: { ...(pluginSettings[pluginId] ?? {}), [key]: val },
       };
       setPluginSettings(next);
-      persistPluginsToDisk(activeThemeId, activeSlotIds, customThemes, next);
+      persistPluginsToDisk(activeThemeId, activeSlotIds, customThemes, next, suspendedByLayout);
     },
-    [activeSlotIds, activeThemeId, customThemes, pluginSettings],
+    [activeSlotIds, activeThemeId, customThemes, pluginSettings, suspendedByLayout],
   );
 
   const resetPluginSettings = useCallback(
@@ -504,9 +549,9 @@ export function BitAriaPluginProvider({
         prevCfg && typeof prevCfg.__enabled === "boolean" ? { __enabled: prevCfg.__enabled } : {};
       const next = { ...pluginSettings, [pluginId]: preservedEnabled };
       setPluginSettings(next);
-      persistPluginsToDisk(activeThemeId, activeSlotIds, customThemes, next);
+      persistPluginsToDisk(activeThemeId, activeSlotIds, customThemes, next, suspendedByLayout);
     },
-    [activeSlotIds, activeThemeId, customThemes, pluginSettings],
+    [activeSlotIds, activeThemeId, customThemes, pluginSettings, suspendedByLayout],
   );
 
   const isFeatureEnabled = useCallback(
@@ -521,9 +566,34 @@ export function BitAriaPluginProvider({
 
   const toggleFeaturePlugin = useCallback(
     (pluginId: string, enabled: boolean) => {
+      if (enabled) {
+        const fp = BUILTIN_FEATURE_PLUGINS.find((p) => p.id === pluginId);
+        const decision = evaluateActivationBinding(
+          fp?.layoutBinding,
+          activeLayoutId,
+          layoutPlugins.map((l) => l.id),
+        );
+        if (decision.action === "missing_required_layout") {
+          pushToast(`该插件需搭配布局「${decision.targetLayoutId}」使用，请先安装对应布局插件`);
+          return;
+        }
+        if (decision.action === "auto_switch") {
+          setActiveLayout(decision.targetLayoutId);
+        } else if (decision.action === "suggest_switch") {
+          const layoutName =
+            layoutPlugins.find((l) => l.id === decision.targetLayoutId)?.name ??
+            decision.targetLayoutId;
+          pushToast(`提示：该插件推荐搭配「${layoutName}」使用`);
+        }
+      }
       updatePluginSetting(pluginId, "__enabled", enabled);
     },
-    [updatePluginSetting],
+    [activeLayoutId, layoutPlugins, setActiveLayout, updatePluginSetting],
+  );
+
+  const isPluginSuspendedByLayout = useCallback(
+    (pluginId: string) => Object.values(suspendedByLayout).includes(pluginId),
+    [suspendedByLayout],
   );
 
   const registerSlotPlugin = useCallback((plugin: SlotPluginDefinition) => {
@@ -559,6 +629,11 @@ export function BitAriaPluginProvider({
       uninstallDiskSkinPackage,
       refreshDiskSkins,
       slotPlugins,
+      layoutPlugins,
+      activeLayoutId,
+      setActiveLayout,
+      suspendedByLayout,
+      isPluginSuspendedByLayout,
       activeSlotIds,
       setActiveSlotPlugin,
       registerSlotPlugin,
@@ -585,6 +660,11 @@ export function BitAriaPluginProvider({
       uninstallDiskSkinPackage,
       refreshDiskSkins,
       slotPlugins,
+      layoutPlugins,
+      activeLayoutId,
+      setActiveLayout,
+      suspendedByLayout,
+      isPluginSuspendedByLayout,
       activeSlotIds,
       setActiveSlotPlugin,
       registerSlotPlugin,
@@ -639,9 +719,10 @@ export function usePluginManager(): PluginManagerValue {
 interface PluginSlotProps {
   slot: PluginSlotName;
   fallback: ReactNode;
+  shell?: MainShellProps;
 }
 
-export function PluginSlot({ slot, fallback }: PluginSlotProps) {
+export function PluginSlot({ slot, fallback, shell }: PluginSlotProps) {
   const ctx = useBitAriaPluginContext();
   const mgr = usePluginManager();
   const preferredId = mgr.activeSlotIds[slot];
@@ -656,7 +737,7 @@ export function PluginSlot({ slot, fallback }: PluginSlotProps) {
   const ActiveComponent = activePlugin.component;
   return (
     <SlotBoundary pluginId={activePlugin.id} slotName={slot} fallback={fallback}>
-      <ActiveComponent ctx={ctx} />
+      <ActiveComponent ctx={ctx} shell={shell} />
     </SlotBoundary>
   );
 }
