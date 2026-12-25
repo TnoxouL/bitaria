@@ -148,6 +148,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
   const [dragging, setDragging] = useState(false);
   const [viewportTick, setViewportTick] = useState(0);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [menuStatus, setMenuStatus] = useState<string>("分析节奏中...");
 
   useEffect(() => {
     const onResize = () => setViewportTick((v) => v + 1);
@@ -157,6 +158,10 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
 
   useEffect(() => {
     if (!menu) return;
+    setMenuStatus(statusLabelRef.current);
+    const id = window.setInterval(() => {
+      setMenuStatus(statusLabelRef.current);
+    }, 300);
     const onClose = () => setMenu(null);
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") setMenu(null);
@@ -164,6 +169,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
     window.addEventListener("pointerdown", onClose);
     window.addEventListener("keydown", onKey);
     return () => {
+      window.clearInterval(id);
       window.removeEventListener("pointerdown", onClose);
       window.removeEventListener("keydown", onKey);
     };
@@ -470,7 +476,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
           }
           style={{ left: menu.x, top: menu.y }}
         >
-          <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+          <div className="mb-2.5 flex items-center justify-between border-b border-white/[0.08] pb-2">
             <span className="text-[13px] font-semibold tracking-tight text-white">梵醺儿律动</span>
             <span
               className={
@@ -480,6 +486,16 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
             >
               {PLUGIN_VERSION}
             </span>
+          </div>
+
+          <div
+            className={
+              "mb-2.5 flex items-center justify-between rounded-lg border border-white/[0.06] " +
+              "bg-white/[0.03] px-2.5 py-1.5 text-[11px]"
+            }
+          >
+            <span className="text-zinc-400">当前节奏</span>
+            <span className="font-mono font-medium text-zinc-100">{menuStatus}</span>
           </div>
 
           <div className="space-y-2.5">
