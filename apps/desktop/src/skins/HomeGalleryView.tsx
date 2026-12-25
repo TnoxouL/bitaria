@@ -18,6 +18,7 @@ import { bitariaApi } from "../api";
 import { ArtistTextLink } from "../components/ArtistTextLink";
 import { RoamingModeBar } from "../components/RoamingModeBar";
 import { TrackContextMenu, type TrackContextMenuState } from "../components/TrackContextMenu";
+import { ListSearchInput } from "../ui/ListSearchInput";
 import type {
   AuthSessionStatus,
   PlayableItem,
@@ -183,7 +184,10 @@ export function HomeGalleryView({
     [isLoggedIn, primaryProviderId, likedPlaylistId, getCacheKey, onPlayTracks],
   );
 
+  const [listQuery, setListQuery] = useState<string>("");
+
   useEffect(() => {
+    setListQuery("");
     void loadDeck(activeDeck, roamingMode, roamingSubMode, false);
   }, [activeDeck, roamingMode, roamingSubMode, providerSyncSeq, loadDeck]);
 
@@ -196,8 +200,17 @@ export function HomeGalleryView({
     }
   }, [roamingAppendSeq, activeDeck, roamingMode, roamingSubMode, getCacheKey]);
 
-  const visibleTracks = tracks.slice(0, visibleCount);
-  const hasMore = visibleCount < tracks.length;
+  const normalizedQuery = listQuery.trim().toLowerCase();
+  const filteredEntries = normalizedQuery
+    ? tracks
+        .map((track, origIdx) => ({ track, origIdx }))
+        .filter(({ track }) => {
+          const hay = `${track.title} ${track.artists.join(" ")} ${track.album}`.toLowerCase();
+          return hay.includes(normalizedQuery);
+        })
+    : tracks.map((track, origIdx) => ({ track, origIdx }));
+  const visibleEntries = normalizedQuery ? filteredEntries : filteredEntries.slice(0, visibleCount);
+  const hasMore = !normalizedQuery && visibleCount < tracks.length;
 
   function handleScrollContainer(e: UIEvent<HTMLDivElement>) {
     if (!hasMore) return;
@@ -442,7 +455,16 @@ export function HomeGalleryView({
                     : `共 ${tracks.length} 首曲目 · 点击上方卡片原地切换`}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {tracks.length > 0 && (
+                <ListSearchInput
+                  value={listQuery}
+                  onChange={setListQuery}
+                  placeholder="在当前列表搜索..."
+                  matchedCount={filteredEntries.length}
+                  totalCount={tracks.length}
+                />
+              )}
               {isLoggedIn && (
                 <button
                   type="button"
@@ -523,38 +545,43 @@ export function HomeGalleryView({
                 <span className="hidden sm:block">专辑</span>
                 <span className="text-right">喜欢 / 时长</span>
               </div>
-              {visibleTracks.map((t, idx) => {
-                const liked = likedIds.has(t.id);
-                return (
-                  <div
-                    key={`${t.id}-${idx}`}
-                    onDoubleClick={() => handlePlayDeck(idx)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setContextMenu({
-                        x: e.clientX,
-                        y: e.clientY,
-                        track: t,
-                        onPlay: () => handlePlayDeck(idx),
-                      });
-                    }}
-                    className={
-                      "group grid cursor-pointer grid-cols-[36px_minmax(0,1fr)_minmax(0,0.58fr)_84px] " +
-                      "items-center gap-3 rounded-xl px-3 py-2 text-xs transition " +
-                      "hover:bg-white/[0.08]"
-                    }
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handlePlayDeck(idx)}
-                      className="flex h-7 w-7 items-center justify-center rounded-full"
-                      title="播放"
+              {visibleEntries.length === 0 && normalizedQuery ? (
+                <div className="px-4 py-10 text-center text-xs text-zinc-500">
+                  未找到包含「{listQuery.trim()}」的曲目
+                </div>
+              ) : (
+                visibleEntries.map(({ track: t, origIdx }, idx) => {
+                  const liked = likedIds.has(t.id);
+                  return (
+                    <div
+                      key={`${t.id}-${origIdx}`}
+                      onDoubleClick={() => handlePlayDeck(origIdx)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setContextMenu({
+                          x: e.clientX,
+                          y: e.clientY,
+                          track: t,
+                          onPlay: () => handlePlayDeck(origIdx),
+                        });
+                      }}
+                      className={
+                        "group grid cursor-pointer grid-cols-[36px_minmax(0,1fr)_minmax(0,0.58fr)_84px] " +
+                        "items-center gap-3 rounded-xl px-3 py-2 text-xs transition " +
+                        "hover:bg-white/[0.08]"
+                      }
                     >
-                      <span className="font-mono text-[11px] text-zinc-500 group-hover:hidden">
-                        {String(idx + 1).padStart(2, "0")}
-                      </span>
-                      <Play className="hidden h-3.5 w-3.5 text-white group-hover:block" fill="currentColor" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePlayDeck(origIdx)}
+                        className="flex h-7 w-7 items-center justify-center rounded-full"
+                        title="播放"
+                      >
+                        <span className="font-mono text-[11px] text-zinc-500 group-hover:hidden">
+                          {String(idx + 1).padStart(2, "0")}
+                        </span>
+                        <Play className="hidden h-3.5 w-3.5 text-white group-hover:block" fill="currentColor" />
+                      </button>
 
                     <div className="flex min-w-0 items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -690,7 +717,7 @@ export function HomeGalleryView({
                     </div>
                   </div>
                 );
-              })}
+              }))}
               {hasMore && (
                 <div className="py-4 text-center">
                   <button
@@ -698,7 +725,7 @@ export function HomeGalleryView({
                     onClick={() => setVisibleCount((prev) => Math.min(tracks.length, prev + 40))}
                     className="rounded-full bg-white/[0.06] px-4 py-1.5 text-xs text-zinc-300 hover:bg-white/[0.12]"
                   >
-                    已显示 {visibleTracks.length} / {tracks.length} 首 · 向下滚动或点击加载更多
+                    已显示 {visibleEntries.length} / {tracks.length} 首 · 向下滚动或点击加载更多
                   </button>
                 </div>
               )}

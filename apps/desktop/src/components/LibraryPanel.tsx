@@ -10,6 +10,7 @@ import { formatProviderLabel, isSupplementTrack } from "../utils/providerBadges"
 import { SearchCardGrid } from "../skins/SearchCardGrid";
 import { CompositeSearchView } from "../ui/CompositeSearchView";
 import { CloudUploadButton } from "../ui/CloudUploadButton";
+import { ListSearchInput } from "../ui/ListSearchInput";
 import type { CommentTarget } from "./CommentsPanel";
 import { RoamingModeBar } from "./RoamingModeBar";
 import { ArrowDownCircle, Check, HeartPulse } from "lucide-react";
@@ -96,6 +97,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
   const [radioIdInput, setRadioIdInput] = useState<string>("");
   const [searchCat, setSearchCat] = useState<SearchCategory | "composite">("composite");
   const [localKeywords, setLocalKeywords] = useState<string>("");
+  const [trackFilter, setTrackFilter] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [roamingMode, setRoamingMode] = useState<string>("DEFAULT");
   const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
@@ -126,6 +128,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
       setPlaylists(nextPlaylists);
       setActiveTitle(title);
       setActiveSubtitle(subtitle);
+      setTrackFilter("");
     },
     [],
   );
@@ -691,8 +694,34 @@ export function LibraryPanel(props: LibraryPanelProps) {
           onOpenCard={(pl) => void openCard(pl)}
         />
 
-        {tracks.length > 0 && (
+        {tracks.length > 0 && (() => {
+          const normalizedFilter = trackFilter.trim().toLowerCase();
+          const filteredEntries = normalizedFilter
+            ? tracks
+                .map((track, origIdx) => ({ track, origIdx }))
+                .filter(({ track }) => {
+                  const hay = `${track.title} ${track.artists.join(" ")} ${track.album}`.toLowerCase();
+                  return hay.includes(normalizedFilter);
+                })
+            : tracks.map((track, origIdx) => ({ track, origIdx }));
+          return (
           <div className="surface-card divide-y divide-white/5 rounded-2xl p-2">
+            {navRequest.view !== "search" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <span className="text-[11px] text-zinc-500">
+                  {normalizedFilter
+                    ? `筛选结果 ${filteredEntries.length} / ${tracks.length} 首`
+                    : `共 ${tracks.length} 首曲目`}
+                </span>
+                <ListSearchInput
+                  value={trackFilter}
+                  onChange={setTrackFilter}
+                  placeholder="在歌单内搜索歌曲、歌手或专辑..."
+                  matchedCount={filteredEntries.length}
+                  totalCount={tracks.length}
+                />
+              </div>
+            )}
             <div
               className={
                 "grid grid-cols-[36px_minmax(0,1fr)_minmax(0,0.58fr)_84px] " +
@@ -704,12 +733,17 @@ export function LibraryPanel(props: LibraryPanelProps) {
               <span className="hidden sm:block">专辑</span>
               <span className="text-right">喜欢 / 时长</span>
             </div>
-            {tracks.map((track, idx) => {
+            {filteredEntries.length === 0 ? (
+              <div className="px-4 py-10 text-center text-xs text-zinc-500">
+                未找到包含「{trackFilter.trim()}」的曲目
+              </div>
+            ) : (
+            filteredEntries.map(({ track, origIdx }, idx) => {
               const isLiked = likedIds.has(track.id);
               return (
                 <div
-                  key={`${track.id}-${idx}`}
-                  onDoubleClick={() => onPlayTracks(tracks, idx)}
+                  key={`${track.id}-${origIdx}`}
+                  onDoubleClick={() => onPlayTracks(tracks, origIdx)}
                   className={
                     "group grid cursor-pointer grid-cols-[36px_minmax(0,1fr)_minmax(0,0.58fr)_84px] " +
                     "items-center gap-3 rounded-xl px-3 py-2 text-xs transition hover:bg-white/[0.08]"
@@ -717,7 +751,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
                 >
                   <button
                     type="button"
-                    onClick={() => onPlayTracks(tracks, idx)}
+                    onClick={() => onPlayTracks(tracks, origIdx)}
                     className="flex h-7 w-7 items-center justify-center rounded-full"
                   >
                     <span className="font-mono text-[11px] text-zinc-500 group-hover:hidden">
@@ -885,9 +919,10 @@ export function LibraryPanel(props: LibraryPanelProps) {
                     </div>
                 </div>
               );
-            })}
+            }))}
           </div>
-        )}
+          );
+        })()}
         {!loading && tracks.length === 0 && playlists.length === 0 && albums.length === 0 && (
           <div className="surface-card flex flex-col items-center justify-center rounded-xl p-12 text-xs text-zinc-500">
             <MusicNoteIcon size={28} className="mb-2 text-zinc-600" />

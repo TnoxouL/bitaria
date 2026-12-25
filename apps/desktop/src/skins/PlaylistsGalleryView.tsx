@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Clock, Copy, Disc3, FolderOpen, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { usePluginManager } from "../plugins/registry";
 import type { AuthSessionStatus, PlaylistSummary } from "../types";
 import { openContextMenu } from "../ui/GlobalContextMenu";
+import { ListSearchInput } from "../ui/ListSearchInput";
 import { pushToast } from "../ui/ToastStack";
 import { formatProviderLabel, isSupplementTrack } from "../utils/providerBadges";
 
@@ -28,10 +30,20 @@ export function PlaylistsGalleryView({
 }: PlaylistsGalleryViewProps) {
   const { activeTheme } = usePluginManager();
   const isLight = activeTheme.colorScheme === "light";
+  const [playlistQuery, setPlaylistQuery] = useState("");
   const userId = auth?.logged_in ? auth.user_id : null;
   const isMergedLiked = (pl: PlaylistSummary) => pl.id === "bitaria:merged-liked";
-  const owned = playlists.filter((pl) => isMergedLiked(pl) || (userId !== null && pl.creator_id === userId));
-  const subscribed = playlists.filter(
+  const normalizedQuery = playlistQuery.trim().toLowerCase();
+  const filteredPlaylists = normalizedQuery
+    ? playlists.filter((pl) => {
+        const hay = `${pl.title} ${pl.creator_name ?? ""}`.toLowerCase();
+        return hay.includes(normalizedQuery);
+      })
+    : playlists;
+  const owned = filteredPlaylists.filter(
+    (pl) => isMergedLiked(pl) || (userId !== null && pl.creator_id === userId),
+  );
+  const subscribed = filteredPlaylists.filter(
     (pl) => !isMergedLiked(pl) && (userId === null || pl.creator_id !== userId),
   );
 
@@ -203,7 +215,16 @@ export function PlaylistsGalleryView({
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">我的唱片架</h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {playlists.length > 0 && (
+              <ListSearchInput
+                value={playlistQuery}
+                onChange={setPlaylistQuery}
+                placeholder="筛选歌单..."
+                matchedCount={filteredPlaylists.length}
+                totalCount={playlists.length}
+              />
+            )}
             <button
               type="button"
               onClick={onOpenRecent}
