@@ -14,7 +14,7 @@ Unicode True
   !define APP_VERSION "0.6.2"
 !endif
 !ifndef DACLOCK_VERSION
-  !define DACLOCK_VERSION "0.2.1"
+  !define DACLOCK_VERSION "0.2.2"
 !endif
 !ifndef STAGE_DIR
   !define STAGE_DIR "..\..\dist\installer-stage"
