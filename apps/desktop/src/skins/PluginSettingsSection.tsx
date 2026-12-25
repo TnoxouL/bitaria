@@ -75,6 +75,19 @@ interface UnifiedCard {
   storeManifest?: PluginManifestV1;
 }
 
+function toFastCoverUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+  const match = /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(
+    trimmed,
+  );
+  if (match) {
+    return `https://cdn.jsdelivr.net/gh/${match[1]}/${match[2]}@${match[3]}/${match[4]}`;
+  }
+  return trimmed;
+}
+
 function GithubMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
@@ -768,9 +781,17 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                 {card.coverUrl && (
                   <>
                     <img
-                      src={card.coverUrl}
+                      src={toFastCoverUrl(card.coverUrl)}
                       alt=""
                       referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        const el = e.currentTarget;
+                        if (card.coverUrl && el.src !== card.coverUrl) {
+                          el.src = card.coverUrl;
+                        } else {
+                          el.style.display = "none";
+                        }
+                      }}
                       className={
                         "pointer-events-none absolute inset-0 h-full w-full object-cover " +
                         "transition-transform duration-500 group-hover:scale-[1.04]"
