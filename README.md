@@ -18,9 +18,36 @@ Zero WebView Audio Resampling · Native Hardware Sample-Rate Passthrough · Tier
 [![React 19](https://img.shields.io/badge/React-19-06b6d4?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%20%7C%20macOS-64748b?style=flat-square)](#-multi-platform-matrix)
 
-[Quick Install](#-quick-install) · [Features](#-features) · [Architecture](#-architecture) · [Plugin Ecosystem](#-tiered-plugin-ecosystem) · [Roadmap & i18n](#-multi-platform-matrix) · [Build](#-build-from-source)
+[Screenshots](#-screenshots) · [Quick Install](#-quick-install) · [Features](#-features) · [Architecture](#-architecture) · [Plugin Ecosystem](#-tiered-plugin-ecosystem) · [Roadmap & i18n](#-multi-platform-matrix) · [Build](#-build-from-source)
 
 </div>
+
+---
+
+## 🖼️ Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/home-workbench.png" alt="BitAria Home Workbench" />
+      <p align="center"><b>Home Workbench</b> — Curated cards, live track search &amp; synced bilingual lyrics</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/immersive-nowplaying.png" alt="BitAria Immersive Vinyl Player" />
+      <p align="center"><b>Immersive Vinyl Stage</b> — Editorial sleeve art, depth-blurred lyrics &amp; 96-band spectrum</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/dsp-equalizer.png" alt="BitAria 64-bit DSP Parametric EQ" />
+      <p align="center"><b>64-bit DSP Console</b> — 10-band Parametric EQ, BS2B Crossfeed, ReplayGain 2.0 &amp; TPDF</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/plugin-store.png" alt="BitAria Tiered Plugin Store" />
+      <p align="center"><b>Tiered Plugin Ecosystem</b> — L1 Visual Skins, L2 Feature Plugins &amp; L3 Audio Providers</p>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -42,9 +69,9 @@ Zero WebView Audio Resampling · Native Hardware Sample-Rate Passthrough · Tier
   - Customizable download path (with one-click migration), custom file naming templates, and automatic `lofty` metadata + embedded cover-art tagging.
 
 ### 🧩 Tiered Plugin & Theme Ecosystem
-- **L1 Theme Packs**: Lightweight declarative color token overrides with smooth 500 ms light/dark transitions.
-- **L2 Immersive Now-Playing Skins**: Built-in Vinyl Magazine (default), Material You dynamic cover theming, and Gallery Glow.
-- **L3 Functional Plugins**: Non-invasive playback hooks and utilities (e.g. Listening Assistant) with host-managed plugin settings and custom plugin registries.
+- **L1 Visual & Skin Plugins**: Non-invasive appearance and immersive player customization (e.g. official **Material You Monet** dynamic cover theming), cleanly separated from the built-in Vinyl Editorial default shell.
+- **L2 Functional Plugins**: Non-invasive playback hooks and utilities (e.g. **Playback Enhancer** for keyword auto-skip & dynamic window title) with host-managed plugin settings.
+- **L3 Multi-Provider Audio Plugins**: Independent audio source plugins (official **NetEase Cloud Music** and **QQ Music** providers) with per-provider login, VIP badges, catalog search, and lossless stream resolution.
 
 ### 🖥️ Desktop-Grade Polish
 - Word-by-word synced lyrics with depth blur, drag-to-select copy, unified 4-state `译/音` toggle, customizable lyric typography, and transparent always-on-top desktop floating lyrics;
@@ -127,6 +154,7 @@ Tracked via [Multi-Platform Map (#22)](https://github.com/TnoxouL/bitaria/issues
 
 ## 🧩 Tiered Plugin Ecosystem
 
+- **Official Plugins Repository**: [TnoxouL/bitaria-official-plugins](https://github.com/TnoxouL/bitaria-official-plugins)
 - **Official Plugin Registry**: [TnoxouL/bitaria-plugins-registry](https://github.com/TnoxouL/bitaria-plugins-registry)
 - **Official Plugin Template**: [TnoxouL/bitaria-plugin-template](https://github.com/TnoxouL/bitaria-plugin-template)
 
@@ -146,7 +174,7 @@ cargo test --workspace
 
 # Cross-build Windows portable & NSIS installer from Linux
 ./scripts/build-windows.sh
-./scripts/build-windows-installer.sh 0.1.0-beta.8
+./scripts/build-windows-installer.sh 0.6.2
 ```
 
 ---

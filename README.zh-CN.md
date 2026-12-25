@@ -18,9 +18,36 @@
 [![React 19](https://img.shields.io/badge/React-19-06b6d4?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%20%7C%20macOS-64748b?style=flat-square)](#多平台支持矩阵与路线图)
 
-[快速安装](#-快速安装) · [核心特性](#-核心特性) · [系统架构](#-系统架构) · [插件生态](#-分级插件生态) · [路线图与 i18n](#多平台支持矩阵与路线图) · [从源码构建](#-从源码构建)
+[界面预览](#-界面预览) · [快速安装](#-快速安装) · [核心特性](#-核心特性) · [系统架构](#-系统架构) · [插件生态](#-分级插件生态) · [路线图与 i18n](#多平台支持矩阵与路线图) · [从源码构建](#-从源码构建)
 
 </div>
+
+---
+
+## 🖼️ 界面预览
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/home-workbench.png" alt="BitAria 主界面工作台" />
+      <p align="center"><b>主界面工作台</b> — 推荐卡片、全列表实时检索与右侧双语逐字歌词</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/immersive-nowplaying.png" alt="BitAria 黑胶杂志沉浸播放页" />
+      <p align="center"><b>黑胶杂志沉浸舞台</b> — 实体唱片封套、景深逐字歌词与 96 段听觉频谱</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/dsp-equalizer.png" alt="BitAria 64-bit DSP 参量均衡器" />
+      <p align="center"><b>64-bit DSP 音频控制台</b> — 10 段参量均衡器、BS2B 声场交叉馈送、ReplayGain 2.0 与 TPDF 抖动</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/plugin-store.png" alt="BitAria 分级插件与商店" />
+      <p align="center"><b>分级插件与商店</b> — L1 界面美化、L2 功能增强与 L3 多音源提供方统一管理</p>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -42,9 +69,9 @@
   - 支持自定义下载路径（变更时支持旧文件一键迁移）、自定义文件命名格式，并在下载完成时通过 `lofty` 自动写入标题、艺人、专辑与高清内嵌封面。
 
 ### 🧩 分级插件与主题生态
-- **L1 主题配色包**：轻量声明式色彩令牌覆盖，适配明暗双主题 500ms 平滑过渡。
-- **L2 沉浸播放页皮肤**：内置黑胶杂志（默认）、Material You 莫奈动态取色（多布局与背景质感定制）、画廊流光。
-- **L3 功能扩展插件**：支持无侵入扩展播放行为与快捷能力，内置听歌效率助手，由宿主统一托管独立插件设置页与多插件源订阅管理。
+- **L1 界面美化插件**：在默认黑胶杂志骨架之上按需启用视觉与播放页扩展（如官方旗舰插件 **Material You 莫奈全面美化**），支持独立开关、实时外观定制与卸载。
+- **L2 功能增强插件**：无侵入扩展播放行为与快捷能力（如官方 **听歌效率助手**），由宿主统一托管独立插件设置页。
+- **L3 多音源提供方插件**：将流媒体曲库与账号完全解耦为独立音源插件（官方提供 **网易云音乐** 与 **QQ 音乐**），支持主音源切换、官方会员标识与多源聚合检索。
 
 ### 🖥️ 桌面级交互打磨
 - 逐字景深滚动歌词（支持直接划词复制、单键四态 `译/音` 切换、多维歌词个性化设置）与透明置顶图标化桌面悬浮歌词；
@@ -127,6 +154,7 @@ BitAria 按 [多平台演进路线图（#22）](https://github.com/TnoxouL/bitar
 
 ## 🧩 分级插件生态
 
+- **官方插件源码仓库**：[TnoxouL/bitaria-official-plugins](https://github.com/TnoxouL/bitaria-official-plugins)
 - **官方插件索引仓库**：[TnoxouL/bitaria-plugins-registry](https://github.com/TnoxouL/bitaria-plugins-registry)
 - **官方插件开发模板**：[TnoxouL/bitaria-plugin-template](https://github.com/TnoxouL/bitaria-plugin-template)
 
@@ -146,7 +174,7 @@ cargo test --workspace
 
 # 在 Linux 上交叉构建 Windows 便携版与一键安装器
 ./scripts/build-windows.sh
-./scripts/build-windows-installer.sh 0.1.0-beta.8
+./scripts/build-windows-installer.sh 0.6.2
 ```
 
 ---
