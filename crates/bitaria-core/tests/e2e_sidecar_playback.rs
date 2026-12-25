@@ -81,9 +81,19 @@ fn generate_flac_fixture(path: &Path, sample_rate_hz: u32, duration_sec: &str, f
     assert!(status.success(), "ffmpeg fixture generation failed");
 }
 
-fn build_real_go_sidecar(out_path: &Path) {
-    let sidecar_dir =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sidecars/bitaria-ncm-bridge");
+fn build_real_go_sidecar(out_path: &Path) -> bool {
+    let candidates = [
+        std::env::var_os("BITARIA_OFFICIAL_PLUGINS_DIR")
+            .map(|p| PathBuf::from(p).join("providers/netease")),
+        Some(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../bitaria-official-plugins/providers/netease"),
+        ),
+    ];
+    let Some(sidecar_dir) = candidates.into_iter().flatten().find(|p| p.is_dir()) else {
+        eprintln!("skipping real sidecar e2e: bitaria-official-plugins repo not present");
+        return false;
+    };
     let status = Command::new("go")
         .args(["build", "-o"])
         .arg(out_path)
@@ -92,6 +102,7 @@ fn build_real_go_sidecar(out_path: &Path) {
         .status()
         .expect("invoke go build for real bitaria-ncm-bridge");
     assert!(status.success(), "go build bitaria-ncm-bridge failed");
+    true
 }
 
 #[derive(Default)]
@@ -365,7 +376,9 @@ fn handle_mock_http(
 fn real_go_sidecar_403_auto_recovery_and_mixed_queue_with_local_flac_and_ncm() {
     let dir = TempDirGuard::new("full_chain");
     let sidecar_bin = dir.file("bitaria-ncm-bridge");
-    build_real_go_sidecar(&sidecar_bin);
+    if !build_real_go_sidecar(&sidecar_bin) {
+        return;
+    }
 
     let online_flac_path = dir.file("online_48k.flac");
     generate_flac_fixture(&online_flac_path, 48_000, "0.6", 440);

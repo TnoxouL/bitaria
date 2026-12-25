@@ -2,14 +2,13 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_VERSION="${1:-0.5.0}"
+APP_VERSION="${1:-0.6.1}"
+OFFICIAL_PLUGINS_VERSION="${OFFICIAL_PLUGINS_VERSION:-0.6.1}"
 RAW_ARCH="${MACOS_ARCH:-$(uname -m)}"
 ARCH="arm64"
-GOARCH="arm64"
 RUST_TARGET="aarch64-apple-darwin"
 if [[ "${RAW_ARCH}" == "x86_64" ]]; then
   ARCH="x86_64"
-  GOARCH="amd64"
   RUST_TARGET="x86_64-apple-darwin"
 fi
 
@@ -20,26 +19,17 @@ DMG_OUT="${RELEASE_DIR}/BitAria-${APP_VERSION}-macos-${ARCH}.dmg"
 
 mkdir -p "${STAGE_DIR}" "${RELEASE_DIR}"
 
-echo "[1/4] Building macOS Go sidecar (${GOARCH})..."
-(
-  cd "${ROOT_DIR}/sidecars/bitaria-ncm-bridge"
-  GOOS=darwin GOARCH="${GOARCH}" CGO_ENABLED=0 \
-    go build -trimpath -ldflags="-s -w" \
-    -o "${STAGE_DIR}/bitaria-ncm-bridge" \
-    ./cmd/bitaria-ncm-bridge
-)
-
 if [[ "${SKIP_FRONTEND_BUILD:-0}" != "1" ]]; then
-  echo "[2/4] Building desktop frontend bundle..."
+  echo "[1/3] Building desktop frontend bundle..."
   (
     cd "${ROOT_DIR}/apps/desktop"
     pnpm build
   )
 else
-  echo "[2/4] Reusing existing desktop frontend bundle..."
+  echo "[1/3] Reusing existing desktop frontend bundle..."
 fi
 
-echo "[3/4] Building macOS Tauri release binary (${RUST_TARGET})..."
+echo "[2/3] Building macOS Tauri release binary (${RUST_TARGET})..."
 (
   cd "${ROOT_DIR}"
   cargo build \
@@ -51,42 +41,15 @@ echo "[3/4] Building macOS Tauri release binary (${RUST_TARGET})..."
 
 BIN_PATH="${ROOT_DIR}/apps/desktop/src-tauri/target/${RUST_TARGET}/release/bitaria"
 
-echo "[4/4] Assembling BitAria.app and .dmg image..."
+echo "[3/3] Assembling BitAria.app with official plugins (v${OFFICIAL_PLUGINS_VERSION}) and .dmg..."
 rm -rf "${APP_BUNDLE}"
-mkdir -p \
-  "${APP_BUNDLE}/Contents/MacOS" \
-  "${APP_BUNDLE}/Contents/Resources/bundled-providers/netease" \
-  "${APP_BUNDLE}/Contents/Resources/bundled-providers/qqmusic" \
-  "${APP_BUNDLE}/Contents/Resources/bundled-skins" \
-  "${APP_BUNDLE}/Contents/Resources/bundled-features"
-cp -rf "${ROOT_DIR}/plugins/skins/." "${APP_BUNDLE}/Contents/Resources/bundled-skins/"
-cp -rf "${ROOT_DIR}/plugins/features/." "${APP_BUNDLE}/Contents/Resources/bundled-features/"
+mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
 
 install -m 755 "${BIN_PATH}" "${APP_BUNDLE}/Contents/MacOS/bitaria"
-install -m 755 "${STAGE_DIR}/bitaria-ncm-bridge" \
-  "${APP_BUNDLE}/Contents/Resources/bundled-providers/netease/bitaria-ncm-bridge"
-cat > "${APP_BUNDLE}/Contents/Resources/bundled-providers/netease/manifest.json" <<EOF
-{
-  "id": "official.provider-netease",
-  "provider_id": "netease",
-  "name": "BitAria NetEase Provider Bridge",
-  "version": "${APP_VERSION}",
-  "platform": "macos-${ARCH}",
-  "entry": "bitaria-ncm-bridge"
-}
-EOF
-install -m 644 "${ROOT_DIR}/docs/examples/qqmusic-provider.js" \
-  "${APP_BUNDLE}/Contents/Resources/bundled-providers/qqmusic/qqmusic-provider.js"
-cat > "${APP_BUNDLE}/Contents/Resources/bundled-providers/qqmusic/manifest.json" <<EOF
-{
-  "id": "official.provider-qqmusic",
-  "provider_id": "qqmusic",
-  "name": "BitAria QQ Music Provider Script",
-  "version": "${APP_VERSION}",
-  "platform": "noarch",
-  "entry": "qqmusic-provider.js"
-}
-EOF
+"${ROOT_DIR}/scripts/fetch-official-plugins.sh" \
+  "${OFFICIAL_PLUGINS_VERSION}" \
+  "macos-${ARCH}" \
+  "${APP_BUNDLE}/Contents/Resources"
 install -m 644 "${ROOT_DIR}/apps/desktop/src-tauri/icons/128x128.png" "${APP_BUNDLE}/Contents/Resources/icon.png"
 install -m 644 "${ROOT_DIR}/LICENSE" "${APP_BUNDLE}/Contents/Resources/LICENSE"
 
@@ -115,20 +78,6 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>CFBundleDocumentTypes</key>
-  <array>
-    <dict>
-      <key>CFBundleTypeName</key><string>Audio File</string>
-      <key>CFBundleTypeRole</key><string>Viewer</string>
-      <key>LSHandlerRank</key><string>Alternate</string>
-      <key>CFBundleTypeExtensions</key>
-      <array>
-        <string>flac</string><string>wav</string><string>alac</string>
-        <string>m4a</string><string>mp3</string><string>ogg</string>
-        <string>ape</string><string>dsf</string><string>ncm</string>
-      </array>
-    </dict>
-  </array>
 </dict>
 </plist>
 EOF

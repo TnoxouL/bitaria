@@ -2,45 +2,20 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_VERSION="${1:-0.5.0}"
+APP_VERSION="${1:-0.6.1}"
+OFFICIAL_PLUGINS_VERSION="${OFFICIAL_PLUGINS_VERSION:-0.6.1}"
 STAGE_DIR="${ROOT_DIR}/dist/linux-stage"
 DEB_DIR="${STAGE_DIR}/deb"
 APPDIR="${STAGE_DIR}/BitAria.AppDir"
-BUNDLED_DIR="${STAGE_DIR}/bundled-providers"
+PLUGINS_STAGE="${STAGE_DIR}/official-plugins"
 RELEASE_DIR="${ROOT_DIR}/dist/release"
 
-mkdir -p "${RELEASE_DIR}" "${BUNDLED_DIR}/netease" "${BUNDLED_DIR}/qqmusic"
+mkdir -p "${RELEASE_DIR}"
+rm -rf "${PLUGINS_STAGE}"
+mkdir -p "${PLUGINS_STAGE}"
 
-echo "[1/4] Building Linux bundled external providers (netease, qqmusic)..."
-(
-  cd "${ROOT_DIR}/sidecars/bitaria-ncm-bridge"
-  GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
-    go build -trimpath -ldflags="-s -w" \
-    -o "${BUNDLED_DIR}/netease/bitaria-ncm-bridge" \
-    ./cmd/bitaria-ncm-bridge
-)
-cat > "${BUNDLED_DIR}/netease/manifest.json" <<EOF
-{
-  "id": "official.provider-netease",
-  "provider_id": "netease",
-  "name": "BitAria NetEase Provider Bridge",
-  "version": "${APP_VERSION}",
-  "platform": "linux-x64",
-  "entry": "bitaria-ncm-bridge"
-}
-EOF
-cp -f "${ROOT_DIR}/docs/examples/qqmusic-provider.js" \
-  "${BUNDLED_DIR}/qqmusic/qqmusic-provider.js"
-cat > "${BUNDLED_DIR}/qqmusic/manifest.json" <<EOF
-{
-  "id": "official.provider-qqmusic",
-  "provider_id": "qqmusic",
-  "name": "BitAria QQ Music Provider Script",
-  "version": "${APP_VERSION}",
-  "platform": "noarch",
-  "entry": "qqmusic-provider.js"
-}
-EOF
+echo "[1/4] Fetching official Linux L1/L2/L3 plugin bundles (v${OFFICIAL_PLUGINS_VERSION})..."
+"${ROOT_DIR}/scripts/fetch-official-plugins.sh" "${OFFICIAL_PLUGINS_VERSION}" "linux-x64" "${PLUGINS_STAGE}"
 
 echo "[2/4] Building desktop frontend bundle..."
 (
@@ -60,7 +35,7 @@ echo "[3/4] Building Linux Tauri release binary (bitaria)..."
 BIN_PATH="${ROOT_DIR}/apps/desktop/src-tauri/target/release/bitaria"
 ICON_PNG="${ROOT_DIR}/apps/desktop/src-tauri/icons/128x128.png"
 
-echo "[4/4] Packaging .deb and AppDir/AppImage (excluding host libasound & libpipewire)..."
+echo "[4/4] Packaging .deb, .rpm, Arch, and AppImage..."
 rm -rf "${DEB_DIR}" "${APPDIR}"
 mkdir -p \
   "${DEB_DIR}/DEBIAN" \
@@ -68,22 +43,12 @@ mkdir -p \
   "${DEB_DIR}/usr/share/applications" \
   "${DEB_DIR}/usr/share/icons/hicolor/128x128/apps" \
   "${DEB_DIR}/usr/share/doc/bitaria" \
-  "${DEB_DIR}/usr/share/bitaria/bundled-providers/netease" \
-  "${DEB_DIR}/usr/share/bitaria/bundled-providers/qqmusic" \
-  "${DEB_DIR}/usr/share/bitaria/bundled-skins" \
-  "${DEB_DIR}/usr/share/bitaria/bundled-features"
+  "${DEB_DIR}/usr/share/bitaria"
 
 install -m 755 "${BIN_PATH}" "${DEB_DIR}/usr/bin/bitaria"
-install -m 755 "${BUNDLED_DIR}/netease/bitaria-ncm-bridge" \
-  "${DEB_DIR}/usr/share/bitaria/bundled-providers/netease/bitaria-ncm-bridge"
-install -m 644 "${BUNDLED_DIR}/netease/manifest.json" \
-  "${DEB_DIR}/usr/share/bitaria/bundled-providers/netease/manifest.json"
-install -m 644 "${BUNDLED_DIR}/qqmusic/qqmusic-provider.js" \
-  "${DEB_DIR}/usr/share/bitaria/bundled-providers/qqmusic/qqmusic-provider.js"
-install -m 644 "${BUNDLED_DIR}/qqmusic/manifest.json" \
-  "${DEB_DIR}/usr/share/bitaria/bundled-providers/qqmusic/manifest.json"
-cp -rf "${ROOT_DIR}/plugins/skins/." "${DEB_DIR}/usr/share/bitaria/bundled-skins/"
-cp -rf "${ROOT_DIR}/plugins/features/." "${DEB_DIR}/usr/share/bitaria/bundled-features/"
+cp -rf "${PLUGINS_STAGE}/bundled-providers" "${DEB_DIR}/usr/share/bitaria/"
+cp -rf "${PLUGINS_STAGE}/bundled-skins" "${DEB_DIR}/usr/share/bitaria/"
+cp -rf "${PLUGINS_STAGE}/bundled-features" "${DEB_DIR}/usr/share/bitaria/"
 install -m 644 "${ICON_PNG}" "${DEB_DIR}/usr/share/icons/hicolor/128x128/apps/bitaria.png"
 install -m 644 "${ROOT_DIR}/LICENSE" "${DEB_DIR}/usr/share/doc/bitaria/LICENSE"
 install -m 644 \
@@ -123,22 +88,12 @@ mkdir -p \
   "${APPDIR}/usr/bin" \
   "${APPDIR}/usr/share/applications" \
   "${APPDIR}/usr/share/icons/hicolor/128x128/apps" \
-  "${APPDIR}/usr/share/bitaria/bundled-providers/netease" \
-  "${APPDIR}/usr/share/bitaria/bundled-providers/qqmusic" \
-  "${APPDIR}/usr/share/bitaria/bundled-skins" \
-  "${APPDIR}/usr/share/bitaria/bundled-features"
+  "${APPDIR}/usr/share/bitaria"
 
 install -m 755 "${BIN_PATH}" "${APPDIR}/usr/bin/bitaria"
-install -m 755 "${BUNDLED_DIR}/netease/bitaria-ncm-bridge" \
-  "${APPDIR}/usr/share/bitaria/bundled-providers/netease/bitaria-ncm-bridge"
-install -m 644 "${BUNDLED_DIR}/netease/manifest.json" \
-  "${APPDIR}/usr/share/bitaria/bundled-providers/netease/manifest.json"
-install -m 644 "${BUNDLED_DIR}/qqmusic/qqmusic-provider.js" \
-  "${APPDIR}/usr/share/bitaria/bundled-providers/qqmusic/qqmusic-provider.js"
-install -m 644 "${BUNDLED_DIR}/qqmusic/manifest.json" \
-  "${APPDIR}/usr/share/bitaria/bundled-providers/qqmusic/manifest.json"
-cp -rf "${ROOT_DIR}/plugins/skins/." "${APPDIR}/usr/share/bitaria/bundled-skins/"
-cp -rf "${ROOT_DIR}/plugins/features/." "${APPDIR}/usr/share/bitaria/bundled-features/"
+cp -rf "${PLUGINS_STAGE}/bundled-providers" "${APPDIR}/usr/share/bitaria/"
+cp -rf "${PLUGINS_STAGE}/bundled-skins" "${APPDIR}/usr/share/bitaria/"
+cp -rf "${PLUGINS_STAGE}/bundled-features" "${APPDIR}/usr/share/bitaria/"
 install -m 644 "${ICON_PNG}" "${APPDIR}/bitaria.png"
 install -m 644 "${ICON_PNG}" "${APPDIR}/usr/share/icons/hicolor/128x128/apps/bitaria.png"
 install -m 644 "${DEB_DIR}/usr/share/applications/bitaria.desktop" "${APPDIR}/bitaria.desktop"
@@ -171,28 +126,15 @@ contents:
     dst: /usr/bin/bitaria
     file_info:
       mode: 0755
-  - src: ${BUNDLED_DIR}/netease/bitaria-ncm-bridge
-    dst: /usr/share/bitaria/bundled-providers/netease/bitaria-ncm-bridge
-    file_info:
-      mode: 0755
-  - src: ${BUNDLED_DIR}/netease/manifest.json
-    dst: /usr/share/bitaria/bundled-providers/netease/manifest.json
-    file_info:
-      mode: 0644
-  - src: ${BUNDLED_DIR}/qqmusic/qqmusic-provider.js
-    dst: /usr/share/bitaria/bundled-providers/qqmusic/qqmusic-provider.js
-    file_info:
-      mode: 0644
-  - src: ${BUNDLED_DIR}/qqmusic/manifest.json
-    dst: /usr/share/bitaria/bundled-providers/qqmusic/manifest.json
-    file_info:
-      mode: 0644
-  - src: ${ROOT_DIR}/plugins/skins
+  - src: ${PLUGINS_STAGE}/bundled-providers
+    dst: /usr/share/bitaria/bundled-providers
+    type: tree
+  - src: ${PLUGINS_STAGE}/bundled-skins
     dst: /usr/share/bitaria/bundled-skins
     type: tree
     file_info:
       mode: 0644
-  - src: ${ROOT_DIR}/plugins/features
+  - src: ${PLUGINS_STAGE}/bundled-features
     dst: /usr/share/bitaria/bundled-features
     type: tree
     file_info:

@@ -7,6 +7,9 @@ on:
 permissions:
   contents: write
 
+env:
+  OFFICIAL_PLUGINS_VERSION: "0.6.1"
+
 jobs:
   linux:
     runs-on: ubuntu-24.04
@@ -17,6 +20,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             ffmpeg \
+            unzip \
             libasound2-dev \
             libwebkit2gtk-4.1-dev \
             libgtk-3-dev \
@@ -33,10 +37,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Run Go sidecar and Rust workspace tests
-        run: |
-          (cd sidecars/bitaria-ncm-bridge && go test ./...)
-          cargo test --workspace
+      - name: Run Rust workspace tests
+        run: cargo test --workspace
       - name: Install Linux packagers (nfpm and appimagetool)
         run: |
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.2
@@ -50,10 +52,6 @@ jobs:
           (cd apps/desktop && pnpm install --frozen-lockfile)
           VERSION="${GITHUB_REF_NAME#v}"
           ./scripts/build-linux.sh "${VERSION}"
-          ./scripts/build-provider-netease.sh "${VERSION}" linux-x64
-          ./scripts/build-provider-qqmusic.sh "${VERSION}"
-          ./scripts/build-skins.sh "${VERSION}"
-          ./scripts/build-features.sh "${VERSION}"
       - uses: actions/upload-artifact@v4
         with:
           name: bitaria-linux-artifacts
@@ -62,18 +60,12 @@ jobs:
             dist/release/*.rpm
             dist/release/*.pkg.tar.zst
             dist/release/*.AppImage
-            dist/release/providers/*.zip
-            dist/release/skins/*.zip
-            dist/release/features/*.zip
 
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.22"
       - uses: pnpm/action-setup@v4
         with:
           version: 9
@@ -82,56 +74,23 @@ jobs:
           node-version: 20
       - name: Install ffmpeg for audio fixture tests
         run: choco install ffmpeg -y --no-progress
-      - name: Run Go sidecar and Rust workspace tests
+      - name: Run Rust workspace tests
         shell: bash
-        run: |
-          (cd sidecars/bitaria-ncm-bridge && go test ./...)
-          cargo test --workspace
-      - name: Build Windows desktop frontend, Go sidecar, and portable bundle
+        run: cargo test --workspace
+      - name: Build Windows desktop frontend, Rust release, and portable bundle
         shell: bash
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
           (cd apps/desktop && pnpm install --frozen-lockfile && pnpm build)
           cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --release --features custom-protocol
-          mkdir -p dist/BitAria-Portable/bundled-providers/netease \
-            dist/BitAria-Portable/bundled-providers/qqmusic \
-            dist/release/providers
-          (cd sidecars/bitaria-ncm-bridge && go build -trimpath -ldflags="-s -w" \
-            -o ../../dist/BitAria-Portable/bundled-providers/netease/bitaria-ncm-bridge.exe \
-            ./cmd/bitaria-ncm-bridge)
-          cat > dist/BitAria-Portable/bundled-providers/netease/manifest.json <<EOF
-          {
-            "id": "official.provider-netease",
-            "provider_id": "netease",
-            "name": "BitAria NetEase Provider Bridge",
-            "version": "${VERSION}",
-            "platform": "windows-x64",
-            "entry": "bitaria-ncm-bridge.exe"
-          }
-          EOF
-          cp -f docs/examples/qqmusic-provider.js \
-            dist/BitAria-Portable/bundled-providers/qqmusic/qqmusic-provider.js
-          cat > dist/BitAria-Portable/bundled-providers/qqmusic/manifest.json <<EOF
-          {
-            "id": "official.provider-qqmusic",
-            "provider_id": "qqmusic",
-            "name": "BitAria QQ Music Provider Script",
-            "version": "${VERSION}",
-            "platform": "noarch",
-            "entry": "qqmusic-provider.js"
-          }
-          EOF
+          mkdir -p dist/BitAria-Portable dist/release
+          ./scripts/fetch-official-plugins.sh "${OFFICIAL_PLUGINS_VERSION}" "windows-x64" "dist/BitAria-Portable"
           cp -f apps/desktop/src-tauri/target/release/bitaria.exe dist/BitAria-Portable/bitaria.exe
-          mkdir -p dist/BitAria-Portable/bundled-skins dist/BitAria-Portable/bundled-features
-          cp -rf plugins/skins/. dist/BitAria-Portable/bundled-skins/
-          cp -rf plugins/features/. dist/BitAria-Portable/bundled-features/
           cp -f LICENSE dist/BitAria-Portable/LICENSE
           cp -f docs/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt dist/BitAria-Portable/
           powershell.exe -NoProfile -Command \
             "Compress-Archive -Force -Path 'dist/BitAria-Portable/*' -DestinationPath 'dist/release/BitAria-${VERSION}-windows-x64-portable.zip'"
-          powershell.exe -NoProfile -Command \
-            "Compress-Archive -Force -Path 'dist/BitAria-Portable/bundled-providers/netease/*' -DestinationPath 'dist/release/providers/bitaria-provider-netease-${VERSION}-windows-x64.zip'"
       - name: Build Windows NSIS installer
         shell: pwsh
         env:
@@ -152,12 +111,11 @@ jobs:
           }
           $stage = Join-Path $PWD "dist\installer-stage"
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
-          New-Item -ItemType Directory -Force -Path "$stage\daclock", "$stage\bundled-providers\netease", "$stage\bundled-providers\qqmusic", "$stage\bundled-skins", "$stage\bundled-features", "dist\release" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage\daclock", "dist\release" | Out-Null
           Copy-Item -Force "dist\BitAria-Portable\bitaria.exe" "$stage\bitaria.exe"
-          Copy-Item -Force "dist\BitAria-Portable\bundled-providers\netease\*" "$stage\bundled-providers\netease\"
-          Copy-Item -Force "dist\BitAria-Portable\bundled-providers\qqmusic\*" "$stage\bundled-providers\qqmusic\"
-          Copy-Item -Recurse -Force "plugins\skins\*" "$stage\bundled-skins\"
-          Copy-Item -Recurse -Force "plugins\features\*" "$stage\bundled-features\"
+          Copy-Item -Recurse -Force "dist\BitAria-Portable\bundled-providers" "$stage\bundled-providers"
+          Copy-Item -Recurse -Force "dist\BitAria-Portable\bundled-skins" "$stage\bundled-skins"
+          Copy-Item -Recurse -Force "dist\BitAria-Portable\bundled-features" "$stage\bundled-features"
           Copy-Item -Force "dist\BitAria-Portable\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" "$stage\"
           Copy-Item -Force "LICENSE" "$stage\LICENSE"
           $embedDaclock = "0"
@@ -182,7 +140,6 @@ jobs:
           path: |
             dist/release/*.exe
             dist/release/*.zip
-            dist/release/providers/*.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -202,12 +159,6 @@ jobs:
           find . -mindepth 2 -type f -exec mv -f {} . \;
           find . -mindepth 1 -type d -empty -delete
           sha256sum * > SHA256SUMS.txt
-          MACOS_SECTION=""
-          if [[ -f "BitAria-${VERSION}-macos-arm64.dmg" && -f "BitAria-${VERSION}-macos-x86_64.dmg" ]]; then
-            MACOS_SECTION=$'\n### macOS\n- [Apple M芯片]('"${BASE}"'/BitAria-'"${VERSION}"'-macos-arm64.dmg) | [Intel芯片]('"${BASE}"'/BitAria-'"${VERSION}"'-macos-x86_64.dmg)\n'
-          elif [[ -f "BitAria-${VERSION}-macos-arm64.dmg" ]]; then
-            MACOS_SECTION=$'\n### macOS\n- [Apple M芯片]('"${BASE}"'/BitAria-'"${VERSION}"'-macos-arm64.dmg)\n'
-          fi
           cat > ../RELEASE_NOTES.md <<EOF
           ## ${TAG}
 
@@ -216,7 +167,7 @@ jobs:
           ### Windows (Win10 / Win11)
           #### 安装版(推荐)
           - [64位(常用)](${BASE}/BitAria-${VERSION}-windows-x64-setup.exe) | [便携版](${BASE}/BitAria-${VERSION}-windows-x64-portable.zip)
-          ${MACOS_SECTION}
+
           ### Linux
           #### DEB包(Debian / Ubuntu系) 使用 \`sudo apt install ./文件名.deb\` 安装
           - [64位](${BASE}/bitaria_${VERSION}_amd64.deb)
@@ -229,6 +180,9 @@ jobs:
 
           #### AppImage(通用免安装)
           - [64位](${BASE}/BitAria-${VERSION}-x86_64.AppImage)
+
+          ### 官方外置插件包
+          全部官方 L1/L2/L3 独立插件包已迁至独立仓库：[TnoxouL/bitaria-official-plugins](https://github.com/TnoxouL/bitaria-official-plugins/releases)
           EOF
       - name: Publish GitHub Release assets
         uses: softprops/action-gh-release@v2

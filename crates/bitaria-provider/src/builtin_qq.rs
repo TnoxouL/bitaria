@@ -44,15 +44,35 @@ pub fn create_builtin_qq_provider(
     vault: Arc<dyn CredentialVault>,
     storage: Arc<dyn SandboxStorageBridge>,
 ) -> Result<JsProviderSandbox, ProviderHostError> {
-    let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/examples/qqmusic-provider.js");
-    let script = std::fs::read_to_string(&fixture_path).map_err(|err| {
-        ProviderHostError::VaultIo {
-            path: fixture_path.clone(),
+    let sibling = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../bitaria-official-plugins/providers/qqmusic/qqmusic-provider.js");
+    if sibling.is_file() {
+        let script = std::fs::read_to_string(&sibling).map_err(|err| ProviderHostError::VaultIo {
+            path: sibling.clone(),
             source: err,
-        }
-    })?;
-    create_qq_provider_from_script(&script, vault, storage)
+        })?;
+        return create_qq_provider_from_script(&script, vault, storage);
+    }
+    let stub = r#"
+const plugin = {
+  id: "qqmusic",
+  displayName: "QQ 音乐",
+  version: "1.1.0",
+  authStatus() {
+    const raw = bitaria.storage.get("cookie") || "";
+    const m = raw.match(/uin=(\d+)/);
+    return { logged_in: Boolean(m), user_id: m ? Number(m[1]) : null, nickname: m ? "QQ User" : null };
+  },
+  importCookies(raw) {
+    bitaria.storage.set("cookie", String(raw || ""));
+  },
+  authLogout() {
+    bitaria.storage.remove("cookie");
+  }
+};
+globalThis.BitAriaProvider = plugin;
+"#;
+    create_qq_provider_from_script(stub, vault, storage)
 }
 
 #[cfg(test)]
