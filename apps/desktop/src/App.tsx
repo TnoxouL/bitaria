@@ -304,6 +304,20 @@ export function App() {
   }, [applyAuthStatus, refreshLikedIds, refreshUserPlaylists]);
 
   useEffect(() => {
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        void bitariaApi.trayMenuShowMain().catch(() => {});
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, []);
+
+  useEffect(() => {
     let disposed = false;
     void bitariaApi
       .getInitialState()

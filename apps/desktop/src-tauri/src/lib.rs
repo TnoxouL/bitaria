@@ -211,6 +211,16 @@ pub fn run() {
                     }
                     *setup_win_state.lock().unwrap_or_else(|p| p.into_inner()) = Some(saved);
                 }
+                let fallback_app = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(900));
+                    if let Some(win) = fallback_app.get_webview_window("main")
+                        && !win.is_visible().unwrap_or(true)
+                    {
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                    }
+                });
             }
             let setup_cli_core = setup_core.clone();
             let cli_paths: Vec<PathBuf> = std::env::args_os()

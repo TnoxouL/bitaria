@@ -1,4 +1,5 @@
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
@@ -11,6 +12,16 @@ const TRAY_ID: &str = "bitaria-tray";
 const TRAY_MENU_LABEL: &str = "tray-menu";
 const TRAY_MENU_W: f64 = 228.0;
 const TRAY_MENU_H: f64 = 304.0;
+const FOCUS_GUARD_MS: u64 = 260;
+
+static LAST_TRAY_SHOWN_MS: AtomicU64 = AtomicU64::new(0);
+
+fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 #[cfg(windows)]
 fn apply_windows_rounded_corners(win: &tauri::WebviewWindow) {
@@ -75,17 +86,9 @@ fn position_tray_menu(win: &tauri::WebviewWindow, cursor: PhysicalPosition<f64>)
     let _ = win.set_position(PhysicalPosition::new(x, y));
 }
 
-fn show_tray_menu(app: &AppHandle, cursor: PhysicalPosition<f64>) {
+fn ensure_tray_menu_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     if let Some(win) = app.get_webview_window(TRAY_MENU_LABEL) {
-        if win.is_visible().unwrap_or(false) {
-            let _ = win.hide();
-            return;
-        }
-        position_tray_menu(&win, cursor);
-        let _ = app.emit("bitaria://tray-menu-open", ());
-        let _ = win.show();
-        let _ = win.set_focus();
-        return;
+        return Some(win);
     }
 
     let builder = WebviewWindowBuilder::new(
@@ -103,20 +106,34 @@ fn show_tray_menu(app: &AppHandle, cursor: PhysicalPosition<f64>) {
     .resizable(false)
     .visible(false);
 
-    if let Ok(win) = builder.build() {
-        #[cfg(windows)]
-        apply_windows_rounded_corners(&win);
-        let app_clone = app.clone();
-        win.on_window_event(move |event| {
-            if matches!(event, WindowEvent::Focused(false)) {
+    let win = builder.build().ok()?;
+    #[cfg(windows)]
+    apply_windows_rounded_corners(&win);
+    let app_clone = app.clone();
+    win.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Focused(false)) {
+            let shown_at = LAST_TRAY_SHOWN_MS.load(Ordering::Acquire);
+            if now_epoch_ms().saturating_sub(shown_at) >= FOCUS_GUARD_MS {
                 hide_tray_menu_window(&app_clone);
             }
-        });
-        position_tray_menu(&win, cursor);
-        let _ = app.emit("bitaria://tray-menu-open", ());
-        let _ = win.show();
-        let _ = win.set_focus();
+        }
+    });
+    Some(win)
+}
+
+fn show_tray_menu(app: &AppHandle, cursor: PhysicalPosition<f64>) {
+    let Some(win) = ensure_tray_menu_window(app) else {
+        return;
+    };
+    if win.is_visible().unwrap_or(false) {
+        let _ = win.hide();
+        return;
     }
+    LAST_TRAY_SHOWN_MS.store(now_epoch_ms(), Ordering::Release);
+    position_tray_menu(&win, cursor);
+    let _ = app.emit("bitaria://tray-menu-open", ());
+    let _ = win.show();
+    let _ = win.set_focus();
 }
 
 #[tauri::command]
@@ -178,5 +195,6 @@ pub fn init_tray(app: &AppHandle) -> tauri::Result<()> {
     }
 
     let _tray = builder.build(app)?;
+    let _ = ensure_tray_menu_window(app);
     Ok(())
 }
