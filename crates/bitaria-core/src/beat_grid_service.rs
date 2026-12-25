@@ -84,7 +84,7 @@ impl BeatGridService {
 
     fn read_disk_cache(&self, track_key: &str) -> Option<BeatGridSnapshot> {
         let dir = self.cache_dir.as_ref()?;
-        let path = dir.join(format!("v3_{:016x}.json", fnv1a64(track_key.as_bytes())));
+        let path = dir.join(format!("v4_{:016x}.json", fnv1a64(track_key.as_bytes())));
         let raw = fs::read_to_string(path).ok()?;
         let parsed: BeatGridSnapshot = serde_json::from_str(&raw).ok()?;
         if parsed.track_key == track_key
@@ -212,8 +212,8 @@ fn write_disk_cache(cache_dir: Option<&Path>, snap: &BeatGridSnapshot) {
     if fs::create_dir_all(dir).is_err() {
         return;
     }
-    let final_path = dir.join(format!("v3_{:016x}.json", fnv1a64(snap.track_key.as_bytes())));
-    let tmp_path = dir.join(format!("v3_{:016x}.tmp", fnv1a64(snap.track_key.as_bytes())));
+    let final_path = dir.join(format!("v4_{:016x}.json", fnv1a64(snap.track_key.as_bytes())));
+    let tmp_path = dir.join(format!("v4_{:016x}.tmp", fnv1a64(snap.track_key.as_bytes())));
     if let Ok(json) = serde_json::to_string(snap)
         && fs::write(&tmp_path, json).is_ok()
     {

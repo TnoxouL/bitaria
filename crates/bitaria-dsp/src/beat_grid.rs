@@ -248,10 +248,12 @@ impl BeatGridAnalyzer {
 
         let (global_bpm, global_phase, _) =
             fit_fixed_beat_grid_scored(&novelty, self.hop_sec, mode_bpm);
+        let global_grid_holds =
+            global_fixed_grid_holds_across_sections(&novelty, self.hop_sec, global_bpm, global_phase);
         let section_shift = detect_long_section_tempo_shift(&novelty, self.hop_sec, global_bpm);
         let has_monotonic_ramp = has_monotonic_tempo_ramp(&local_tempos);
 
-        let tempo_kind = if section_shift || has_monotonic_ramp {
+        let tempo_kind = if !global_grid_holds && (section_shift || has_monotonic_ramp) {
             TempoKind::Variable
         } else {
             TempoKind::Fixed
@@ -325,6 +327,57 @@ fn find_dominant_bpm(local_tempos: &[(usize, f64)]) -> f64 {
         }
     }
     best_bpm.clamp(BPM_MIN, BPM_MAX)
+}
+
+fn global_fixed_grid_holds_across_sections(
+    novelty: &[f64],
+    hop_sec: f64,
+    bpm: f64,
+    phase_sec: f64,
+) -> bool {
+    let n = novelty.len();
+    let period_sec = 60.0 / bpm.clamp(BPM_MIN, BPM_MAX);
+    let min_sec_frames = ((8.0 / hop_sec).round() as usize).max(320);
+    if n < min_sec_frames * 2 {
+        return true;
+    }
+    let sections = if n >= min_sec_frames * 3 { 3 } else { 2 };
+    let chunk_len = n / sections;
+    let mut evaluated = 0usize;
+    let mut matched = 0usize;
+
+    for s in 0..sections {
+        let lo = s * chunk_len;
+        let hi = if s + 1 == sections { n } else { lo + chunk_len };
+        let mut on_sum = 0.0;
+        let mut on_cnt = 0usize;
+        let mut all_sum = 0.0;
+        let mut all_cnt = 0usize;
+        for (idx, &val) in novelty[lo..hi].iter().enumerate() {
+            let t = ((lo + idx) as f64) * hop_sec;
+            let frac = ((t - phase_sec) / period_sec).rem_euclid(1.0);
+            if frac < 0.14 || frac > 0.86 {
+                on_sum += val;
+                on_cnt += 1;
+            }
+            all_sum += val;
+            all_cnt += 1;
+        }
+        let all_mean = all_sum / (all_cnt.max(1) as f64);
+        if all_mean < 0.015 {
+            continue;
+        }
+        evaluated += 1;
+        let on_mean = on_sum / (on_cnt.max(1) as f64);
+        if on_mean / all_mean >= 1.22 {
+            matched += 1;
+        }
+    }
+
+    if evaluated < 2 {
+        return true;
+    }
+    matched == evaluated
 }
 
 fn detect_long_section_tempo_shift(novelty: &[f64], hop_sec: f64, global_bpm: f64) -> bool {
