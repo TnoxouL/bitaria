@@ -93,6 +93,14 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [dynamicProviders, setDynamicProviders] = useState<AudioProviderStatus[]>([]);
   const [diskFeatures, setDiskFeatures] = useState<InstalledFeaturePackage[]>([]);
+  const [uninstalledIds, setUninstalledIds] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem("bitaria.plugins.uninstalled_builtin.v1");
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [reloadPrompt, setReloadPrompt] = useState<string | null>(null);
 
   const refreshExternalPlugins = useCallback(() => {
@@ -160,9 +168,11 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     const cards: UnifiedCard[] = [];
     const installedIds = new Set<string>();
 
+    const uninstalledSet = new Set(uninstalledIds);
+
     for (const p of mgr.slotPlugins.filter((s) => s.slot === "nowPlaying")) {
       installedIds.add(p.id);
-      if (p.id === "builtin.vinyl-editorial") continue;
+      if (p.id === "builtin.vinyl-editorial" || uninstalledSet.has(p.id)) continue;
       cards.push({
         id: p.id,
         name: p.name,
@@ -220,6 +230,12 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     }
 
     for (const p of mgr.featurePlugins) {
+      if (uninstalledSet.has(p.id)) continue;
+      if (p.id === "official.provider-netease" || p.id === "official.provider-qqmusic") {
+        const pid = p.id === "official.provider-netease" ? "netease" : "qqmusic";
+        const matched = dynamicProviders.find((d) => d.provider_id === pid);
+        if (matched && matched.installed === false) continue;
+      }
       if (
         p.id === "official.playback-enhancer" &&
         diskFeatures.length > 0 &&
@@ -296,7 +312,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
       });
     }
     return cards;
-  }, [mgr, activeNowPlayingId, catalog, dynamicProviders, diskFeatures]);
+  }, [mgr, activeNowPlayingId, catalog, dynamicProviders, diskFeatures, uninstalledIds]);
 
   const installedCount = useMemo(() => allCards.filter((c) => c.installed).length, [allCards]);
 
@@ -591,36 +607,61 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                   )}
 
                   <div className="flex items-center gap-1.5">
-                    {card.installed && card.cardKind === "external-feature" && (
+                    {card.installed && (
                       <button
                         type="button"
                         onClick={() => {
-                          mgr.toggleFeaturePlugin(card.id, false);
-                          void bitariaApi
-                            .uninstallFeaturePackage(card.id)
-                            .then((nextList) => {
-                              setDiskFeatures(nextList);
-                              onNotice(`已卸载外置功能插件「${card.name}」`);
-                            })
-                            .catch((err) => onNotice(`卸载功能插件失败：${String(err)}`));
-                        }}
-                        className={
-                          "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-rose-500/15 px-3 py-1.5 " +
-                          "text-xs text-rose-300 hover:bg-rose-500/25"
-                        }
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>卸载</span>
-                      </button>
-                    )}
-                    {card.installed && card.cardKind === "skin" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void mgr
-                            .uninstallDiskSkinPackage(card.id)
-                            .then(() => onNotice(`已卸载外置皮肤「${card.name}」`))
-                            .catch((err) => onNotice(`卸载皮肤失败：${String(err)}`));
+                          if (card.cardKind === "external-feature") {
+                            mgr.toggleFeaturePlugin(card.id, false);
+                            void bitariaApi
+                              .uninstallFeaturePackage(card.id)
+                              .then((nextList) => {
+                                setDiskFeatures(nextList);
+                                onNotice(`已卸载插件「${card.name}」`);
+                              })
+                              .catch((err) => onNotice(`卸载插件失败：${String(err)}`));
+                          } else if (card.cardKind === "skin") {
+                            void mgr
+                              .uninstallDiskSkinPackage(card.id)
+                              .then(() => onNotice(`已卸载皮肤「${card.name}」`))
+                              .catch((err) => onNotice(`卸载皮肤失败：${String(err)}`));
+                          } else if (
+                            card.cardKind === "external-provider" ||
+                            card.id === "official.provider-netease" ||
+                            card.id === "official.provider-qqmusic"
+                          ) {
+                            const pid =
+                              card.providerId ??
+                              (card.id === "official.provider-netease" ? "netease" : "qqmusic");
+                            mgr.toggleFeaturePlugin(card.id, false);
+                            void bitariaApi
+                              .uninstallProviderPackage(pid)
+                              .then((nextProviders) => {
+                                setDynamicProviders(nextProviders);
+                                window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+                                onNotice(`已卸载声源插件「${card.name}」`);
+                              })
+                              .catch((err) => onNotice(`卸载声源失败：${String(err)}`));
+                          } else {
+                            if (card.cardKind === "slot" && card.active) {
+                              mgr.setActiveSlotPlugin("nowPlaying", "builtin.vinyl-editorial");
+                            } else if (card.level === "L2" || card.level === "L3") {
+                              mgr.toggleFeaturePlugin(card.id, false);
+                            }
+                            setUninstalledIds((prev) => {
+                              const next = prev.includes(card.id) ? prev : [...prev, card.id];
+                              try {
+                                window.localStorage.setItem(
+                                  "bitaria.plugins.uninstalled_builtin.v1",
+                                  JSON.stringify(next),
+                                );
+                              } catch {
+                                void 0;
+                              }
+                              return next;
+                            });
+                            onNotice(`已卸载插件「${card.name}」`);
+                          }
                         }}
                         className={
                           "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-rose-500/15 px-3 py-1.5 " +
