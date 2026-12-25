@@ -84,6 +84,7 @@ export interface BitAriaPluginActions {
   setQuality: (tier: AudioQualityTier) => void;
   setShowAiQualities: (enabled: boolean) => void;
   cyclePlayMode: (nextMode: PlayMode) => void;
+  advancePlayMode?: () => void;
   toggleLike: (track: TrackSummary) => void;
   openComments: (track: TrackSummary) => void;
   addToPlaylist: (track: TrackSummary) => void;
@@ -106,6 +107,7 @@ export interface BitAriaPluginContextValue {
   likedIds: Set<string>;
   nowPlayingOpen: boolean;
   heartbeatActive?: boolean;
+  heartbeatAvailable?: boolean;
   actions: BitAriaPluginActions;
 }
 

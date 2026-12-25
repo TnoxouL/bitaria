@@ -66,6 +66,7 @@ interface HomeGalleryViewProps {
     tracks: TrackSummary[],
     startIndex: number,
     roamingMeta?: { mode: string; subMode: string | null; cacheKey: string },
+    playOptions?: { playAll?: boolean; isLikedContext?: boolean },
   ) => void;
   onNotice: (msg: string) => void;
 }
@@ -220,16 +221,19 @@ export function HomeGalleryView({
     }
   }
 
-  function handlePlayDeck(startIndex: number) {
+  function handlePlayDeck(startIndex: number, playAll = false) {
     if (tracks.length === 0) return;
     if (activeDeck === "roaming" || activeDeck === "radar") {
       const modeForMeta = activeDeck === "radar" ? "EXPLORE" : roamingMode;
       const subForMeta = activeDeck === "radar" ? null : roamingSubMode;
       const cacheKey = getCacheKey(activeDeck, roamingMode, roamingSubMode);
-      onPlayTracks(tracks, startIndex, { mode: modeForMeta, subMode: subForMeta, cacheKey });
+      onPlayTracks(tracks, startIndex, { mode: modeForMeta, subMode: subForMeta, cacheKey }, { playAll });
       return;
     }
-    onPlayTracks(tracks, startIndex);
+    onPlayTracks(tracks, startIndex, undefined, {
+      playAll,
+      isLikedContext: activeDeck === "liked",
+    });
   }
 
   async function handleTrashRoaming(track: TrackSummary) {
@@ -483,7 +487,7 @@ export function HomeGalleryView({
               {tracks.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => handlePlayDeck(0)}
+                  onClick={() => handlePlayDeck(0, true)}
                   className={
                     "flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs " +
                     "font-semibold text-zinc-950 transition hover:bg-zinc-200"

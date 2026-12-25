@@ -39,7 +39,12 @@ interface LibraryPanelProps {
   onToggleLike: (track: TrackSummary) => void;
   onDownloadTrack?: (track: TrackSummary) => void;
   onOpenComments: (target: CommentTarget) => void;
-  onPlayTracks: (tracks: TrackSummary[], startIndex: number) => void;
+  onPlayTracks: (
+    tracks: TrackSummary[],
+    startIndex: number,
+    roamingMeta?: { mode: string; subMode: string | null; cacheKey: string },
+    playOptions?: { playAll?: boolean; isLikedContext?: boolean },
+  ) => void;
   onEnqueueItem: (item: PlayableItem) => void;
   onAddToPlaylist: (track: TrackSummary) => void;
   onEditPlaylist: (playlist: PlaylistSummary) => void;
@@ -432,9 +437,22 @@ export function LibraryPanel(props: LibraryPanelProps) {
       </div>
     );
 
+  const isLikedPlaylistContext =
+    activePlaylist !== null &&
+    (activePlaylist.id === "bitaria:merged-liked" ||
+      activePlaylist.id === userPlaylists[0]?.id ||
+      (isOwnedPlaylist &&
+        (activePlaylist.title.includes("我喜欢") || activePlaylist.title.includes("喜欢的音乐"))));
+
   const renderPlayAllBtn = (label = "播放全部") =>
     tracks.length > 0 && (
-      <button type="button" onClick={() => onPlayTracks(tracks, 0)} className={CLS_PRIMARY_BTN}>
+      <button
+        type="button"
+        onClick={() =>
+          onPlayTracks(tracks, 0, undefined, { playAll: true, isLikedContext: isLikedPlaylistContext })
+        }
+        className={CLS_PRIMARY_BTN}
+      >
         <PlayIcon size={13} /><span>{label} ({tracks.length})</span>
       </button>
     );
@@ -743,7 +761,9 @@ export function LibraryPanel(props: LibraryPanelProps) {
               return (
                 <div
                   key={`${track.id}-${origIdx}`}
-                  onDoubleClick={() => onPlayTracks(tracks, origIdx)}
+                  onDoubleClick={() =>
+                    onPlayTracks(tracks, origIdx, undefined, { isLikedContext: isLikedPlaylistContext })
+                  }
                   className={
                     "group grid cursor-pointer grid-cols-[36px_minmax(0,1fr)_minmax(0,0.58fr)_84px] " +
                     "items-center gap-3 rounded-xl px-3 py-2 text-xs transition hover:bg-white/[0.08]"
@@ -751,7 +771,9 @@ export function LibraryPanel(props: LibraryPanelProps) {
                 >
                   <button
                     type="button"
-                    onClick={() => onPlayTracks(tracks, origIdx)}
+                    onClick={() =>
+                      onPlayTracks(tracks, origIdx, undefined, { isLikedContext: isLikedPlaylistContext })
+                    }
                     className="flex h-7 w-7 items-center justify-center rounded-full"
                   >
                     <span className="font-mono text-[11px] text-zinc-500 group-hover:hidden">

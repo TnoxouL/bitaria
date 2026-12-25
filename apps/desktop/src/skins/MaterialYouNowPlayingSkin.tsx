@@ -349,19 +349,34 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
         <div className="flex items-center justify-center gap-3">
           <button
             type="button"
-            onClick={() => actions.cyclePlayMode(nextPlayMode(settings.play_mode))}
-            className={`ba-btn flex h-9 w-9 items-center justify-center rounded-full ${pillCls}`}
+            onClick={() =>
+              actions.advancePlayMode
+                ? actions.advancePlayMode()
+                : actions.cyclePlayMode(nextPlayMode(settings.play_mode))
+            }
+            className={
+              "ba-btn flex h-9 w-9 items-center justify-center rounded-full " +
+              (ctx.heartbeatActive
+                ? "bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/40"
+                : pillCls)
+            }
             title={
-              settings.play_mode === "shuffle"
-                ? "随机播放"
-                : settings.play_mode === "repeat_one"
-                  ? "单曲循环"
-                  : settings.play_mode === "repeat_all"
-                    ? "列表循环"
-                    : "顺序播放"
+              ctx.heartbeatActive
+                ? "心动模式（下一首进入心动歌单 · 点击切回顺序播放）"
+                : settings.play_mode === "shuffle" && ctx.heartbeatAvailable
+                  ? "随机播放（点击切换心动模式）"
+                  : settings.play_mode === "shuffle"
+                    ? "随机播放"
+                    : settings.play_mode === "repeat_one"
+                      ? "单曲循环"
+                      : settings.play_mode === "repeat_all"
+                        ? "列表循环"
+                        : "顺序播放"
             }
           >
-            {settings.play_mode === "shuffle" ? (
+            {ctx.heartbeatActive ? (
+              <HeartPulse className="h-4 w-4" />
+            ) : settings.play_mode === "shuffle" ? (
               <Shuffle className="h-4 w-4" />
             ) : settings.play_mode === "repeat_one" ? (
               <Repeat1 className="h-4 w-4" />
@@ -403,15 +418,6 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
             title="下一首"
           >
             <SkipForward className="h-4 w-4" fill="currentColor" />
-          </button>
-          <button
-            type="button"
-            disabled={!providerTrack}
-            onClick={() => providerTrack && actions.startIntelligence(providerTrack)}
-            className={`ba-btn flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-30 ${pillCls}`}
-            title="心动模式"
-          >
-            <HeartPulse className="h-4 w-4" />
           </button>
         </div>
 

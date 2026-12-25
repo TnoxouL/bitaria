@@ -770,6 +770,37 @@ impl BitAriaCore {
         snap
     }
 
+    pub fn replace_upcoming_queue(&self, items: Vec<PlayableItem>) -> QueueSnapshot {
+        let mut guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(cur) = guard.current_index {
+            let keep_len = (cur + 1).min(guard.queue.len());
+            guard.queue.truncate(keep_len);
+            guard.queue.extend(items);
+        } else {
+            guard.queue = items;
+        }
+        guard.preloaded_index = None;
+        guard.preloaded_expires_at_ms = None;
+        guard.queue_generation = guard.queue_generation.wrapping_add(1);
+        if guard.settings.play_mode == PlayMode::Shuffle {
+            guard.shuffle_order = build_shuffle_order(guard.queue.len(), guard.current_index);
+        } else {
+            guard.shuffle_order.clear();
+        }
+        let snap = QueueSnapshot {
+            items: guard.queue.clone(),
+            current_index: guard.current_index,
+            play_mode: guard.settings.play_mode,
+        };
+        let cur = guard.current_index;
+        let len = guard.queue.len();
+        drop(guard);
+        let _ = self.inner.session.set_queue_context(cur, len);
+        let pos_ms = self.progress_snapshot().position_ms;
+        persist_playback_session_now(&self.inner.state, pos_ms);
+        snap
+    }
+
     pub fn play_item_now(&self, item: PlayableItem) -> Result<PlaybackProgressSnapshot, CoreError> {
         self.replace_queue_and_play(vec![item], 0)
     }

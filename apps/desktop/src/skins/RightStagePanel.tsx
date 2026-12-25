@@ -211,36 +211,18 @@ export function RightStagePanel({
           }
         >
           <div className="flex items-center gap-0.5">
-            {providerTrack && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => actions.startIntelligence(providerTrack)}
-                  className={
-                    "ba-btn flex h-7 w-7 cursor-pointer items-center justify-center rounded-full " +
-                    (ctx.heartbeatActive
-                      ? "bg-rose-500/20 text-rose-500 ring-1 ring-rose-500/40 " +
-                        "shadow-[0_0_12px_rgba(244,63,94,0.35)]"
-                      : `${ghostIconTone} hover:text-rose-500`)
-                  }
-                  title={ctx.heartbeatActive ? "心动模式已开启（点击退出）" : "开启心动模式"}
-                >
-                  <HeartPulse className="h-3.5 w-3.5" />
-                </button>
-                {anyCapability.comments && (
-                  <button
-                    type="button"
-                    onClick={() => actions.openComments(providerTrack)}
-                    className={
-                      `ba-btn flex h-7 w-7 cursor-pointer items-center justify-center ` +
-                      `rounded-full ${ghostIconTone}`
-                    }
-                    title="查看歌曲评论"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </>
+            {providerTrack && anyCapability.comments && (
+              <button
+                type="button"
+                onClick={() => actions.openComments(providerTrack)}
+                className={
+                  `ba-btn flex h-7 w-7 cursor-pointer items-center justify-center ` +
+                  `rounded-full ${ghostIconTone}`
+                }
+                title="查看歌曲评论"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+              </button>
             )}
             {anyCapability.listen_together && (
               <button
@@ -311,14 +293,29 @@ export function RightStagePanel({
         <div className="flex items-center justify-between px-1 pb-0.5">
           <button
             type="button"
-            onClick={() => actions.cyclePlayMode(nextPlayMode(settings.play_mode))}
-            className={
-              `ba-btn flex h-9 w-9 cursor-pointer items-center justify-center ` +
-              `rounded-full ${ghostIconTone}`
+            onClick={() =>
+              actions.advancePlayMode
+                ? actions.advancePlayMode()
+                : actions.cyclePlayMode(nextPlayMode(settings.play_mode))
             }
-            title={playModeTitle(settings.play_mode)}
+            className={
+              "ba-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-full " +
+              (ctx.heartbeatActive
+                ? "bg-rose-500/20 text-rose-500 ring-1 ring-rose-500/40 " +
+                  "shadow-[0_0_12px_rgba(244,63,94,0.35)]"
+                : ghostIconTone)
+            }
+            title={
+              ctx.heartbeatActive
+                ? "心动模式（下一首进入心动歌单 · 点击切回顺序播放）"
+                : settings.play_mode === "shuffle" && ctx.heartbeatAvailable
+                  ? "随机播放（点击切换心动模式）"
+                  : playModeTitle(settings.play_mode)
+            }
           >
-            {settings.play_mode === "shuffle" ? (
+            {ctx.heartbeatActive ? (
+              <HeartPulse className="h-4 w-4" />
+            ) : settings.play_mode === "shuffle" ? (
               <Shuffle className="h-4 w-4" />
             ) : settings.play_mode === "repeat_one" ? (
               <Repeat1 className="h-4 w-4" />

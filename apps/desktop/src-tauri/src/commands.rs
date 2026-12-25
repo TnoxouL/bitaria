@@ -293,6 +293,15 @@ pub async fn enqueue_item(
 }
 
 #[tauri::command]
+pub async fn replace_upcoming_queue(
+    state: State<'_, AppState>,
+    items: Vec<PlayableItem>,
+) -> Result<QueueSnapshot, String> {
+    let core = state.core.clone();
+    run_core(core, move |c| Ok(c.replace_upcoming_queue(items))).await
+}
+
+#[tauri::command]
 pub async fn play_local_file(
     state: State<'_, AppState>,
     path: String,

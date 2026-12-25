@@ -117,6 +117,8 @@ export const bitariaApi = {
   ): Promise<PlaybackProgressSnapshot> =>
     invoke("replace_queue_and_play", { items, startIndex }),
   enqueueItem: (item: PlayableItem): Promise<QueueSnapshot> => invoke("enqueue_item", { item }),
+  replaceUpcomingQueue: (items: PlayableItem[]): Promise<QueueSnapshot> =>
+    invoke("replace_upcoming_queue", { items }),
   playLocalFile: (path: string): Promise<PlaybackProgressSnapshot> =>
     invoke("play_local_file", { path }),
   pickLocalAudioFile: (): Promise<string | null> => invoke("pick_local_audio_file"),

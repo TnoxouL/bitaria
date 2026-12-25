@@ -296,6 +296,7 @@ pub fn run() {
             commands::get_lyric,
             commands::replace_queue_and_play,
             commands::enqueue_item,
+            commands::replace_upcoming_queue,
             commands::play_local_file,
             commands::pick_local_audio_file,
             commands::play_queue_index,

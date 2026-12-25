@@ -63,6 +63,7 @@ export function App() {
   const [searchKeywords, setSearchKeywords] = useState<string>("");
   const [nowPlayingOpen, setNowPlayingOpen] = useState<boolean>(false);
   const [heartbeatActive, setHeartbeatActive] = useState<boolean>(false);
+  const [playingLikedContext, setPlayingLikedContext] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [desktopLyricsVisible, setDesktopLyricsVisible] = useState<boolean>(false);
   const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
@@ -505,27 +506,37 @@ export function App() {
   }
 
   const handlePlayTracks = useCallback(
-    (tracks: TrackSummary[], startIndex: number, roamingMeta?: RoamingSession) => {
+    (
+      tracks: TrackSummary[],
+      startIndex: number,
+      roamingMeta?: RoamingSession,
+      playOptions?: { playAll?: boolean; isLikedContext?: boolean },
+    ) => {
       setHeartbeatActive(false);
+      setPlayingLikedContext(Boolean(playOptions?.isLikedContext));
       roamingSessionRef.current = roamingMeta ?? null;
+      const effectiveStart =
+        playOptions?.playAll && settings.play_mode === "shuffle" && tracks.length > 1
+          ? Math.floor(Math.random() * tracks.length)
+          : startIndex;
       const items: PlayableItem[] = tracks.map((track) => ({
         source_type: "provider_track",
         track,
       }));
-      setQueue((prev) => ({ ...prev, items, current_index: startIndex }));
+      setQueue((prev) => ({ ...prev, items, current_index: effectiveStart }));
       setStatusMessage(null);
       void bitariaApi
-        .replaceQueueAndPlay(items, startIndex)
+        .replaceQueueAndPlay(items, effectiveStart)
         .then((snap) => {
           setProgress(snap);
-          loadLyricForItem(items[startIndex] ?? null);
-          if (roamingMeta && startIndex >= items.length - 2) {
-            maybeExtendRoaming(startIndex);
+          loadLyricForItem(items[effectiveStart] ?? null);
+          if (roamingMeta && effectiveStart >= items.length - 2) {
+            maybeExtendRoaming(effectiveStart);
           }
         })
         .catch((err: unknown) => setStatusMessage(`起播失败: ${String(err)}`));
     },
-    [loadLyricForItem, maybeExtendRoaming],
+    [loadLyricForItem, maybeExtendRoaming, settings.play_mode],
   );
 
   function handlePlayPlaylistDirect(playlist: PlaylistSummary) {
@@ -536,7 +547,9 @@ export function App() {
           setStatusMessage(`歌单「${playlist.title}」暂无可播放曲目`);
           return;
         }
-        handlePlayTracks(detail.tracks, 0);
+        const isLikedContext =
+          playlist.id === "bitaria:merged-liked" || playlist.id === userPlaylists[0]?.id;
+        handlePlayTracks(detail.tracks, 0, undefined, { playAll: true, isLikedContext });
       })
       .catch((err: unknown) => setStatusMessage(`播放歌单失败: ${String(err)}`));
   }
@@ -647,6 +660,7 @@ export function App() {
     updateToggle(bitariaApi.setGlobalMediaKeysEnabled(enabled), "已启用全局媒体快捷键", "已禁用全局媒体快捷键", "更新快捷键设置", enabled);
 
   function handleCyclePlayMode(nextMode: PlayMode) {
+    setHeartbeatActive(false);
     void bitariaApi
       .setPlayMode(nextMode)
       .then((next) => {
@@ -654,6 +668,53 @@ export function App() {
         setQueue((prev) => ({ ...prev, play_mode: next.play_mode }));
       })
       .catch((err: unknown) => setStatusMessage(`切换播放模式失败: ${String(err)}`));
+  }
+
+  const heartbeatAvailable = playingLikedContext && userPlaylists.length > 0;
+
+  function handleAdvancePlayMode() {
+    if (heartbeatActive) {
+      handleCyclePlayMode("sequential");
+      setStatusMessage("已切回顺序播放");
+      return;
+    }
+    const modeOrder: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
+    if (settings.play_mode === "shuffle" && heartbeatAvailable) {
+      const likedPlaylist = userPlaylists[0];
+      const cur = progress.current_item;
+      const seedId = cur?.source_type === "provider_track" ? cur.track.id : "";
+      if (likedPlaylist !== undefined) {
+        setHeartbeatActive(true);
+        void bitariaApi
+          .setPlayMode("sequential")
+          .then((next) => {
+            setSettings(next);
+            setQueue((prev) => ({ ...prev, play_mode: next.play_mode }));
+          })
+          .catch(() => {});
+        void fetchIntelligenceTracks(likedPlaylist.id, seedId)
+          .then(async (list) => {
+            const upcoming: PlayableItem[] = list
+              .filter((t) => t.id !== seedId)
+              .map((track) => ({ source_type: "provider_track", track }));
+            if (upcoming.length === 0) {
+              setHeartbeatActive(false);
+              setStatusMessage("心动模式未返回可用推荐曲目");
+              return;
+            }
+            const nextQueue = await bitariaApi.replaceUpcomingQueue(upcoming);
+            setQueue(nextQueue);
+            setStatusMessage(`心动模式已就绪，下一首起播心动歌单 (${upcoming.length} 首)`);
+          })
+          .catch((err: unknown) => {
+            setHeartbeatActive(false);
+            setStatusMessage(`开启心动模式失败: ${String(err)}`);
+          });
+        return;
+      }
+    }
+    const idx = modeOrder.indexOf(settings.play_mode);
+    handleCyclePlayMode(modeOrder[(idx + 1) % modeOrder.length]);
   }
 
   async function runLocalOp(
@@ -683,7 +744,7 @@ export function App() {
 
   const pluginContextValue: BitAriaPluginContextValue = {
     progress, queue, settings, lyric, availableQualities, localTrackMap, likedIds, nowPlayingOpen,
-    heartbeatActive,
+    heartbeatActive, heartbeatAvailable,
     actions: {
       togglePlay: () => {
         if (progress.phase.state === "playing") runTransport(bitariaApi.pausePlayback(), "暂停播放");
@@ -699,6 +760,7 @@ export function App() {
       setQuality: handleQualityChange,
       setShowAiQualities: handleShowAiQualitiesChange,
       cyclePlayMode: handleCyclePlayMode,
+      advancePlayMode: handleAdvancePlayMode,
       toggleLike: handleToggleLike,
       openComments: (track) => handleOpenComments({
         resourceType: track.is_podcast ? "podcast" : "track", resourceId: track.id, title: track.title,

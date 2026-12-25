@@ -354,20 +354,6 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                 >
                   <button
                     type="button"
-                    onClick={() => actions.startIntelligence(providerTrack)}
-                    className={
-                      "ba-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-full " +
-                      (ctx.heartbeatActive
-                        ? "bg-rose-500/20 text-rose-500 ring-1 ring-rose-500/40 " +
-                          "shadow-[0_0_14px_rgba(244,63,94,0.35)]"
-                        : `${ghostIconTone} hover:text-rose-500`)
-                    }
-                    title={ctx.heartbeatActive ? "心动模式已开启（点击退出）" : "开启心动模式"}
-                  >
-                    <HeartPulse className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => actions.openComments(providerTrack)}
                     className={
                       `ba-btn flex h-9 w-9 cursor-pointer items-center justify-center ` +
@@ -400,22 +386,35 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
               <div className="mt-5 flex items-center justify-between px-2">
                 <button
                   type="button"
-                  onClick={() => actions.cyclePlayMode(nextPlayMode(settings.play_mode))}
+                  onClick={() =>
+                    actions.advancePlayMode
+                      ? actions.advancePlayMode()
+                      : actions.cyclePlayMode(nextPlayMode(settings.play_mode))
+                  }
                   className={
-                    `ba-btn flex h-10 w-10 cursor-pointer items-center justify-center ` +
-                    `rounded-full ${ghostIconTone}`
+                    "ba-btn flex h-10 w-10 cursor-pointer items-center justify-center rounded-full " +
+                    (ctx.heartbeatActive
+                      ? "bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/40 " +
+                        "shadow-[0_0_14px_rgba(244,63,94,0.35)]"
+                      : ghostIconTone)
                   }
                   title={
-                    settings.play_mode === "shuffle"
-                      ? "随机播放"
-                      : settings.play_mode === "repeat_one"
-                        ? "单曲循环"
-                        : settings.play_mode === "repeat_all"
-                          ? "列表循环"
-                          : "顺序播放"
+                    ctx.heartbeatActive
+                      ? "心动模式（下一首进入心动歌单 · 点击切回顺序播放）"
+                      : settings.play_mode === "shuffle" && ctx.heartbeatAvailable
+                        ? "随机播放（点击切换心动模式）"
+                        : settings.play_mode === "shuffle"
+                          ? "随机播放"
+                          : settings.play_mode === "repeat_one"
+                            ? "单曲循环"
+                            : settings.play_mode === "repeat_all"
+                              ? "列表循环"
+                              : "顺序播放"
                   }
                 >
-                  {settings.play_mode === "shuffle" ? (
+                  {ctx.heartbeatActive ? (
+                    <HeartPulse className="h-4 w-4" />
+                  ) : settings.play_mode === "shuffle" ? (
                     <Shuffle className="h-4 w-4" />
                   ) : settings.play_mode === "repeat_one" ? (
                     <Repeat1 className="h-4 w-4" />
