@@ -240,16 +240,24 @@ impl BeatGridAnalyzer {
             };
         }
 
+        let mode_bpm = find_dominant_bpm(&local_tempos);
+        let inlier_count = local_tempos
+            .iter()
+            .filter(|&&(_, b)| is_tempo_consistent(b, mode_bpm, 3.2))
+            .count();
+        let inlier_ratio = (inlier_count as f64) / (local_tempos.len().max(1) as f64);
+
         let mut sorted_bpms: Vec<f64> = local_tempos.iter().map(|&(_, b)| b).collect();
         sorted_bpms.sort_by(|a, b| a.total_cmp(b));
-        let median_bpm = sorted_bpms[sorted_bpms.len() / 2];
         let min_bpm = sorted_bpms[0];
         let max_bpm = sorted_bpms[sorted_bpms.len() - 1];
-        let p10 = sorted_bpms[(sorted_bpms.len() * 10) / 100];
-        let p90 = sorted_bpms[((sorted_bpms.len() - 1) * 90) / 100];
-        let spread = p90 - p10;
+        let has_sustained_shift = has_sustained_tempo_shift(&local_tempos, mode_bpm);
+        let has_monotonic_ramp = has_monotonic_tempo_ramp(&local_tempos);
 
-        let tempo_kind = if sorted_bpms.len() >= 2 && spread > 4.2 {
+        let tempo_kind = if local_tempos.len() >= 3
+            && inlier_ratio < 0.68
+            && (has_sustained_shift || has_monotonic_ramp)
+        {
             TempoKind::Variable
         } else {
             TempoKind::Fixed
@@ -263,15 +271,15 @@ impl BeatGridAnalyzer {
         let (final_bpm, beat_times_ms) = match tempo_kind {
             TempoKind::Fixed => {
                 let (refined_bpm, phase_sec) =
-                    fit_fixed_beat_grid(&novelty, self.hop_sec, median_bpm);
+                    fit_fixed_beat_grid(&novelty, self.hop_sec, mode_bpm);
                 let beats = build_fixed_beats_ms(refined_bpm, phase_sec, total_ms);
                 (refined_bpm, beats)
             }
             TempoKind::Variable => {
                 let mut beats =
-                    solve_variable_dp_beats(&novelty, self.hop_sec, &local_tempos, median_bpm);
+                    solve_variable_dp_beats(&novelty, self.hop_sec, &local_tempos, mode_bpm);
                 if !is_complete && !beats.is_empty() {
-                    let last_bpm = local_tempos.last().map(|&(_, b)| b).unwrap_or(median_bpm);
+                    let last_bpm = local_tempos.last().map(|&(_, b)| b).unwrap_or(mode_bpm);
                     let period_ms = (60_000.0 / last_bpm).max(250.0);
                     let mut cur = *beats.last().unwrap() as f64 + period_ms;
                     while cur <= total_ms as f64 {
@@ -279,7 +287,7 @@ impl BeatGridAnalyzer {
                         cur += period_ms;
                     }
                 }
-                (median_bpm, beats)
+                (mode_bpm, beats)
             }
         };
 
@@ -294,6 +302,86 @@ impl BeatGridAnalyzer {
             beat_times_ms,
         }
     }
+}
+
+fn is_tempo_consistent(bpm: f64, reference: f64, tol: f64) -> bool {
+    (bpm - reference).abs() <= tol
+        || (bpm * 2.0 - reference).abs() <= tol * 1.5
+        || (bpm * 0.5 - reference).abs() <= tol * 1.5
+}
+
+fn find_dominant_bpm(local_tempos: &[(usize, f64)]) -> f64 {
+    let mut best_bpm = local_tempos[0].1;
+    let mut best_weight = -1.0_f64;
+    for &(_, cand) in local_tempos {
+        let mut w = 0.0;
+        let mut weighted_sum = 0.0;
+        for &(_, other) in local_tempos {
+            let diff = (other - cand).abs();
+            if diff <= 3.0 {
+                let k = (-0.5 * (diff / 1.5).powi(2)).exp();
+                w += k;
+                weighted_sum += k * other;
+            } else if (other * 2.0 - cand).abs() <= 4.0 || (other * 0.5 - cand).abs() <= 4.0 {
+                w += 0.45;
+                weighted_sum += 0.45 * cand;
+            }
+        }
+        if w > best_weight {
+            best_weight = w;
+            best_bpm = weighted_sum / w.max(1e-6);
+        }
+    }
+    best_bpm.clamp(BPM_MIN, BPM_MAX)
+}
+
+fn has_sustained_tempo_shift(local_tempos: &[(usize, f64)], mode_bpm: f64) -> bool {
+    let mut run = 0usize;
+    let mut prev_outlier: Option<f64> = None;
+    for &(_, b) in local_tempos {
+        if !is_tempo_consistent(b, mode_bpm, 5.0) {
+            if let Some(prev) = prev_outlier
+                && (b - prev).abs() <= 6.0
+            {
+                run += 1;
+            } else {
+                run = 1;
+            }
+            prev_outlier = Some(b);
+            if run >= 2 {
+                return true;
+            }
+        } else {
+            run = 0;
+            prev_outlier = None;
+        }
+    }
+    false
+}
+
+fn has_monotonic_tempo_ramp(local_tempos: &[(usize, f64)]) -> bool {
+    if local_tempos.len() < 4 {
+        return false;
+    }
+    let n = local_tempos.len() as f64;
+    let mean_x = (n - 1.0) * 0.5;
+    let mean_y = local_tempos.iter().map(|&(_, b)| b).sum::<f64>() / n;
+    let mut num = 0.0;
+    let mut den_x = 0.0;
+    let mut den_y = 0.0;
+    for (i, &(_, b)) in local_tempos.iter().enumerate() {
+        let dx = (i as f64) - mean_x;
+        let dy = b - mean_y;
+        num += dx * dy;
+        den_x += dx * dx;
+        den_y += dy * dy;
+    }
+    if den_x < 1e-6 || den_y < 1e-6 {
+        return false;
+    }
+    let corr = (num / (den_x * den_y).sqrt()).abs();
+    let span = (local_tempos[local_tempos.len() - 1].1 - local_tempos[0].1).abs();
+    corr > 0.72 && span > 10.0
 }
 
 fn normalize_odf(odf: &[f32], hop_sec: f64) -> Vec<f64> {
@@ -675,6 +763,24 @@ mod tests {
             (early_avg - 100.0).abs() <= 4.0 && (late_avg - 142.0).abs() <= 6.0,
             "expected ~100 -> ~142 BPM, got early={early_avg} late={late_avg}"
         );
+    }
+
+    #[test]
+    fn fixed_tempo_with_halftime_bridge_stays_fixed() {
+        let sr = 44_100;
+        let pcm = synth_track(
+            sr,
+            |t| if (14.0..20.0).contains(&t) { 64.0 } else { 128.0 },
+            |_| false,
+            34.0,
+        );
+        let mut analyzer = BeatGridAnalyzer::new();
+        for chunk in pcm.chunks(2_048) {
+            analyzer.push_interleaved_i32(chunk, sr);
+        }
+        let grid = analyzer.solve("test:halftime_bridge", true, Some(34_000));
+        assert_eq!(grid.tempo_kind, TempoKind::Fixed);
+        assert!((grid.bpm - 128.0).abs() <= 0.6, "got bpm={}", grid.bpm);
     }
 
     #[test]
