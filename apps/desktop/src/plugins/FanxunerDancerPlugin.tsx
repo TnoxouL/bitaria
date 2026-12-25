@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { bitariaApi } from "../api";
 import type { AudioSpectrumFrame } from "../types";
 import {
@@ -8,7 +8,11 @@ import {
   type DancerPose,
   type DancerSensitivity,
 } from "./fanxunerBeatEngine";
+import { usePluginManager } from "./registry";
 import type { FeaturePluginRuntimeProps } from "./sdk";
+
+const PLUGIN_ID = "community.fanxuner-dancer";
+const POS_STORAGE_KEY = "bitaria.fanxuner.customPos.v1";
 
 const SIZE_MAP: Record<string, number> = {
   sm: 144,
@@ -16,22 +20,80 @@ const SIZE_MAP: Record<string, number> = {
   lg: 236,
 };
 
-function resolvePositionClass(pos: string): string {
-  switch (pos) {
-    case "bottom-left":
-      return "bottom-20 left-6";
-    case "bottom-center":
-      return "bottom-20 left-1/2 -translate-x-1/2";
-    default:
-      return "bottom-20 right-6";
+interface CustomPos {
+  xRatio: number;
+  yRatio: number;
+}
+
+interface MenuState {
+  x: number;
+  y: number;
+  bpm: number;
+  tempoChanging: boolean;
+  vocalActive: boolean;
+}
+
+function loadCustomPos(): CustomPos | null {
+  try {
+    const raw = window.localStorage.getItem(POS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CustomPos>;
+    if (typeof parsed.xRatio === "number" && typeof parsed.yRatio === "number") {
+      return {
+        xRatio: Math.min(1, Math.max(0, parsed.xRatio)),
+        yRatio: Math.min(1, Math.max(0, parsed.yRatio)),
+      };
+    }
+  } catch {
+    void 0;
+  }
+  return null;
+}
+
+function saveCustomPos(pos: CustomPos | null) {
+  try {
+    if (!pos) {
+      window.localStorage.removeItem(POS_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(pos));
+    }
+  } catch {
+    void 0;
   }
 }
 
-export function FanxunerDancerRuntime({ ctx, settings }: FeaturePluginRuntimeProps) {
+function defaultPixelCoords(pos: string, sizePx: number): { x: number; y: number } {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const y = Math.max(16, h - sizePx - 80);
+  if (pos === "bottom-left") return { x: 24, y };
+  if (pos === "bottom-center") return { x: Math.max(16, (w - sizePx) / 2), y };
+  return { x: Math.max(16, w - sizePx - 24), y };
+}
+
+function clampCoords(x: number, y: number, sizePx: number): { x: number; y: number } {
+  const maxX = Math.max(8, window.innerWidth - sizePx - 8);
+  const maxY = Math.max(8, window.innerHeight - sizePx - 8);
+  return {
+    x: Math.min(maxX, Math.max(8, x)),
+    y: Math.min(maxY, Math.max(8, y)),
+  };
+}
+
+export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRuntimeProps) {
+  const mgr = usePluginManager();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<FanxunerBeatEngine>(new FanxunerBeatEngine());
   const imagesRef = useRef<Partial<Record<DancerPose, HTMLImageElement>>>({});
   const latestSpectrumRef = useRef<AudioSpectrumFrame | null>(null);
+  const liveTelemetryRef = useRef({ bpm: 120, tempoChanging: false, vocalActive: false });
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  }>({ active: false, startX: 0, startY: 0, originX: 0, originY: 0 });
 
   const visible = ctx.nowPlayingOpen;
   const isPlaying = ctx.progress.phase.state === "playing";
@@ -50,7 +112,33 @@ export function FanxunerDancerRuntime({ ctx, settings }: FeaturePluginRuntimePro
   ) as DancerSensitivity;
   const position = typeof settings.position === "string" ? settings.position : "bottom-right";
   const sizeKey = typeof settings.size === "string" ? settings.size : "md";
+  const flipped = settings.flipX === true;
   const sizePx = SIZE_MAP[sizeKey] ?? 188;
+
+  const [customPos, setCustomPos] = useState<CustomPos | null>(loadCustomPos);
+  const [dragging, setDragging] = useState(false);
+  const [viewportTick, setViewportTick] = useState(0);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+
+  useEffect(() => {
+    const onResize = () => setViewportTick((v) => v + 1);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onClose = () => setMenu(null);
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setMenu(null);
+    };
+    window.addEventListener("pointerdown", onClose);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onClose);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
 
   useEffect(() => {
     engineRef.current.reset();
@@ -91,7 +179,7 @@ export function FanxunerDancerRuntime({ ctx, settings }: FeaturePluginRuntimePro
         void 0;
       }
       if (alive) {
-        timerId = window.setTimeout(() => void poll(), 30);
+        timerId = window.setTimeout(() => void poll(), 24);
       }
     };
     void poll();
@@ -127,6 +215,11 @@ export function FanxunerDancerRuntime({ ctx, settings }: FeaturePluginRuntimePro
             motionMode,
             sensitivity,
           );
+          liveTelemetryRef.current = {
+            bpm: out.bpm,
+            tempoChanging: out.tempoChanging,
+            vocalActive: out.vocalActive,
+          };
           const spec = FANXUNER_SPRITES[out.pose];
           const sprite = imagesRef.current[out.pose] ?? imagesRef.current.closed;
 
@@ -143,7 +236,7 @@ export function FanxunerDancerRuntime({ ctx, settings }: FeaturePluginRuntimePro
 
             ctx2d.save();
             ctx2d.translate(targetPx / 2, targetPx);
-            ctx2d.scale(stretchX, squashY);
+            ctx2d.scale(flipped ? -stretchX : stretchX, squashY);
             ctx2d.imageSmoothingEnabled = true;
             ctx2d.imageSmoothingQuality = "high";
             ctx2d.drawImage(
@@ -167,19 +260,250 @@ export function FanxunerDancerRuntime({ ctx, settings }: FeaturePluginRuntimePro
 
     rafId = window.requestAnimationFrame(render);
     return () => window.cancelAnimationFrame(rafId);
-  }, [visible, isPlaying, motionMode, sensitivity, sizePx]);
+  }, [visible, isPlaying, motionMode, sensitivity, sizePx, flipped]);
 
   if (!visible) return null;
 
+  void viewportTick;
+  const resolvedCoords = customPos
+    ? clampCoords(
+        customPos.xRatio * Math.max(1, window.innerWidth - sizePx),
+        customPos.yRatio * Math.max(1, window.innerHeight - sizePx),
+        sizePx,
+      )
+    : clampCoords(
+        defaultPixelCoords(position, sizePx).x,
+        defaultPixelCoords(position, sizePx).y,
+        sizePx,
+      );
+
+  const handlePointerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    setMenu(null);
+    dragRef.current = {
+      active: true,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      originX: resolvedCoords.x,
+      originY: resolvedCoords.y,
+    };
+    setDragging(true);
+
+    const onMove = (moveEv: PointerEvent) => {
+      if (!dragRef.current.active) return;
+      const dx = moveEv.clientX - dragRef.current.startX;
+      const dy = moveEv.clientY - dragRef.current.startY;
+      const clamped = clampCoords(
+        dragRef.current.originX + dx,
+        dragRef.current.originY + dy,
+        sizePx,
+      );
+      const next: CustomPos = {
+        xRatio: clamped.x / Math.max(1, window.innerWidth - sizePx),
+        yRatio: clamped.y / Math.max(1, window.innerHeight - sizePx),
+      };
+      setCustomPos(next);
+    };
+
+    const onUp = (upEv: PointerEvent) => {
+      if (!dragRef.current.active) return;
+      dragRef.current.active = false;
+      setDragging(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      const dx = upEv.clientX - dragRef.current.startX;
+      const dy = upEv.clientY - dragRef.current.startY;
+      const clamped = clampCoords(
+        dragRef.current.originX + dx,
+        dragRef.current.originY + dy,
+        sizePx,
+      );
+      const next: CustomPos = {
+        xRatio: clamped.x / Math.max(1, window.innerWidth - sizePx),
+        yRatio: clamped.y / Math.max(1, window.innerHeight - sizePx),
+      };
+      setCustomPos(next);
+      saveCustomPos(next);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const handleContextMenu = (ev: React.MouseEvent<HTMLDivElement>) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const menuW = 228;
+    const menuH = 310;
+    const x = Math.min(window.innerWidth - menuW - 12, Math.max(12, ev.clientX));
+    const y = Math.min(window.innerHeight - menuH - 12, Math.max(12, ev.clientY));
+    const tel = liveTelemetryRef.current;
+    setMenu({
+      x,
+      y,
+      bpm: tel.bpm,
+      tempoChanging: tel.tempoChanging,
+      vocalActive: tel.vocalActive,
+    });
+  };
+
+  const setSetting = (key: string, val: unknown) => {
+    mgr.updatePluginSetting(PLUGIN_ID, key, val);
+    setMenu(null);
+  };
+
+  const modeItems: Array<{ value: DancerMotionMode; label: string }> = [
+    { value: "auto", label: "智能律动" },
+    { value: "lipsync", label: "柔和跟唱" },
+    { value: "excited", label: "兴奋蹦" },
+    { value: "hype", label: "举拳狂欢" },
+  ];
+
+  const sizeItems: Array<{ value: string; label: string }> = [
+    { value: "sm", label: "小" },
+    { value: "md", label: "中" },
+    { value: "lg", label: "大" },
+  ];
+
+  const sensItems: Array<{ value: DancerSensitivity; label: string }> = [
+    { value: "chill", label: "柔和" },
+    { value: "normal", label: "标准" },
+    { value: "high", label: "高敏" },
+  ];
+
   return (
-    <div
-      className={`pointer-events-none fixed z-[45] select-none ${resolvePositionClass(position)}`}
-      style={{ width: sizePx, height: sizePx }}
-    >
-      <canvas
-        ref={canvasRef}
-        className="h-full w-full drop-shadow-[0_12px_24px_rgba(0,0,0,0.45)]"
-      />
-    </div>
+    <>
+      <div
+        onPointerDown={handlePointerDown}
+        onContextMenu={handleContextMenu}
+        title="左键拖动挪动位置，右键打开律动控制菜单"
+        className={`fixed z-[45] select-none ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
+        style={{
+          left: resolvedCoords.x,
+          top: resolvedCoords.y,
+          width: sizePx,
+          height: sizePx,
+        }}
+      >
+        <canvas
+          ref={canvasRef}
+          className="h-full w-full drop-shadow-[0_12px_24px_rgba(0,0,0,0.45)]"
+        />
+      </div>
+
+      {menu && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+          className={
+            "fixed z-[80] w-[228px] rounded-xl border border-white/15 bg-zinc-950/90 " +
+            "p-2 text-xs text-zinc-200 shadow-2xl backdrop-blur-xl"
+          }
+          style={{ left: menu.x, top: menu.y }}
+        >
+          <div className="mb-2 flex items-center justify-between border-b border-white/10 px-2 pb-1.5">
+            <span className="font-semibold text-white">梵醺儿律动控制</span>
+            <span className="text-[11px] text-zinc-400">
+              {menu.bpm} BPM · {menu.tempoChanging ? "变速" : "锁拍"}
+            </span>
+          </div>
+
+          <div className="mb-1 px-2 text-[10px] font-medium text-zinc-400">动作模式</div>
+          <div className="mb-2 grid grid-cols-2 gap-1 px-1">
+            {modeItems.map((it) => (
+              <button
+                key={it.value}
+                type="button"
+                onClick={() => setSetting("motionMode", it.value)}
+                className={
+                  "rounded-md px-2 py-1 text-left transition-colors " +
+                  (motionMode === it.value
+                    ? "bg-[var(--ba-accent)] text-white"
+                    : "text-zinc-300 hover:bg-white/10")
+                }
+              >
+                {it.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mb-1 px-2 text-[10px] font-medium text-zinc-400">角色尺寸</div>
+          <div className="mb-2 grid grid-cols-3 gap-1 px-1">
+            {sizeItems.map((it) => (
+              <button
+                key={it.value}
+                type="button"
+                onClick={() => setSetting("size", it.value)}
+                className={
+                  "rounded-md py-1 text-center transition-colors " +
+                  (sizeKey === it.value
+                    ? "bg-[var(--ba-accent)] text-white"
+                    : "text-zinc-300 hover:bg-white/10")
+                }
+              >
+                {it.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mb-1 px-2 text-[10px] font-medium text-zinc-400">节拍灵敏度</div>
+          <div className="mb-2 grid grid-cols-3 gap-1 px-1">
+            {sensItems.map((it) => (
+              <button
+                key={it.value}
+                type="button"
+                onClick={() => setSetting("sensitivity", it.value)}
+                className={
+                  "rounded-md py-1 text-center transition-colors " +
+                  (sensitivity === it.value
+                    ? "bg-[var(--ba-accent)] text-white"
+                    : "text-zinc-300 hover:bg-white/10")
+                }
+              >
+                {it.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-0.5 border-t border-white/10 pt-1.5">
+            <button
+              type="button"
+              onClick={() => setSetting("flipX", !flipped)}
+              className="flex w-full items-center justify-between rounded-md px-2 py-1.5 hover:bg-white/10"
+            >
+              <span>水平镜像翻转</span>
+              <span className="text-[11px] text-zinc-400">{flipped ? "已翻转" : "默认"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCustomPos(null);
+                saveCustomPos(null);
+                setMenu(null);
+              }}
+              className="flex w-full items-center justify-between rounded-md px-2 py-1.5 hover:bg-white/10"
+            >
+              <span>重置默认位置</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenu(null);
+                mgr.toggleFeaturePlugin(PLUGIN_ID, false);
+                notify("已隐藏梵醺儿挂件，可在「插件与商店」随时重新开启");
+              }}
+              className={
+                "flex w-full items-center justify-between rounded-md px-2 py-1.5 " +
+                "text-rose-300 hover:bg-rose-500/15"
+              }
+            >
+              <span>隐藏挂件</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

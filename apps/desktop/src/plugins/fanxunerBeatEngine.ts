@@ -48,40 +48,50 @@ export interface DancerStepOutput {
   frameIndex: number;
   beatPulse: number;
   bpm: number;
+  confidence: number;
+  tempoChanging: boolean;
   vocalActive: boolean;
   idleBreath: number;
 }
 
+function wrappedPhaseError(target: number, current: number): number {
+  let err = target - current;
+  while (err > 0.5) err -= 1.0;
+  while (err < -0.5) err += 1.0;
+  return err;
+}
+
 export class FanxunerBeatEngine {
-  private prevLow = 0;
-  private avgFlux = 0.04;
-  private avgEnergy = 0.12;
-  private avgVocal = 0.08;
-  private lastBeatTimeSec = -10;
-  private intervals: number[] = [];
-  private beatPeriodSec = 0.48;
-  private beatPhase = 0;
+  private lastFrameSeq = -1;
+  private displayPhase = 0;
+  private smoothedBpm = 120;
+  private targetBeatPhase = 0;
+  private targetConfidence = 0;
+  private tempoChanging = false;
   private beatPulse = 0;
   private elapsedSec = 0;
   private vocalHoldSec = 0;
   private vocalActive = false;
+  private energySmooth = 0;
+  private vocalSmooth = 0;
   private currentAutoTier: "base" | "excited" | "hype" = "base";
   private tierHoldSec = 0;
   private hypeChargeSec = 0;
   private excitedChargeSec = 0;
 
   public reset() {
-    this.prevLow = 0;
-    this.avgFlux = 0.04;
-    this.avgEnergy = 0.12;
-    this.avgVocal = 0.08;
-    this.lastBeatTimeSec = -10;
-    this.intervals = [];
-    this.beatPeriodSec = 0.48;
-    this.beatPhase = 0;
+    this.lastFrameSeq = -1;
+    this.displayPhase = 0;
+    this.smoothedBpm = 120;
+    this.targetBeatPhase = 0;
+    this.targetConfidence = 0;
+    this.tempoChanging = false;
     this.beatPulse = 0;
+    this.elapsedSec = 0;
     this.vocalHoldSec = 0;
     this.vocalActive = false;
+    this.energySmooth = 0;
+    this.vocalSmooth = 0;
     this.currentAutoTier = "base";
     this.tierHoldSec = 0;
     this.hypeChargeSec = 0;
@@ -98,8 +108,8 @@ export class FanxunerBeatEngine {
     const dt = Math.min(0.05, Math.max(0.001, dtSec));
     this.elapsedSec += dt;
 
-    if (!isPlaying || !frame || !frame.active || frame.bands.length < 32) {
-      this.beatPulse = Math.max(0, this.beatPulse - dt * 4.0);
+    if (!isPlaying || !frame || !frame.active) {
+      this.beatPulse = Math.max(0, this.beatPulse - dt * 4.5);
       this.vocalActive = false;
       this.vocalHoldSec = 0;
       const idleBreath = Math.sin(this.elapsedSec * 2.2) * 0.5 + 0.5;
@@ -107,73 +117,49 @@ export class FanxunerBeatEngine {
         pose: mode === "excited" ? "excited" : mode === "hype" ? "hype" : "closed",
         frameIndex: 0,
         beatPulse: 0,
-        bpm: Math.round(60 / this.beatPeriodSec),
+        bpm: Math.round(this.smoothedBpm),
+        confidence: 0,
+        tempoChanging: false,
         vocalActive: false,
         idleBreath,
       };
     }
 
-    const bands = frame.bands;
-    let lowSum = 0;
-    const lowCount = Math.min(14, bands.length);
-    for (let i = 0; i < lowCount; i += 1) lowSum += bands[i];
-    const low = lowSum / lowCount;
-
-    let vocalSum = 0;
-    const vocalStart = Math.min(18, bands.length - 1);
-    const vocalEnd = Math.min(58, bands.length);
-    for (let i = vocalStart; i < vocalEnd; i += 1) vocalSum += bands[i];
-    const vocal = vocalSum / Math.max(1, vocalEnd - vocalStart);
-
-    let totalSum = 0;
-    for (let i = 0; i < bands.length; i += 1) totalSum += bands[i];
-    const energy = totalSum / bands.length;
-
-    const sensScale = sensitivity === "high" ? 0.82 : sensitivity === "chill" ? 1.22 : 1.0;
-    const flux = Math.max(0, low - this.prevLow);
-    this.prevLow = low;
-
-    this.avgFlux = this.avgFlux * 0.92 + flux * 0.08;
-    this.avgEnergy = this.avgEnergy * 0.96 + energy * 0.04;
-    this.avgVocal = this.avgVocal * 0.94 + vocal * 0.06;
-
-    const minInterval = 0.27;
-    const fluxThreshold = Math.max(0.032, this.avgFlux * 1.48) * sensScale;
-    const sinceBeat = this.elapsedSec - this.lastBeatTimeSec;
-
-    if (flux > fluxThreshold && low > 0.14 * sensScale && sinceBeat >= minInterval) {
-      if (sinceBeat <= 1.2) {
-        let normalized = sinceBeat;
-        while (normalized < 0.31) normalized *= 2;
-        while (normalized > 0.88) normalized *= 0.5;
-        this.intervals.push(normalized);
-        if (this.intervals.length > 7) this.intervals.shift();
-        const sorted = [...this.intervals].sort((a, b) => a - b);
-        const median = sorted[Math.floor(sorted.length / 2)];
-        this.beatPeriodSec = this.beatPeriodSec * 0.72 + median * 0.28;
-      }
-      this.lastBeatTimeSec = this.elapsedSec;
-      this.beatPulse = 1.0;
-      const frac = this.beatPhase - Math.floor(this.beatPhase);
-      if (frac > 0.65) {
-        this.beatPhase = Math.ceil(this.beatPhase);
-      } else if (frac < 0.35) {
-        this.beatPhase = Math.floor(this.beatPhase);
-      }
+    const rhythm = frame.rhythm;
+    if (rhythm && rhythm.frame_seq !== this.lastFrameSeq) {
+      this.lastFrameSeq = rhythm.frame_seq;
+      const rawBpm = Math.min(185, Math.max(65, rhythm.bpm || 120));
+      const bpmAlpha = rhythm.tempo_changing ? 0.32 : 0.14;
+      this.smoothedBpm = this.smoothedBpm * (1 - bpmAlpha) + rawBpm * bpmAlpha;
+      this.targetBeatPhase = ((rhythm.beat_phase % 1) + 1) % 1;
+      this.targetConfidence = Math.min(1, Math.max(0, rhythm.beat_confidence));
+      this.tempoChanging = Boolean(rhythm.tempo_changing);
+      this.energySmooth = this.energySmooth * 0.65 + rhythm.energy * 0.35;
+      this.vocalSmooth = this.vocalSmooth * 0.55 + rhythm.vocal_level * 0.45;
+      this.beatPulse = Math.max(this.beatPulse, rhythm.beat_pulse);
     } else {
-      this.beatPulse = Math.max(0, this.beatPulse - dt * 5.2);
+      this.beatPulse = Math.max(0, this.beatPulse - dt * 4.8);
     }
 
-    const activeMotion = energy > 0.045;
+    const sensScale = sensitivity === "high" ? 0.78 : sensitivity === "chill" ? 1.24 : 1.0;
+    const activeMotion = this.energySmooth > 0.03;
+
     if (activeMotion) {
-      this.beatPhase = (this.beatPhase + dt / this.beatPeriodSec) % 2.0;
+      const baseRate = this.smoothedBpm / 60;
+      const curBeatFrac = this.displayPhase % 1;
+      const phaseErr = wrappedPhaseError(this.targetBeatPhase, curBeatFrac);
+      const lockGain =
+        this.targetConfidence > 0.35 ? (this.tempoChanging ? 1.45 : 0.95) : 0.25;
+      const rateScale = Math.min(1.28, Math.max(0.80, 1.0 + phaseErr * lockGain));
+      this.displayPhase = (this.displayPhase + dt * baseRate * rateScale) % 2.0;
     }
 
-    const vocalGate = Math.max(0.11, this.avgVocal * 0.88) * sensScale;
-    if (vocal > vocalGate && energy > 0.06) {
-      this.vocalHoldSec = 0.2;
+    const vocalOnThreshold = 0.28 * sensScale;
+    const vocalOffThreshold = 0.17 * sensScale;
+    if (this.vocalSmooth >= vocalOnThreshold && this.energySmooth > 0.05) {
+      this.vocalHoldSec = 0.18;
       this.vocalActive = true;
-    } else {
+    } else if (this.vocalSmooth < vocalOffThreshold) {
       this.vocalHoldSec = Math.max(0, this.vocalHoldSec - dt);
       if (this.vocalHoldSec <= 0) {
         this.vocalActive = false;
@@ -181,8 +167,8 @@ export class FanxunerBeatEngine {
     }
 
     this.tierHoldSec += dt;
-    const isHypeEnergy = energy > 0.36 * sensScale && low > 0.38 * sensScale;
-    const isExcitedEnergy = energy > 0.23 * sensScale && low > 0.24 * sensScale;
+    const isHypeEnergy = this.energySmooth > 0.48 * sensScale;
+    const isExcitedEnergy = this.energySmooth > 0.30 * sensScale;
 
     if (isHypeEnergy) {
       this.hypeChargeSec = Math.min(2.0, this.hypeChargeSec + dt);
@@ -196,18 +182,15 @@ export class FanxunerBeatEngine {
     }
 
     if (this.tierHoldSec >= 2.2) {
-      if (this.hypeChargeSec >= 0.9 && this.currentAutoTier !== "hype") {
+      if (this.hypeChargeSec >= 0.85 && this.currentAutoTier !== "hype") {
         this.currentAutoTier = "hype";
         this.tierHoldSec = 0;
-      } else if (
-        this.currentAutoTier === "hype" &&
-        this.hypeChargeSec < 0.2
-      ) {
+      } else if (this.currentAutoTier === "hype" && this.hypeChargeSec < 0.2) {
         this.currentAutoTier = this.excitedChargeSec >= 0.4 ? "excited" : "base";
         this.tierHoldSec = 0;
       } else if (
         this.currentAutoTier === "base" &&
-        this.excitedChargeSec >= 1.0 &&
+        this.excitedChargeSec >= 0.95 &&
         !this.vocalActive
       ) {
         this.currentAutoTier = "excited";
@@ -234,14 +217,16 @@ export class FanxunerBeatEngine {
     }
 
     const spec = FANXUNER_SPRITES[pose];
-    const cyclePhase = (this.beatPhase % spec.beatsPerCycle) / spec.beatsPerCycle;
+    const cyclePhase = (this.displayPhase % spec.beatsPerCycle) / spec.beatsPerCycle;
     const frameIndex = Math.min(spec.frames - 1, Math.floor(cyclePhase * spec.frames));
 
     return {
       pose,
       frameIndex,
       beatPulse: this.beatPulse,
-      bpm: Math.round(60 / this.beatPeriodSec),
+      bpm: Math.round(this.smoothedBpm),
+      confidence: this.targetConfidence,
+      tempoChanging: this.tempoChanging,
       vocalActive: this.vocalActive,
       idleBreath: 0,
     };

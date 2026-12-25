@@ -419,11 +419,23 @@ export interface ProviderCapabilities {
   qr_login: boolean;
 }
 
+export interface RhythmSnapshot {
+  beat_phase: number;
+  bpm: number;
+  beat_pulse: number;
+  beat_confidence: number;
+  tempo_changing: boolean;
+  vocal_level: number;
+  energy: number;
+  frame_seq: number;
+}
+
 export interface AudioSpectrumFrame {
   bands: number[];
   peak_left: number;
   peak_right: number;
   active: boolean;
+  rhythm?: RhythmSnapshot;
 }
 
 export interface InstalledFeaturePackage {

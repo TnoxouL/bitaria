@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
+use crate::rhythm::{RhythmSnapshot, RhythmTracker};
+
 pub const SPECTRUM_BANDS: usize = 96;
 const FFT_SIZE: usize = 2048;
 const INV_Q31_SCALE: f64 = 1.0 / 2_147_483_648.0;
@@ -13,6 +15,8 @@ pub struct AudioSpectrumFrame {
     pub peak_left: f32,
     pub peak_right: f32,
     pub active: bool,
+    #[serde(default)]
+    pub rhythm: RhythmSnapshot,
 }
 
 impl Default for AudioSpectrumFrame {
@@ -22,6 +26,7 @@ impl Default for AudioSpectrumFrame {
             peak_left: 0.0,
             peak_right: 0.0,
             active: false,
+            rhythm: RhythmSnapshot::default(),
         }
     }
 }
@@ -31,6 +36,7 @@ pub struct SpectrumTap {
     write_pos: usize,
     filled: usize,
     smoothed: [f32; SPECTRUM_BANDS],
+    rhythm: RhythmTracker,
     shared: Arc<Mutex<AudioSpectrumFrame>>,
 }
 
@@ -47,6 +53,7 @@ impl SpectrumTap {
             write_pos: 0,
             filled: 0,
             smoothed: [0.0; SPECTRUM_BANDS],
+            rhythm: RhythmTracker::new(),
             shared: Arc::new(Mutex::new(AudioSpectrumFrame::default())),
         }
     }
@@ -60,6 +67,7 @@ impl SpectrumTap {
         self.write_pos = 0;
         self.filled = 0;
         self.smoothed = [0.0; SPECTRUM_BANDS];
+        self.rhythm.reset();
         if let Ok(mut guard) = self.shared.try_lock() {
             *guard = AudioSpectrumFrame::default();
         }
@@ -69,6 +77,7 @@ impl SpectrumTap {
         if samples.len() < 2 {
             return;
         }
+        self.rhythm.observe_interleaved_i32(samples, sample_rate_hz);
         let mut peak_l: f64 = 0.0;
         let mut peak_r: f64 = 0.0;
         for frame in samples.chunks_exact(2) {
@@ -173,6 +182,7 @@ impl SpectrumTap {
             guard.peak_left = peak_l.clamp(0.0, 1.0) as f32;
             guard.peak_right = peak_r.clamp(0.0, 1.0) as f32;
             guard.active = true;
+            guard.rhythm = self.rhythm.snapshot();
         }
     }
 }
