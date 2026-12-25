@@ -40,6 +40,39 @@ pub fn create_qq_provider_from_script(
     create_js_provider_from_manifest(qq_music_manifest(), script, vault, storage)
 }
 
+const QQ_FALLBACK_STUB: &str = r#"
+globalThis.bitariaProvider = {
+  handshake() {
+    return {
+      provider_id: "qqmusic",
+      display_name: "QQ 音乐",
+      protocol_version: 1,
+      capabilities: ["qr_login", "token_login"]
+    };
+  },
+  authStatus() {
+    const raw = (host.secretGet() || "").trim();
+    const m = raw.match(/uin=(\d+)/);
+    return {
+      logged_in: Boolean(m),
+      user_id: m ? Number(m[1]) : null,
+      nickname: m ? "QQ User" : null,
+      avatar_url: null,
+      vip_type: null
+    };
+  },
+  importCookies(params) {
+    const raw = params && params.cookie_snapshot ? String(params.cookie_snapshot) : "";
+    host.secretSet(raw);
+    return { ok: true };
+  },
+  authLogout() {
+    host.secretSet("");
+    return { ok: true };
+  }
+};
+"#;
+
 pub fn create_builtin_qq_provider(
     vault: Arc<dyn CredentialVault>,
     storage: Arc<dyn SandboxStorageBridge>,
@@ -53,26 +86,7 @@ pub fn create_builtin_qq_provider(
         })?;
         return create_qq_provider_from_script(&script, vault, storage);
     }
-    let stub = r#"
-const plugin = {
-  id: "qqmusic",
-  displayName: "QQ 音乐",
-  version: "1.1.0",
-  authStatus() {
-    const raw = bitaria.storage.get("cookie") || "";
-    const m = raw.match(/uin=(\d+)/);
-    return { logged_in: Boolean(m), user_id: m ? Number(m[1]) : null, nickname: m ? "QQ User" : null };
-  },
-  importCookies(raw) {
-    bitaria.storage.set("cookie", String(raw || ""));
-  },
-  authLogout() {
-    bitaria.storage.remove("cookie");
-  }
-};
-globalThis.BitAriaProvider = plugin;
-"#;
-    create_qq_provider_from_script(stub, vault, storage)
+    create_qq_provider_from_script(QQ_FALLBACK_STUB, vault, storage)
 }
 
 #[cfg(test)]
@@ -106,5 +120,27 @@ mod tests {
         provider.auth_logout().expect("logout");
         let cleared = provider.auth_status().expect("auth status cleared");
         assert!(!cleared.logged_in);
+    }
+
+    #[test]
+    fn fallback_qq_stub_handshakes_and_tracks_auth_lifecycle() {
+        let vault: Arc<dyn CredentialVault> = Arc::new(MemoryCredentialVault::default());
+        let storage: Arc<dyn SandboxStorageBridge> = Arc::new(MemorySandboxStorage::default());
+        let provider = create_qq_provider_from_script(QQ_FALLBACK_STUB, vault, storage)
+            .expect("init qq fallback stub");
+        let handshake = provider.handshake().expect("stub handshake");
+        assert_eq!(handshake.provider_id, QQ_MUSIC_PROVIDER_ID);
+        assert_eq!(handshake.display_name, "QQ 音乐");
+
+        assert!(!provider.auth_status().expect("before").logged_in);
+        provider
+            .import_cookies("uin=12345678; qm_keyst=demo_key")
+            .expect("import cookies");
+        let after = provider.auth_status().expect("after");
+        assert!(after.logged_in);
+        assert_eq!(after.user_id, Some(12345678));
+
+        provider.auth_logout().expect("logout");
+        assert!(!provider.auth_status().expect("cleared").logged_in);
     }
 }
