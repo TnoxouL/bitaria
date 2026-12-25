@@ -806,7 +806,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                       style={{ opacity: card.coverUrl.startsWith("data:") ? 1 : 0 }}
                       className={
                         "pointer-events-none absolute inset-0 h-full w-full object-cover " +
-                        "transition-[transform,opacity] duration-500 group-hover:scale-[1.04]"
+                        "transition-opacity duration-300"
                       }
                     />
                     <div
