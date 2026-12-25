@@ -126,6 +126,11 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const [discAnim, setDiscAnim] = useState<"idle" | "retract" | "emerge">("idle");
   const prevTrackRef = useRef<string>(trackKey);
   useEffect(() => {
+    if (trackKey === "empty") return undefined;
+    if (prevTrackRef.current === "empty") {
+      prevTrackRef.current = trackKey;
+      return undefined;
+    }
     if (prevTrackRef.current === trackKey) return undefined;
     prevTrackRef.current = trackKey;
     setDiscAnim("retract");

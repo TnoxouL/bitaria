@@ -76,12 +76,14 @@ function InterludeDots({
   accentGlow,
   isLight,
   progress,
+  isPlaying = true,
 }: {
   compact: boolean;
   align: LyricAlign;
   accentGlow: string;
   isLight: boolean;
   progress?: number;
+  isPlaying?: boolean;
 }) {
   const sizeCls = compact ? "h-2 w-2" : "h-2.5 w-2.5";
   const justifyCls =
@@ -98,9 +100,13 @@ function InterludeDots({
         return (
           <span
             key={dotIdx}
-            className={`${sizeCls} ba-amll-dot rounded-full ${isLight ? "bg-zinc-900" : "bg-white"}`}
+            className={
+              `${sizeCls} ${isPlaying ? "ba-amll-dot" : ""} rounded-full ` +
+              (isLight ? "bg-zinc-900" : "bg-white")
+            }
             style={{
               animationDelay: `${dotIdx * 210}ms`,
+              animationPlayState: isPlaying ? "running" : "paused",
               opacity: lit ? 0.92 : 0.25,
               boxShadow: lit && !isLight ? `0 0 12px ${accentGlow}88` : "none",
             }}
@@ -346,6 +352,7 @@ export function AmllLyricsView({
             align={effectiveAlign}
             accentGlow={activeColorHex}
             isLight={isLight}
+            isPlaying={isPlaying}
           />
         )}
         <span className={`text-xs ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
@@ -483,6 +490,7 @@ export function AmllLyricsView({
               accentGlow={activeColorHex}
               isLight={isLight}
               progress={introProgress}
+              isPlaying={isPlaying}
             />
           </div>
         )}
@@ -786,6 +794,7 @@ export function AmllLyricsView({
                   accentGlow={activeColorHex}
                   isLight={isLight}
                   progress={gapProgress}
+                  isPlaying={isPlaying}
                 />
               )}
             </div>

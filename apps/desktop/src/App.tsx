@@ -173,8 +173,39 @@ export function App() {
   }, []);
 
   const lyricReqSeqRef = useRef(0);
+  const loadedLyricKeyRef = useRef<string | null>(null);
+
+  const itemIdentityKey = (item: PlayableItem | null): string | null =>
+    item === null
+      ? null
+      : item.source_type === "provider_track"
+        ? `p:${item.track.id}`
+        : `l:${item.path}`;
+
+  const applyProgress = useCallback((next: PlaybackProgressSnapshot) => {
+    setProgress((prev) => {
+      if (next.phase.state === "loading" && prev.current_item !== null) {
+        const prevKey = itemIdentityKey(prev.current_item);
+        const nextKey = itemIdentityKey(next.current_item);
+        if (nextKey === null || nextKey === prevKey) {
+          return {
+            ...next,
+            current_item: next.current_item ?? prev.current_item,
+            position_ms: next.position_ms > 0 ? next.position_ms : prev.position_ms,
+            duration_ms: next.duration_ms ?? prev.duration_ms,
+          };
+        }
+      }
+      return next;
+    });
+  }, []);
 
   const loadLyricForItem = useCallback((item: PlayableItem | null) => {
+    const nextKey = itemIdentityKey(item);
+    if (nextKey !== null && loadedLyricKeyRef.current === nextKey) {
+      return;
+    }
+    loadedLyricKeyRef.current = nextKey;
     const reqSeq = ++lyricReqSeqRef.current;
     setLyric(null);
     if (item === null) {
@@ -311,7 +342,7 @@ export function App() {
     void subscribeCoreEvents((evt) => {
       if (disposed) return;
       if (evt.event === "progress") {
-        setProgress(evt.snapshot);
+        applyProgress(evt.snapshot);
       } else if (evt.event === "track_changed") {
         setQueue((prev) => ({ ...prev, current_index: evt.queue_index }));
         loadLyricForItem(evt.item);
@@ -319,7 +350,7 @@ export function App() {
       } else if (evt.event === "stream_recovered") {
         setStatusMessage(`直链过期已自动无感续播 (${Math.round(evt.position_ms / 1000)}s)`);
       } else if (evt.event === "auth_changed") {
-        setAuth(evt.status);
+        applyAuthStatus(evt.status);
         refreshLikedIds(evt.status);
         refreshUserPlaylists(evt.status);
       } else if (evt.event === "settings_changed") {
@@ -342,24 +373,32 @@ export function App() {
         unlisten();
       }
     };
-  }, [loadLyricForItem, maybeExtendRoaming, refreshLikedIds, refreshPrimaryAuth, refreshUserPlaylists]);
+  }, [
+    applyAuthStatus,
+    applyProgress,
+    loadLyricForItem,
+    maybeExtendRoaming,
+    refreshLikedIds,
+    refreshPrimaryAuth,
+    refreshUserPlaylists,
+  ]);
 
   const handleAuthUpdated = useCallback(
     (next: AuthSessionStatus) => {
-      setAuth(next);
+      applyAuthStatus(next);
       refreshLikedIds(next);
       refreshUserPlaylists(next);
     },
-    [refreshLikedIds, refreshUserPlaylists],
+    [applyAuthStatus, refreshLikedIds, refreshUserPlaylists],
   );
 
   const runTransport = useCallback(
     (action: Promise<PlaybackProgressSnapshot>, label: string) => {
       void action
-        .then(setProgress)
+        .then(applyProgress)
         .catch((err: unknown) => setStatusMessage(`${label}失败: ${String(err)}`));
     },
-    [],
+    [applyProgress],
   );
 
   useAppPreferences(settings);
