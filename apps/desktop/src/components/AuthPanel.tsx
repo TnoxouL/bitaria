@@ -225,7 +225,12 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
           {cards.map(({ provider, status }) => {
             const loggedIn = status?.logged_in === true || provider.has_cookie;
             const nickname = status?.nickname ?? (loggedIn ? "已登录" : "未登录");
-            const hasVip = status?.vip_type !== null && status?.vip_type !== undefined && status.vip_type > 0;
+            const vipIconUrl = status?.vip_icon_url ?? null;
+            const vipLabel = status?.vip_label ?? null;
+            const hasVip =
+              vipIconUrl !== null ||
+              (vipLabel !== null && vipLabel.length > 0) ||
+              (status?.vip_type !== null && status?.vip_type !== undefined && status.vip_type > 0);
             const isBusy = busyId === provider.provider_id;
             const dotColor = providerAccentDot(provider);
 
@@ -279,16 +284,26 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
                           主源
                         </span>
                       )}
-                      {hasVip && (
-                        <span
-                          className={
-                            "shrink-0 rounded bg-amber-500/20 px-1 py-0 " +
-                            "text-[9px] font-semibold text-amber-400"
-                          }
-                        >
-                          VIP
-                        </span>
-                      )}
+                      {hasVip &&
+                        (vipIconUrl ? (
+                          <img
+                            src={vipIconUrl}
+                            alt={vipLabel ?? "VIP"}
+                            title={vipLabel ?? "VIP"}
+                            referrerPolicy="no-referrer"
+                            className="h-3.5 w-auto shrink-0 object-contain"
+                          />
+                        ) : (
+                          <span
+                            title={vipLabel ?? "VIP"}
+                            className={
+                              "shrink-0 rounded bg-amber-500/20 px-1 py-0 " +
+                              "text-[9px] font-semibold text-amber-400"
+                            }
+                          >
+                            {vipLabel ?? "VIP"}
+                          </span>
+                        ))}
                     </div>
                     <div className="mt-0.5 truncate text-[11px] text-zinc-400">
                       {loggedIn ? nickname : "点击右侧扫码授权"}

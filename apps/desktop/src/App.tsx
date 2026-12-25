@@ -212,6 +212,30 @@ export function App() {
       });
   }, []);
 
+  const refreshPrimaryAuth = useCallback(async () => {
+    try {
+      const providers = await bitariaApi.listAudioProviders();
+      const enabled = providers.filter((p) => p.enabled);
+      const primary = enabled.find((p) => p.is_primary) ?? enabled[0] ?? null;
+      const status =
+        primary !== null
+          ? await bitariaApi.providerAuthStatus(primary.provider_id)
+          : await bitariaApi.authStatus();
+      setAuth(status);
+      refreshLikedIds(status);
+      refreshUserPlaylists(status);
+    } catch {
+      try {
+        const status = await bitariaApi.authStatus();
+        setAuth(status);
+        refreshLikedIds(status);
+        refreshUserPlaylists(status);
+      } catch {
+        setAuth(null);
+      }
+    }
+  }, [refreshLikedIds, refreshUserPlaylists]);
+
   useEffect(() => {
     let disposed = false;
     void bitariaApi
@@ -230,15 +254,7 @@ export function App() {
       })
       .catch((err: unknown) => setStatusMessage(`初始化失败: ${String(err)}`));
 
-    void bitariaApi
-      .authStatus()
-      .then((status) => {
-        if (disposed) return;
-        setAuth(status);
-        refreshLikedIds(status);
-        refreshUserPlaylists(status);
-      })
-      .catch(() => setAuth(null));
+    void refreshPrimaryAuth();
 
     void bitariaApi
       .getDesktopLyricsState()
@@ -290,7 +306,7 @@ export function App() {
         unlisten();
       }
     };
-  }, [loadLyricForItem, maybeExtendRoaming, refreshLikedIds, refreshUserPlaylists]);
+  }, [loadLyricForItem, maybeExtendRoaming, refreshLikedIds, refreshPrimaryAuth, refreshUserPlaylists]);
 
   const handleAuthUpdated = useCallback(
     (next: AuthSessionStatus) => {
@@ -314,7 +330,7 @@ export function App() {
 
   useEffect(() => {
     const onProvidersChanged = () => {
-      refreshUserPlaylists(auth);
+      void refreshPrimaryAuth();
     };
     window.addEventListener("bitaria:providers-changed", onProvidersChanged);
     const unlistenSettingsPromise = listen("bitaria://open-settings", () => {
@@ -325,7 +341,7 @@ export function App() {
       window.removeEventListener("bitaria:providers-changed", onProvidersChanged);
       void unlistenSettingsPromise.then((fn) => fn());
     };
-  }, [auth, refreshUserPlaylists]);
+  }, [refreshPrimaryAuth]);
   useAppShortcuts(progress.phase.state, setProgress, (visible) => {
     setDesktopLyricsVisible(visible);
   });

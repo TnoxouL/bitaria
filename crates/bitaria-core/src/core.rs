@@ -563,6 +563,8 @@ impl BitAriaCore {
                 nickname: None,
                 avatar_url: None,
                 vip_type: None,
+                vip_icon_url: None,
+                vip_label: None,
             },
         });
         Ok(())

@@ -217,7 +217,13 @@ export function SignalPathBar({
     onSearchSubmit(target);
   }
 
-  const hasVip = auth?.logged_in === true && auth.vip_type !== null && auth.vip_type > 0;
+  const vipIconUrl = auth?.logged_in === true ? (auth.vip_icon_url ?? null) : null;
+  const vipLabel = auth?.logged_in === true ? (auth.vip_label ?? null) : null;
+  const hasVip =
+    auth?.logged_in === true &&
+    (vipIconUrl !== null ||
+      (vipLabel !== null && vipLabel.length > 0) ||
+      (auth.vip_type !== null && auth.vip_type > 0));
   const isMacOs =
     typeof navigator !== "undefined" && /Mac|Darwin/i.test(navigator.platform || navigator.userAgent);
 
@@ -473,41 +479,23 @@ export function SignalPathBar({
             {auth?.logged_in ? (auth.nickname ?? `UID ${auth.user_id}`) : "登录"}
           </span>
           {hasVip &&
-            (auth.vip_type !== null && auth.vip_type >= 11 ? (
-              <span
-                title="黑胶 SVIP"
-                className={
-                  "inline-flex items-center gap-1 rounded-full border border-[#d8b46c]/45 " +
-                  "bg-gradient-to-r from-[#241f18] via-[#1a1713] to-[#282118] " +
-                  "p-1 text-[9px] font-semibold tracking-wider text-[#f3d79b] shadow-sm lg:px-2 lg:py-0.5"
-                }
-              >
-                <span
-                  className={
-                    "flex h-3 w-3 items-center justify-center rounded-full " +
-                    "bg-gradient-to-br from-[#f6dfa8] to-[#b88635]"
-                  }
-                >
-                  <span className="h-1 w-1 rounded-full bg-[#1a1713]" />
-                </span>
-                <span className="hidden lg:inline">SVIP</span>
-              </span>
+            (vipIconUrl ? (
+              <img
+                src={vipIconUrl}
+                alt={vipLabel ?? "VIP"}
+                title={vipLabel ?? "VIP"}
+                referrerPolicy="no-referrer"
+                className="h-4 w-auto shrink-0 object-contain"
+              />
             ) : (
               <span
+                title={vipLabel ?? "VIP"}
                 className={
-                  "inline-flex items-center gap-1 rounded-full border border-white/15 " +
+                  "inline-flex shrink-0 items-center rounded-full border border-white/15 " +
                   "bg-[#201f24] px-2 py-0.5 text-[9px] font-semibold tracking-wider text-zinc-200"
                 }
               >
-                <span
-                  className={
-                    "flex h-3 w-3 items-center justify-center rounded-full " +
-                    "bg-zinc-900 ring-1 ring-white/25"
-                  }
-                >
-                  <span className="h-1 w-1 rounded-full bg-rose-500" />
-                </span>
-                <span>VIP</span>
+                {vipLabel ?? "VIP"}
               </span>
             ))}
         </button>

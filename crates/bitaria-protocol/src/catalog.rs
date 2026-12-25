@@ -92,6 +92,10 @@ pub struct AuthSessionStatus {
     pub nickname: Option<String>,
     pub avatar_url: Option<String>,
     pub vip_type: Option<i32>,
+    #[serde(default)]
+    pub vip_icon_url: Option<String>,
+    #[serde(default)]
+    pub vip_label: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

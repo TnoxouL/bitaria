@@ -150,6 +150,8 @@ export interface AuthSessionStatus {
   nickname: string | null;
   avatar_url: string | null;
   vip_type: number | null;
+  vip_icon_url?: string | null;
+  vip_label?: string | null;
 }
 
 export interface QrLoginTicket {
