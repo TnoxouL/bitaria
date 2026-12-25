@@ -1,9 +1,19 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::fs;
+use std::io::Read;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
 
 use bitaria_core::{BitAriaCore, MediaKeyAction, PlayableItem, PlaybackPhase};
+use tauri::{AppHandle, Manager};
 use zbus::fdo;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+
+static MPRIS_APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
+
+pub fn register_app_handle(app: AppHandle) {
+    let _ = MPRIS_APP_HANDLE.set(app);
+}
 
 #[derive(Debug, Clone)]
 struct MprisState {
@@ -36,7 +46,15 @@ struct MprisRoot;
 
 #[zbus::interface(name = "org.mpris.MediaPlayer2")]
 impl MprisRoot {
-    fn raise(&self) {}
+    fn raise(&self) {
+        if let Some(app) = MPRIS_APP_HANDLE.get()
+            && let Some(win) = app.get_webview_window("main")
+        {
+            let _ = win.show();
+            let _ = win.unminimize();
+            let _ = win.set_focus();
+        }
+    }
 
     fn quit(&self) {}
 
@@ -47,7 +65,7 @@ impl MprisRoot {
 
     #[zbus(property)]
     fn can_raise(&self) -> bool {
-        false
+        true
     }
 
     #[zbus(property)]
@@ -310,6 +328,44 @@ impl LinuxMprisController {
                 st.art_url = track.cover_url.clone();
                 st.length_us = i64::try_from(track.duration_ms.unwrap_or(0).saturating_mul(1_000))
                     .unwrap_or(0);
+                if let Some(remote_url) = track.cover_url.clone()
+                    && (remote_url.starts_with("http://") || remote_url.starts_with("https://"))
+                {
+                    let state_arc = Arc::clone(&self.state);
+                    let tx_opt = self.tx.clone();
+                    let expected_tid = st.track_id.clone();
+                    let file_name = format!("bitaria-mpris-art-{suffix}.jpg");
+                    let _ = thread::Builder::new()
+                        .name("bitaria-mpris-art".to_string())
+                        .spawn(move || {
+                            let url = if remote_url.starts_with("http://") {
+                                format!("https://{}", &remote_url["http://".len()..])
+                            } else {
+                                remote_url
+                            };
+                            let Ok(resp) = ureq::get(&url)
+                                .set("Referer", "https://music.163.com/")
+                                .call()
+                            else {
+                                return;
+                            };
+                            let mut bytes = Vec::new();
+                            if resp.into_reader().read_to_end(&mut bytes).is_err() || bytes.is_empty() {
+                                return;
+                            }
+                            let art_path = std::env::temp_dir().join(file_name);
+                            if fs::write(&art_path, &bytes).is_ok() {
+                                let mut guard = state_arc.lock().unwrap_or_else(|p| p.into_inner());
+                                if guard.track_id == expected_tid {
+                                    guard.art_url = Some(format!("file://{}", art_path.display()));
+                                    drop(guard);
+                                    if let Some(tx) = tx_opt {
+                                        let _ = tx.send(MprisCommand::TrackChanged);
+                                    }
+                                }
+                            }
+                        });
+                }
             }
             PlayableItem::LocalFile { path, title } => {
                 st.track_id = "/org/mpris/MediaPlayer2/BitAria/Track/local".to_string();

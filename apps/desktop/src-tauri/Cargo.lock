@@ -319,7 +319,7 @@ checksum = "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0"
 
 [[package]]
 name = "bitaria-core"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "bitaria-decoder",
  "bitaria-dsp",
@@ -338,7 +338,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-decoder"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "bitaria-protocol",
  "thiserror 2.0.21",
@@ -346,9 +346,10 @@ dependencies = [
 
 [[package]]
 name = "bitaria-desktop"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "bitaria-core",
+ "image",
  "rfd",
  "serde",
  "serde_json",
@@ -364,7 +365,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-dsp"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "bitaria-protocol",
  "serde",
@@ -372,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-ncm"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -387,7 +388,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-output"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "alsa",
  "bitaria-protocol",
@@ -401,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-protocol"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -410,7 +411,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-provider"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "base64 0.22.1",
  "bitaria-protocol",
@@ -430,7 +431,7 @@ dependencies = [
 
 [[package]]
 name = "bitaria-session"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "bitaria-decoder",
  "bitaria-dsp",
@@ -532,10 +533,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
+name = "bytemuck"
+version = "1.25.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+
+[[package]]
 name = "byteorder"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
+
+[[package]]
+name = "byteorder-lite"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
 
 [[package]]
 name = "bytes"
@@ -2030,6 +2043,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "image"
+version = "0.25.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
+dependencies = [
+ "bytemuck",
+ "byteorder-lite",
+ "image-webp",
+ "moxcms",
+ "num-traits",
+ "png",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "image-webp"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
+dependencies = [
+ "byteorder-lite",
+ "quick-error",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2423,6 +2462,16 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "moxcms"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191"
+dependencies = [
+ "num-traits",
+ "pxfm",
 ]
 
 [[package]]
@@ -3076,6 +3125,18 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "pxfm"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26c301690eb006f320690710c034b16ae9951e083276b5c0adc6dce26be3d1ae"
+
+[[package]]
+name = "quick-error"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
 
 [[package]]
 name = "quick-xml"
@@ -5741,6 +5802,21 @@ dependencies = [
  "crc32fast",
  "log",
  "simd-adler32",
+]
+
+[[package]]
+name = "zune-core"
+version = "0.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
+dependencies = [
+ "zune-core",
 ]
 
 [[package]]

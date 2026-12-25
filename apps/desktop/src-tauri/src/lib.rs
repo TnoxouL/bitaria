@@ -13,6 +13,8 @@ mod tray;
 mod updater_commands;
 #[cfg(windows)]
 mod win_frame;
+#[cfg(windows)]
+mod win_taskbar;
 mod window_commands;
 
 use std::fs;
@@ -141,6 +143,8 @@ pub struct AppState {
     pub lyrics_locked: Arc<AtomicBool>,
     pub latest_lyric: Arc<Mutex<Option<LyricBundle>>>,
     pub smtc: Arc<Mutex<Option<SmtcController>>>,
+    #[cfg(windows)]
+    pub win_taskbar: Arc<Mutex<Option<win_taskbar::WinTaskbarController>>>,
     window_state: Arc<Mutex<Option<PersistedWindowState>>>,
     window_save_seq: Arc<AtomicU64>,
 }
@@ -162,11 +166,16 @@ pub fn run() {
     let lyrics_locked = Arc::new(AtomicBool::new(false));
     let latest_lyric: Arc<Mutex<Option<LyricBundle>>> = Arc::new(Mutex::new(None));
     let smtc: Arc<Mutex<Option<SmtcController>>> = Arc::new(Mutex::new(None));
+    #[cfg(windows)]
+    let win_taskbar: Arc<Mutex<Option<win_taskbar::WinTaskbarController>>> =
+        Arc::new(Mutex::new(None));
     let window_state: Arc<Mutex<Option<PersistedWindowState>>> = Arc::new(Mutex::new(None));
     let window_save_seq = Arc::new(AtomicU64::new(0));
     let event_rx = core.subscribe_events();
     let setup_core = core.clone();
     let setup_smtc = Arc::clone(&smtc);
+    #[cfg(windows)]
+    let setup_taskbar = Arc::clone(&win_taskbar);
     let setup_win_state = Arc::clone(&window_state);
 
     let app = tauri::Builder::default()
@@ -177,6 +186,8 @@ pub fn run() {
             lyrics_locked,
             latest_lyric,
             smtc,
+            #[cfg(windows)]
+            win_taskbar,
             window_state,
             window_save_seq,
         })
@@ -191,6 +202,12 @@ pub fn run() {
                     win_frame::enable_fancyzones_compatible_frame(hwnd.0 as isize);
                     let ctrl = SmtcController::new(hwnd.0 as isize, setup_core.clone());
                     *setup_smtc.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctrl);
+                    let tb = win_taskbar::WinTaskbarController::init(
+                        hwnd.0 as isize,
+                        setup_core.clone(),
+                        app.handle().clone(),
+                    );
+                    *setup_taskbar.lock().unwrap_or_else(|p| p.into_inner()) = Some(tb);
                 }
                 #[cfg(target_os = "macos")]
                 {
@@ -198,6 +215,8 @@ pub fn run() {
                     let _ = main_win.set_title_bar_style(tauri::TitleBarStyle::Overlay);
                     let _ = main_win.set_title("");
                 }
+                #[cfg(target_os = "linux")]
+                mpris::register_app_handle(app.handle().clone());
                 #[cfg(any(target_os = "linux", target_os = "macos"))]
                 {
                     let ctrl = SmtcController::new(0, setup_core.clone());
@@ -254,6 +273,8 @@ pub fn run() {
             }
             let handle = app.handle().clone();
             let event_smtc = Arc::clone(&setup_smtc);
+            #[cfg(windows)]
+            let event_taskbar = Arc::clone(&setup_taskbar);
             let _ = thread::Builder::new()
                 .name("bitaria-tauri-events".to_string())
                 .spawn(move || {
@@ -272,6 +293,20 @@ pub fn run() {
                                         snapshot.position_ms,
                                         snapshot.duration_ms,
                                     );
+                                }
+                                _ => {}
+                            }
+                        }
+                        #[cfg(windows)]
+                        if let Ok(guard) = event_taskbar.lock()
+                            && let Some(tb) = guard.as_ref()
+                        {
+                            match &evt {
+                                CoreEvent::TrackChanged { item, .. } => {
+                                    tb.update_track(item);
+                                }
+                                CoreEvent::Progress { snapshot } => {
+                                    tb.update_playback(&snapshot.phase);
                                 }
                                 _ => {}
                             }

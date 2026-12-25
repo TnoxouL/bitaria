@@ -388,10 +388,18 @@ pub async fn stop_playback(state: State<'_, AppState>) -> Result<PlaybackProgres
 #[tauri::command]
 pub async fn track_like(state: State<'_, AppState>, id: String, like: bool) -> Result<(), String> {
     let core = state.core.clone();
+    let tid = id.clone();
     run_core(core, move |c| {
-        c.track_like(&id, like).map_err(|e| e.to_string())
+        c.track_like(&tid, like).map_err(|e| e.to_string())
     })
-    .await
+    .await?;
+    #[cfg(windows)]
+    if let Ok(guard) = state.win_taskbar.lock()
+        && let Some(tb) = guard.as_ref()
+    {
+        tb.set_liked_state(&id, like);
+    }
+    Ok(())
 }
 
 #[tauri::command]

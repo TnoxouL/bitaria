@@ -428,9 +428,22 @@ export function App() {
       setNowPlayingOpen(false);
       setActiveView("settings");
     });
+    const unlistenLikedPromise = listen<{ track_id: string; liked: boolean }>(
+      "bitaria://track-liked-changed",
+      (ev) => {
+        const { track_id, liked } = ev.payload;
+        setLikedIds((prev) => {
+          const next = new Set(prev);
+          if (liked) next.add(track_id);
+          else next.delete(track_id);
+          return next;
+        });
+      },
+    );
     return () => {
       window.removeEventListener("bitaria:providers-changed", onProvidersChanged);
       void unlistenSettingsPromise.then((fn) => fn());
+      void unlistenLikedPromise.then((fn) => fn());
     };
   }, [refreshPrimaryAuth]);
   useAppShortcuts(progress.phase.state, setProgress, (visible) => {
