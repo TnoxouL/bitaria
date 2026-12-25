@@ -5,7 +5,12 @@ import { bitariaApi } from "../api";
 import { AccentColorRow } from "../components/settings/AccentColorRow";
 import { CustomToggle } from "../components/UiControls";
 import { usePluginManager } from "../plugins/registry";
-import type { PluginManifestV1 } from "../plugins/sdk";
+import { formatLayoutBindingBadge } from "../plugins/layoutBadge";
+import {
+  DEFAULT_MAIN_SHELL_ID,
+  type PluginLayoutBinding,
+  type PluginManifestV1,
+} from "../plugins/sdk";
 import { loadPluginSources, savePluginSources, type PluginSourceEntry } from "../plugins/sourcesStore";
 import { PluginConfigPage } from "../ui/PluginConfigPage";
 import { PluginSourcesView } from "../ui/PluginSourcesView";
@@ -43,8 +48,11 @@ interface UnifiedCard {
   version: string;
   oneLine: string;
   level: "L1" | "L2" | "L3";
-  cardKind?: "slot" | "skin" | "feature" | "external-provider" | "external-feature";
+  levelTag?: string;
+  cardKind?: "layout" | "slot" | "skin" | "feature" | "external-provider" | "external-feature";
   providerId?: string;
+  layoutBinding?: PluginLayoutBinding;
+  suspended?: boolean;
   installed: boolean;
   active: boolean;
   builtin?: boolean;
@@ -59,6 +67,7 @@ interface PluginSettingsSectionProps {
 }
 
 function slotGradient(id: string): string {
+  if (id.includes("layout-classic")) return "linear-gradient(135deg,#1e1b4b 0%,#4338ca 52%,#6366f1 100%)";
   if (id.includes("material-you")) return "linear-gradient(135deg,#f59e0b 0%,#ea580c 52%,#7c2d12 100%)";
   if (id.includes("vinyl")) return "linear-gradient(135deg,#292524 0%,#78350f 55%,#f59e0b 100%)";
   return "linear-gradient(135deg,#0f172a 0%,#0369a1 55%,#38bdf8 100%)";
@@ -170,6 +179,31 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
 
     const uninstalledSet = new Set(uninstalledIds);
 
+    for (const p of mgr.slotPlugins.filter((s) => s.slot === "mainShell")) {
+      if (p.id === DEFAULT_MAIN_SHELL_ID) {
+        installedIds.add(p.id);
+        continue;
+      }
+      if (uninstalledSet.has(p.id)) continue;
+      installedIds.add(p.id);
+      cards.push({
+        id: p.id,
+        name: p.name,
+        author: p.author,
+        version: p.version,
+        oneLine: p.description,
+        level: "L1",
+        levelTag: "L1 布局",
+        cardKind: "layout",
+        installed: true,
+        active: mgr.activeLayoutId === p.id,
+        builtin: p.builtin,
+        hasConfig: Boolean(p.settingsSchema && p.settingsSchema.length > 0),
+        gradient: slotGradient(p.id),
+        sourceName: "官方布局插件",
+      });
+    }
+
     for (const p of mgr.slotPlugins.filter((s) => s.slot === "nowPlaying")) {
       if (p.id === "builtin.vinyl-editorial") {
         installedIds.add(p.id);
@@ -184,7 +218,10 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         version: p.version,
         oneLine: p.description,
         level: "L1",
+        levelTag: "L1 界面",
         cardKind: "slot",
+        layoutBinding: p.layoutBinding,
+        suspended: mgr.isPluginSuspendedByLayout(p.id),
         installed: true,
         active: p.id === activeNowPlayingId,
         builtin: p.builtin,
@@ -263,6 +300,8 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         oneLine: p.description,
         level: isProvider ? "L3" : "L2",
         cardKind: isExternalFeature ? "external-feature" : "feature",
+        layoutBinding: p.layoutBinding,
+        suspended: mgr.isPluginSuspendedByLayout(p.id),
         installed: true,
         active: mgr.isFeatureEnabled(p.id),
         builtin: !isExternalFeature && p.builtin,
@@ -307,7 +346,15 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         version: m.version,
         oneLine: m.description,
         level: m.kind === "provider" ? "L3" : m.kind === "feature" ? "L2" : "L1",
+        levelTag: m.slots?.includes("mainShell") ? "L1 布局" : undefined,
         cardKind: m.kind === "theme" ? "skin" : undefined,
+        layoutBinding: m.layoutMode
+          ? {
+              compatibleLayouts: m.compatibleLayouts,
+              preferredLayout: m.preferredLayout,
+              layoutMode: m.layoutMode,
+            }
+          : undefined,
         installed: alreadyInstalled,
         active: false,
         hasConfig: false,
@@ -570,7 +617,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                     "text-white backdrop-blur-md"
                   }
                 >
-                  {card.level} · v{card.version}
+                  {card.levelTag ?? card.level} · v{card.version}
                 </span>
                 <span className="text-[11px] font-medium text-white/85 drop-shadow">{card.author}</span>
               </div>
@@ -581,6 +628,30 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                   <p className="mt-1 truncate text-xs text-zinc-400" title={card.oneLine}>
                     {card.oneLine}
                   </p>
+                  {(() => {
+                    const badge = formatLayoutBindingBadge(card.layoutBinding, mgr.layoutPlugins);
+                    if (!badge && !card.suspended) return null;
+                    return (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {badge && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                              badge.tone === "required"
+                                ? "bg-amber-500/15 text-amber-300"
+                                : "bg-sky-500/15 text-sky-300"
+                            }`}
+                          >
+                            {badge.label}
+                          </span>
+                        )}
+                        {card.suspended && (
+                          <span className="rounded-full bg-zinc-500/20 px-2 py-0.5 text-[10px] text-zinc-300">
+                            当前布局已挂起
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="mt-4 flex items-center justify-between gap-2">
@@ -600,6 +671,14 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                           } else {
                             mgr.toggleFeaturePlugin(card.id, next);
                             onNotice(`${next ? "已启用" : "已停用"}「${card.name}」`);
+                          }
+                        } else if (card.cardKind === "layout") {
+                          if (next) {
+                            mgr.setActiveLayout(card.id);
+                            onNotice(`已切换至「${card.name}」`);
+                          } else {
+                            mgr.setActiveLayout(DEFAULT_MAIN_SHELL_ID);
+                            onNotice("已恢复默认黑胶杂志双栏布局");
                           }
                         } else if (card.cardKind === "skin") {
                           if (next) {
@@ -671,7 +750,9 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                               })
                               .catch((err) => onNotice(`卸载声源失败：${String(err)}`));
                           } else {
-                            if (card.cardKind === "slot" && card.active) {
+                            if (card.cardKind === "layout" && card.active) {
+                              mgr.setActiveLayout(DEFAULT_MAIN_SHELL_ID);
+                            } else if (card.cardKind === "slot" && card.active) {
                               mgr.setActiveSlotPlugin("nowPlaying", "builtin.vinyl-editorial");
                             } else if (card.level === "L2" || card.level === "L3") {
                               mgr.toggleFeaturePlugin(card.id, false);
