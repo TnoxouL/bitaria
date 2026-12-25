@@ -369,6 +369,7 @@ pub fn run() {
             storage_commands::daily_signin,
             storage_commands::cloud_upload,
             storage_commands::comment_add,
+            storage_commands::comment_like,
             storage_commands::download_track,
             storage_commands::fetch_image_data_url,
             audio_assoc::get_audio_associations,

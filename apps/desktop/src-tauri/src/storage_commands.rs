@@ -249,6 +249,23 @@ pub async fn comment_add(
     .map_err(|err| format!("background task join error: {err}"))?
 }
 
+#[tauri::command]
+pub async fn comment_like(
+    state: State<'_, AppState>,
+    resource_type: bitaria_core::CommentResourceType,
+    resource_id: String,
+    comment_id: String,
+    liked: bool,
+) -> Result<serde_json::Value, String> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        core.comment_like(resource_type, &resource_id, &comment_id, liked)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|err| format!("background task join error: {err}"))?
+}
+
 fn sanitize_filename(raw: &str) -> String {
     let cleaned: String = raw
         .chars()

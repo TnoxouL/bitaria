@@ -262,6 +262,7 @@ export interface CommentItem {
   content: string;
   time_ms: number;
   liked_count: number;
+  liked?: boolean;
   reply_count: number;
 }
 

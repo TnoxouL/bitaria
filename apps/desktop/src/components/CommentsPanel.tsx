@@ -88,6 +88,7 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
   const [floorMap, setFloorMap] = useState<Record<string, CommentFloorPage>>({});
   const [expandedFloors, setExpandedFloors] = useState<Record<string, boolean>>({});
   const [loadingFloors, setLoadingFloors] = useState<Record<string, boolean>>({});
+  const [likingMap, setLikingMap] = useState<Record<string, boolean>>({});
   const noticeRef = useRef(onNotice);
   noticeRef.current = onNotice;
   const loadedKeyRef = useRef<string>("");
@@ -211,6 +212,74 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
     void loadFloor(commentId, false);
   }
 
+  async function handleToggleLike(comment: CommentItem, parentCommentId?: string) {
+    if (!target || likingMap[comment.comment_id]) {
+      return;
+    }
+    const nextLiked = !Boolean(comment.liked);
+    const delta = nextLiked ? 1 : -1;
+    const applyPatch = (item: CommentItem, likedVal: boolean, countDelta: number): CommentItem => ({
+      ...item,
+      liked: likedVal,
+      liked_count: Math.max(0, item.liked_count + countDelta),
+    });
+
+    setLikingMap((prev) => ({ ...prev, [comment.comment_id]: true }));
+    if (parentCommentId) {
+      setFloorMap((prev) => {
+        const floor = prev[parentCommentId];
+        if (!floor) return prev;
+        return {
+          ...prev,
+          [parentCommentId]: {
+            ...floor,
+            comments: floor.comments.map((c) =>
+              c.comment_id === comment.comment_id ? applyPatch(c, nextLiked, delta) : c,
+            ),
+          },
+        };
+      });
+    } else {
+      setComments((prev) =>
+        prev.map((c) => (c.comment_id === comment.comment_id ? applyPatch(c, nextLiked, delta) : c)),
+      );
+    }
+
+    try {
+      await bitariaApi.commentLike(
+        target.resourceType,
+        target.resourceId,
+        comment.comment_id,
+        nextLiked,
+      );
+    } catch (error) {
+      if (parentCommentId) {
+        setFloorMap((prev) => {
+          const floor = prev[parentCommentId];
+          if (!floor) return prev;
+          return {
+            ...prev,
+            [parentCommentId]: {
+              ...floor,
+              comments: floor.comments.map((c) =>
+                c.comment_id === comment.comment_id ? applyPatch(c, !nextLiked, -delta) : c,
+              ),
+            },
+          };
+        });
+      } else {
+        setComments((prev) =>
+          prev.map((c) =>
+            c.comment_id === comment.comment_id ? applyPatch(c, !nextLiked, -delta) : c,
+          ),
+        );
+      }
+      onNotice(`点赞失败：${String(error)}`);
+    } finally {
+      setLikingMap((prev) => ({ ...prev, [comment.comment_id]: false }));
+    }
+  }
+
   async function handlePostComment() {
     if (target === null) return;
     const content = draft.trim();
@@ -304,10 +373,22 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
                     <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
                       <span className="tabular-nums">{formatCommentTime(item.time_ms)}</span>
                       <div className="flex items-center gap-4">
-                        <span className="inline-flex items-center gap-1 tabular-nums text-zinc-400">
+                        <button
+                          type="button"
+                          disabled={Boolean(likingMap[item.comment_id])}
+                          onClick={() => void handleToggleLike(item)}
+                          title={item.liked ? "取消点赞" : "点赞"}
+                          className={
+                            "inline-flex cursor-pointer items-center gap-1 tabular-nums transition " +
+                            (item.liked
+                              ? "text-rose-400 hover:text-rose-300"
+                              : "text-zinc-400 hover:text-zinc-100") +
+                            " disabled:opacity-50"
+                          }
+                        >
                           <span>{item.liked_count > 0 ? item.liked_count : ""}</span>
-                          <ThumbsUp className="h-3.5 w-3.5" />
-                        </span>
+                          <ThumbsUp className={`h-3.5 w-3.5 ${item.liked ? "fill-current" : ""}`} />
+                        </button>
                         {item.reply_count > 0 && (
                           <button
                             type="button"
@@ -368,12 +449,22 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
                                     }
                                   >
                                     <span>{formatCommentTime(reply.time_ms)}</span>
-                                    {reply.liked_count > 0 && (
-                                      <span className="inline-flex items-center gap-1 text-zinc-400">
-                                        <span>{reply.liked_count}</span>
-                                        <ThumbsUp className="h-3 w-3" />
-                                      </span>
-                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(likingMap[reply.comment_id])}
+                                      onClick={() => void handleToggleLike(reply, item.comment_id)}
+                                      title={reply.liked ? "取消点赞" : "点赞"}
+                                      className={
+                                        "inline-flex cursor-pointer items-center gap-1 transition " +
+                                        (reply.liked
+                                          ? "text-rose-400 hover:text-rose-300"
+                                          : "text-zinc-400 hover:text-zinc-100") +
+                                        " disabled:opacity-50"
+                                      }
+                                    >
+                                      {reply.liked_count > 0 && <span>{reply.liked_count}</span>}
+                                      <ThumbsUp className={`h-3 w-3 ${reply.liked ? "fill-current" : ""}`} />
+                                    </button>
                                   </div>
                                 </div>
                               </div>

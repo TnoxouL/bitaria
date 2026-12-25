@@ -291,6 +291,13 @@ export const bitariaApi = {
     resourceId: string,
     content: string,
   ): Promise<unknown> => invoke("comment_add", { resourceType, resourceId, content }),
+  commentLike: (
+    resourceType: CommentResourceType,
+    resourceId: string,
+    commentId: string,
+    liked: boolean,
+  ): Promise<{ ok: boolean; liked: boolean }> =>
+    invoke("comment_like", { resourceType, resourceId, commentId, liked }),
   downloadTrack: (
     trackId: string,
     title: string,

@@ -265,6 +265,19 @@ pub trait AudioSourceProvider: Send + Sync {
         })
     }
 
+    fn comment_like(
+        &self,
+        _resource_type: CommentResourceType,
+        _resource_id: &str,
+        _comment_id: &str,
+        _liked: bool,
+    ) -> Result<serde_json::Value, ProviderHostError> {
+        Err(ProviderHostError::UnsupportedCapability {
+            provider_id: self.provider_id().to_string(),
+            capability: "comments",
+        })
+    }
+
     fn track_qualities(
         &self,
         _track_id: &str,
@@ -529,6 +542,16 @@ impl AudioSourceProvider for NeteaseProviderClient {
         content: &str,
     ) -> Result<serde_json::Value, ProviderHostError> {
         NeteaseProviderClient::comment_add(self, resource_type, resource_id, content)
+    }
+
+    fn comment_like(
+        &self,
+        resource_type: CommentResourceType,
+        resource_id: &str,
+        comment_id: &str,
+        liked: bool,
+    ) -> Result<serde_json::Value, ProviderHostError> {
+        NeteaseProviderClient::comment_like(self, resource_type, resource_id, comment_id, liked)
     }
 
     fn track_qualities(

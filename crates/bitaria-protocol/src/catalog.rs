@@ -337,6 +337,8 @@ pub struct CommentItem {
     pub content: String,
     pub time_ms: i64,
     pub liked_count: u32,
+    #[serde(default)]
+    pub liked: bool,
     pub reply_count: u32,
 }
 

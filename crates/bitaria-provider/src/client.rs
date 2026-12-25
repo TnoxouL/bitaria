@@ -153,6 +153,24 @@ impl NeteaseProviderClient {
         )
     }
 
+    pub fn comment_like(
+        &self,
+        resource_type: CommentResourceType,
+        resource_id: &str,
+        comment_id: &str,
+        liked: bool,
+    ) -> Result<Value, ProviderHostError> {
+        self.host.call(
+            "comment.like",
+            json!({
+                "resource_type": resource_type,
+                "resource_id": resource_id,
+                "comment_id": comment_id,
+                "liked": liked,
+            }),
+        )
+    }
+
     pub fn resolve_stream(
         &self,
         id: &str,

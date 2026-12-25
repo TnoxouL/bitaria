@@ -594,6 +594,23 @@ impl BitAriaCore {
             .comment_add(resource_type, resource_id, content)?)
     }
 
+    pub fn comment_like(
+        &self,
+        resource_type: bitaria_protocol::CommentResourceType,
+        resource_id: &str,
+        comment_id: &str,
+        liked: bool,
+    ) -> Result<serde_json::Value, CoreError> {
+        let Some(pid) = self.first_provider_with_capability(|c| c.comments) else {
+            return Err(CoreError::Storage("当前未启用支持评论区的音源插件".to_string()));
+        };
+        Ok(self
+            .inner
+            .registry
+            .get(&pid)?
+            .comment_like(resource_type, resource_id, comment_id, liked)?)
+    }
+
     pub fn resolve_track_stream(
         &self,
         track_id: &str,
