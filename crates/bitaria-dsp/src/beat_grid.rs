@@ -214,8 +214,8 @@ impl BeatGridAnalyzer {
         }
 
         let novelty = normalize_odf(&self.odf, self.hop_sec);
-        let window_frames = ((6.0 / self.hop_sec).round() as usize).clamp(240, 700);
-        let step_frames = (window_frames / 2).max(120);
+        let window_frames = ((8.0 / self.hop_sec).round() as usize).clamp(300, 900);
+        let step_frames = (window_frames / 2).max(160);
 
         let mut local_tempos: Vec<(usize, f64)> = Vec::new();
         let mut start = 0usize;
@@ -241,23 +241,17 @@ impl BeatGridAnalyzer {
         }
 
         let mode_bpm = find_dominant_bpm(&local_tempos);
-        let inlier_count = local_tempos
-            .iter()
-            .filter(|&&(_, b)| is_tempo_consistent(b, mode_bpm, 3.2))
-            .count();
-        let inlier_ratio = (inlier_count as f64) / (local_tempos.len().max(1) as f64);
-
         let mut sorted_bpms: Vec<f64> = local_tempos.iter().map(|&(_, b)| b).collect();
         sorted_bpms.sort_by(|a, b| a.total_cmp(b));
         let min_bpm = sorted_bpms[0];
         let max_bpm = sorted_bpms[sorted_bpms.len() - 1];
-        let has_sustained_shift = has_sustained_tempo_shift(&local_tempos, mode_bpm);
+
+        let (global_bpm, global_phase, _) =
+            fit_fixed_beat_grid_scored(&novelty, self.hop_sec, mode_bpm);
+        let section_shift = detect_long_section_tempo_shift(&novelty, self.hop_sec, global_bpm);
         let has_monotonic_ramp = has_monotonic_tempo_ramp(&local_tempos);
 
-        let tempo_kind = if local_tempos.len() >= 3
-            && inlier_ratio < 0.68
-            && (has_sustained_shift || has_monotonic_ramp)
-        {
+        let tempo_kind = if section_shift || has_monotonic_ramp {
             TempoKind::Variable
         } else {
             TempoKind::Fixed
@@ -270,10 +264,8 @@ impl BeatGridAnalyzer {
 
         let (final_bpm, beat_times_ms) = match tempo_kind {
             TempoKind::Fixed => {
-                let (refined_bpm, phase_sec) =
-                    fit_fixed_beat_grid(&novelty, self.hop_sec, mode_bpm);
-                let beats = build_fixed_beats_ms(refined_bpm, phase_sec, total_ms);
-                (refined_bpm, beats)
+                let beats = build_fixed_beats_ms(global_bpm, global_phase, total_ms);
+                (global_bpm, beats)
             }
             TempoKind::Variable => {
                 let mut beats =
@@ -335,32 +327,41 @@ fn find_dominant_bpm(local_tempos: &[(usize, f64)]) -> f64 {
     best_bpm.clamp(BPM_MIN, BPM_MAX)
 }
 
-fn has_sustained_tempo_shift(local_tempos: &[(usize, f64)], mode_bpm: f64) -> bool {
-    let mut run = 0usize;
-    let mut prev_outlier: Option<f64> = None;
-    for &(_, b) in local_tempos {
-        if !is_tempo_consistent(b, mode_bpm, 5.0) {
-            if let Some(prev) = prev_outlier
-                && (b - prev).abs() <= 6.0
-            {
-                run += 1;
-            } else {
-                run = 1;
-            }
-            prev_outlier = Some(b);
-            if run >= 2 {
-                return true;
-            }
-        } else {
-            run = 0;
-            prev_outlier = None;
+fn detect_long_section_tempo_shift(novelty: &[f64], hop_sec: f64, global_bpm: f64) -> bool {
+    let n = novelty.len();
+    let min_sec_frames = ((10.0 / hop_sec).round() as usize).max(400);
+    if n < min_sec_frames * 2 {
+        return false;
+    }
+    let sections = if n >= min_sec_frames * 3 { 3 } else { 2 };
+    let chunk_len = n / sections;
+    let mut section_bpms = Vec::with_capacity(sections);
+    for s in 0..sections {
+        let lo = s * chunk_len;
+        let hi = if s + 1 == sections { n } else { lo + chunk_len };
+        if let Some(bpm) = estimate_window_bpm(&novelty[lo..hi], hop_sec) {
+            section_bpms.push(bpm);
         }
     }
-    false
+    if section_bpms.len() < 2 {
+        return false;
+    }
+    let mut distinct_far = false;
+    for i in 0..section_bpms.len() {
+        for j in (i + 1)..section_bpms.len() {
+            if !is_tempo_consistent(section_bpms[i], section_bpms[j], 3.8) {
+                distinct_far = true;
+            }
+        }
+    }
+    let any_off_global = section_bpms
+        .iter()
+        .any(|&b| !is_tempo_consistent(b, global_bpm, 3.8));
+    distinct_far && any_off_global
 }
 
 fn has_monotonic_tempo_ramp(local_tempos: &[(usize, f64)]) -> bool {
-    if local_tempos.len() < 4 {
+    if local_tempos.len() < 3 {
         return false;
     }
     let n = local_tempos.len() as f64;
@@ -439,7 +440,7 @@ fn estimate_window_bpm(novelty: &[f64], hop_sec: f64) -> Option<f64> {
     let mut best_lag = min_lag;
     for lag in min_lag..=max_lag {
         let half_lag = lag / 2;
-        let is_subharmonic = half_lag >= min_lag && raw_acf[half_lag] >= raw_acf[lag] * 0.70;
+        let is_subharmonic = half_lag >= min_lag && raw_acf[half_lag] >= raw_acf[lag] * 0.58;
         let double_bonus = if lag * 2 <= max_lag {
             0.25 * raw_acf[lag * 2]
         } else {
@@ -473,9 +474,10 @@ fn estimate_window_bpm(novelty: &[f64], hop_sec: f64) -> Option<f64> {
     Some((60.0 / (refined_lag * hop_sec)).clamp(BPM_MIN, BPM_MAX))
 }
 
-fn fit_fixed_beat_grid(novelty: &[f64], hop_sec: f64, seed_bpm: f64) -> (f64, f64) {
+fn fit_fixed_beat_grid_scored(novelty: &[f64], hop_sec: f64, seed_bpm: f64) -> (f64, f64, f64) {
     let phase_bins = 64usize;
     let mut best_score = -1.0_f64;
+    let mut best_coherence = 1.0_f64;
     let mut best_bpm = seed_bpm;
     let mut best_phase_sec = 0.0_f64;
 
@@ -487,6 +489,7 @@ fn fit_fixed_beat_grid(novelty: &[f64], hop_sec: f64, seed_bpm: f64) -> (f64, f6
         let cand_bpm = lo_bpm + (s as f64) * 0.05;
         let period_sec = 60.0 / cand_bpm;
         let mut hist = [0.0_f64; 64];
+        let mut total_energy = 0.0_f64;
         for (i, &val) in novelty.iter().enumerate() {
             if val <= 0.02 {
                 continue;
@@ -495,7 +498,9 @@ fn fit_fixed_beat_grid(novelty: &[f64], hop_sec: f64, seed_bpm: f64) -> (f64, f6
             let frac = (t / period_sec).rem_euclid(1.0);
             let bin = ((frac * (phase_bins as f64)) as usize).min(phase_bins - 1);
             hist[bin] += val;
+            total_energy += val;
         }
+        let mean_bin = (total_energy / (phase_bins as f64)).max(1e-6);
         for b in 0..phase_bins {
             let left = hist[(b + phase_bins - 1) % phase_bins];
             let mid = hist[b];
@@ -503,13 +508,14 @@ fn fit_fixed_beat_grid(novelty: &[f64], hop_sec: f64, seed_bpm: f64) -> (f64, f6
             let score = left * 0.25 + mid * 0.5 + right * 0.25;
             if score > best_score {
                 best_score = score;
+                best_coherence = score / mean_bin;
                 best_bpm = cand_bpm;
                 best_phase_sec = ((b as f64 + 0.5) / (phase_bins as f64)) * period_sec;
             }
         }
     }
 
-    (best_bpm, best_phase_sec)
+    (best_bpm, best_phase_sec, best_coherence)
 }
 
 fn build_fixed_beats_ms(bpm: f64, phase_sec: f64, total_ms: u32) -> Vec<u32> {
@@ -781,6 +787,30 @@ mod tests {
         let grid = analyzer.solve("test:halftime_bridge", true, Some(34_000));
         assert_eq!(grid.tempo_kind, TempoKind::Fixed);
         assert!((grid.bpm - 128.0).abs() <= 0.6, "got bpm={}", grid.bpm);
+    }
+
+    #[test]
+    fn fixed_tempo_with_rock_fills_and_subdivisions_stays_fixed() {
+        let sr = 44_100;
+        let pcm = synth_track(
+            sr,
+            |t| {
+                if (12.0..18.0).contains(&t) {
+                    138.0 * 1.5
+                } else {
+                    138.0
+                }
+            },
+            |_| false,
+            42.0,
+        );
+        let mut analyzer = BeatGridAnalyzer::new();
+        for chunk in pcm.chunks(2_048) {
+            analyzer.push_interleaved_i32(chunk, sr);
+        }
+        let grid = analyzer.solve("test:rock_fills", true, Some(42_000));
+        assert_eq!(grid.tempo_kind, TempoKind::Fixed);
+        assert!((grid.bpm - 138.0).abs() <= 0.6, "got bpm={}", grid.bpm);
     }
 
     #[test]
