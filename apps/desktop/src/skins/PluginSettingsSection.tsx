@@ -171,8 +171,12 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     const uninstalledSet = new Set(uninstalledIds);
 
     for (const p of mgr.slotPlugins.filter((s) => s.slot === "nowPlaying")) {
+      if (p.id === "builtin.vinyl-editorial") {
+        installedIds.add(p.id);
+        continue;
+      }
+      if (uninstalledSet.has(p.id)) continue;
       installedIds.add(p.id);
-      if (p.id === "builtin.vinyl-editorial" || uninstalledSet.has(p.id)) continue;
       cards.push({
         id: p.id,
         name: p.name,
@@ -308,13 +312,15 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         active: false,
         hasConfig: false,
         gradient:
-          m.kind === "provider" && m.id.includes("netease")
-            ? "linear-gradient(135deg,#450a0a 0%,#b91c1c 55%,#f87171 100%)"
-            : m.kind === "provider" && m.id.includes("qqmusic")
-              ? "linear-gradient(135deg,#052e16 0%,#15803d 55%,#4ade80 100%)"
-              : m.kind === "feature"
-                ? "linear-gradient(135deg,#064e3b 0%,#0d9488 55%,#34d399 100%)"
-                : themeGradient(m.tokens?.bgBase, m.tokens?.bgElevated, m.tokens?.accent),
+          m.kind === "slot"
+            ? slotGradient(m.id)
+            : m.kind === "provider" && m.id.includes("netease")
+              ? "linear-gradient(135deg,#450a0a 0%,#b91c1c 55%,#f87171 100%)"
+              : m.kind === "provider" && m.id.includes("qqmusic")
+                ? "linear-gradient(135deg,#052e16 0%,#15803d 55%,#4ade80 100%)"
+                : m.kind === "feature"
+                  ? "linear-gradient(135deg,#064e3b 0%,#0d9488 55%,#34d399 100%)"
+                  : themeGradient(m.tokens?.bgBase, m.tokens?.bgElevated, m.tokens?.accent),
         sourceName: item.sourceName,
         storeManifest: m,
       });
@@ -642,10 +648,11 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                               })
                               .catch((err) => onNotice(`卸载插件失败：${String(err)}`));
                           } else if (card.cardKind === "skin") {
+                            mgr.removeCustomTheme(card.id);
                             void mgr
                               .uninstallDiskSkinPackage(card.id)
                               .then(() => onNotice(`已卸载皮肤「${card.name}」`))
-                              .catch((err) => onNotice(`卸载皮肤失败：${String(err)}`));
+                              .catch(() => onNotice(`已卸载皮肤「${card.name}」`));
                           } else if (
                             card.cardKind === "external-provider" ||
                             card.id === "official.provider-netease" ||
@@ -713,7 +720,21 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                         onClick={() => {
                           const manifest = card.storeManifest!;
                           const remoteUrl = resolvePlatformDownloadUrl(manifest);
-                          if (manifest.kind === "provider" && manifest.providerId && remoteUrl) {
+                          if (manifest.kind === "slot") {
+                            setUninstalledIds((prev) => {
+                              const next = prev.filter((id) => id !== manifest.id);
+                              try {
+                                window.localStorage.setItem(
+                                  "bitaria.plugins.uninstalled_builtin.v1",
+                                  JSON.stringify(next),
+                                );
+                              } catch {
+                                void 0;
+                              }
+                              return next;
+                            });
+                            onNotice(`已安装界面插件「${manifest.name}」`);
+                          } else if (manifest.kind === "provider" && manifest.providerId && remoteUrl) {
                             setInstallingId(card.id);
                             void bitariaApi
                               .installProviderPackageFromUrl(manifest.providerId, remoteUrl)

@@ -42,14 +42,20 @@ import { extendRoamingQueue, fetchIntelligenceTracks, type RoamingSession } from
 import { useAppPreferences } from "./utils/useAppPreferences";
 import { useRouteMotionClass, usePresenceExit } from "./utils/useViewMotion";
 import { useAppShortcuts } from "./utils/useAppShortcuts";
-import { loadOfflinePlaylists, saveOfflinePlaylists } from "./utils/offlineCache";
+import {
+  clearOfflineAuth,
+  loadOfflineAuth,
+  loadOfflinePlaylists,
+  saveOfflineAuth,
+  saveOfflinePlaylists,
+} from "./utils/offlineCache";
 
 export function App() {
   const [progress, setProgress] = useState<PlaybackProgressSnapshot>(EMPTY_PROGRESS);
   const [queue, setQueue] = useState<QueueSnapshot>({ items: [], current_index: null, play_mode: "sequential" });
   const [settings, setSettings] = useState<PlaybackSettings>(DEFAULT_SETTINGS);
-  const [auth, setAuth] = useState<AuthSessionStatus | null>(null);
-  const [userPlaylists, setUserPlaylists] = useState<PlaylistSummary[]>([]);
+  const [auth, setAuth] = useState<AuthSessionStatus | null>(() => loadOfflineAuth("primary"));
+  const [userPlaylists, setUserPlaylists] = useState<PlaylistSummary[]>(() => loadOfflinePlaylists());
   const [localLibrary, setLocalLibrary] = useState<LocalLibrarySnapshot>(EMPTY_LOCAL_LIBRARY);
   const [localBusy, setLocalBusy] = useState<boolean>(false);
   const [lyric, setLyric] = useState<LyricBundle | null>(null);
@@ -223,21 +229,22 @@ export function App() {
 
   const applyAuthStatus = useCallback((next: AuthSessionStatus | null) => {
     setAuth((prev) => {
-      if (
-        next !== null &&
-        next.logged_in &&
-        prev !== null &&
-        prev.logged_in &&
-        prev.user_id === next.user_id
-      ) {
-        return {
-          ...next,
-          vip_icon_url: next.vip_icon_url ?? prev.vip_icon_url ?? null,
-          vip_dynamic_icon_url: next.vip_dynamic_icon_url ?? prev.vip_dynamic_icon_url ?? null,
-          vip_label: next.vip_label ?? prev.vip_label ?? null,
-        };
+      if (next === null || !next.logged_in) {
+        clearOfflineAuth("primary");
+        return next;
       }
-      return next;
+      const cached = prev?.logged_in && prev.user_id === next.user_id ? prev : loadOfflineAuth("primary");
+      const sameUser = cached !== null && cached.logged_in && cached.user_id === next.user_id;
+      const merged: AuthSessionStatus = sameUser
+        ? {
+            ...next,
+            vip_icon_url: next.vip_icon_url ?? cached.vip_icon_url ?? null,
+            vip_dynamic_icon_url: next.vip_dynamic_icon_url ?? cached.vip_dynamic_icon_url ?? null,
+            vip_label: next.vip_label ?? cached.vip_label ?? null,
+          }
+        : next;
+      saveOfflineAuth("primary", merged);
+      return merged;
     });
   }, []);
 

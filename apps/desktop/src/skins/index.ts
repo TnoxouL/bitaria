@@ -1,5 +1,4 @@
 import type { PluginSlotName, SlotPluginDefinition } from "../plugins/sdk";
-import { GalleryNowPlayingSkin } from "./GalleryNowPlayingSkin";
 import { MaterialYouNowPlayingSkin } from "./MaterialYouNowPlayingSkin";
 import { VinylNowPlayingSkin } from "./VinylNowPlayingSkin";
 
@@ -83,16 +82,6 @@ export const BUILTIN_SLOT_PLUGINS: SlotPluginDefinition[] = [
       { key: "lyricBlur", label: "非当前行歌词景深模糊", kind: "toggle", defaultValue: true },
     ],
     component: MaterialYouNowPlayingSkin,
-  },
-  {
-    id: "builtin.ambient-gallery",
-    name: "画廊流光",
-    author: "BitAria",
-    version: "1.0.0",
-    description: "封面取色弥散流光背景、立体大封面与通透极简歌词舞台。",
-    slot: "nowPlaying",
-    builtin: true,
-    component: GalleryNowPlayingSkin,
   },
 ];
 

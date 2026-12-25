@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { LogOut, QrCode, RefreshCw, X } from "lucide-react";
 import { bitariaApi } from "../api";
+import { clearOfflineAuth, loadOfflineAuth, saveOfflineAuth } from "../utils/offlineCache";
 import { HoverHint } from "./UiControls";
 import type { AudioProviderStatus, AuthSessionStatus, QrLoginTicket } from "../types";
 import { UserIcon } from "./Icons";
@@ -44,11 +45,28 @@ export function AuthPanel({ auth, onAuthUpdated, onNotice }: AuthPanelProps) {
       const enabled = providers.filter((p) => p.enabled);
       const nextCards = await Promise.all(
         enabled.map(async (provider) => {
+          const cacheKey = `provider:${provider.provider_id}`;
+          const cached = loadOfflineAuth(cacheKey);
           try {
             const st = await bitariaApi.providerAuthStatus(provider.provider_id);
+            if (st.logged_in) {
+              const sameUser = cached !== null && cached.logged_in && cached.user_id === st.user_id;
+              const merged: AuthSessionStatus = sameUser
+                ? {
+                    ...st,
+                    vip_icon_url: st.vip_icon_url ?? cached.vip_icon_url ?? null,
+                    vip_dynamic_icon_url:
+                      st.vip_dynamic_icon_url ?? cached.vip_dynamic_icon_url ?? null,
+                    vip_label: st.vip_label ?? cached.vip_label ?? null,
+                  }
+                : st;
+              saveOfflineAuth(cacheKey, merged);
+              return { provider, status: merged };
+            }
+            clearOfflineAuth(cacheKey);
             return { provider, status: st };
           } catch {
-            return { provider, status: null };
+            return { provider, status: cached };
           }
         }),
       );

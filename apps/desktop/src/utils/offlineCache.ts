@@ -1,6 +1,37 @@
-import type { PlaylistDetail, PlaylistSummary, TrackSummary } from "../types";
+import type { AuthSessionStatus, PlaylistDetail, PlaylistSummary, TrackSummary } from "../types";
 
+const AUTH_PREFIX = "bitaria.offline.auth.v1.";
 const PLAYLISTS_KEY = "bitaria.offline.playlists.v1";
+
+export function saveOfflineAuth(key: string, status: AuthSessionStatus): void {
+  if (!key || !status.logged_in) return;
+  try {
+    window.localStorage.setItem(`${AUTH_PREFIX}${key}`, JSON.stringify(status));
+  } catch {
+    void 0;
+  }
+}
+
+export function loadOfflineAuth(key: string): AuthSessionStatus | null {
+  if (!key) return null;
+  try {
+    const raw = window.localStorage.getItem(`${AUTH_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthSessionStatus;
+    return parsed && typeof parsed.logged_in === "boolean" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearOfflineAuth(key: string): void {
+  if (!key) return;
+  try {
+    window.localStorage.removeItem(`${AUTH_PREFIX}${key}`);
+  } catch {
+    void 0;
+  }
+}
 const TRACKS_PREFIX = "bitaria.offline.playlist_tracks.v1.";
 const TRACKS_INDEX_KEY = "bitaria.offline.playlist_tracks_index.v1";
 const MAX_CACHED_PLAYLISTS = 12;
