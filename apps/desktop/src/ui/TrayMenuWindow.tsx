@@ -159,11 +159,11 @@ export function TrayMenuWindow() {
   };
 
   return (
-    <div className="h-screen w-screen select-none p-1.5">
+    <div className="h-screen w-screen select-none bg-[#23242a]">
       <div
         className={
-          "flex h-full w-full flex-col overflow-hidden rounded-xl border " +
-          "border-white/12 bg-[#23242a] text-zinc-200 shadow-2xl"
+          "flex h-full w-full flex-col overflow-hidden border " +
+          "border-white/10 bg-[#23242a] text-zinc-200"
         }
       >
         <button

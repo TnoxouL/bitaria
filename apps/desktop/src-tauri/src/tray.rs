@@ -9,8 +9,30 @@ use crate::AppState;
 
 const TRAY_ID: &str = "bitaria-tray";
 const TRAY_MENU_LABEL: &str = "tray-menu";
-const TRAY_MENU_W: f64 = 236.0;
-const TRAY_MENU_H: f64 = 316.0;
+const TRAY_MENU_W: f64 = 228.0;
+const TRAY_MENU_H: f64 = 304.0;
+
+#[cfg(windows)]
+fn apply_windows_rounded_corners(win: &tauri::WebviewWindow) {
+    use std::ffi::c_void;
+    use std::mem::size_of;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::{
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+    };
+
+    if let Ok(hwnd) = win.hwnd() {
+        let pref = DWMWCP_ROUND;
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                HWND(hwnd.0 as *mut _),
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &pref as *const _ as *const c_void,
+                size_of::<u32>() as u32,
+            );
+        }
+    }
+}
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -74,14 +96,16 @@ fn show_tray_menu(app: &AppHandle, cursor: PhysicalPosition<f64>) {
     .title("BitAria Tray Menu")
     .inner_size(TRAY_MENU_W, TRAY_MENU_H)
     .decorations(false)
-    .transparent(true)
+    .transparent(false)
     .always_on_top(true)
     .skip_taskbar(true)
-    .shadow(false)
+    .shadow(true)
     .resizable(false)
     .visible(false);
 
     if let Ok(win) = builder.build() {
+        #[cfg(windows)]
+        apply_windows_rounded_corners(&win);
         let app_clone = app.clone();
         win.on_window_event(move |event| {
             if matches!(event, WindowEvent::Focused(false)) {
