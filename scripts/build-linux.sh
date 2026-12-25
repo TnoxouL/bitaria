@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_VERSION="${1:-0.6.2}"
-OFFICIAL_PLUGINS_VERSION="${OFFICIAL_PLUGINS_VERSION:-0.6.2}"
+OFFICIAL_PLUGINS_VERSION="${OFFICIAL_PLUGINS_VERSION:-0.6.3}"
 STAGE_DIR="${ROOT_DIR}/dist/linux-stage"
 DEB_DIR="${STAGE_DIR}/deb"
 APPDIR="${STAGE_DIR}/BitAria.AppDir"

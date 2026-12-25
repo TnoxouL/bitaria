@@ -151,6 +151,7 @@ export interface AuthSessionStatus {
   avatar_url: string | null;
   vip_type: number | null;
   vip_icon_url?: string | null;
+  vip_dynamic_icon_url?: string | null;
   vip_label?: string | null;
 }
 

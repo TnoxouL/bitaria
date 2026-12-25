@@ -95,6 +95,8 @@ pub struct AuthSessionStatus {
     #[serde(default)]
     pub vip_icon_url: Option<String>,
     #[serde(default)]
+    pub vip_dynamic_icon_url: Option<String>,
+    #[serde(default)]
     pub vip_label: Option<String>,
 }
 

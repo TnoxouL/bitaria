@@ -564,6 +564,7 @@ impl BitAriaCore {
                 avatar_url: None,
                 vip_type: None,
                 vip_icon_url: None,
+                vip_dynamic_icon_url: None,
                 vip_label: None,
             },
         });

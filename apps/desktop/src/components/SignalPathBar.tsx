@@ -218,10 +218,24 @@ export function SignalPathBar({
   }
 
   const vipIconUrl = auth?.logged_in === true ? (auth.vip_icon_url ?? null) : null;
+  const vipDynamicIconUrl = auth?.logged_in === true ? (auth.vip_dynamic_icon_url ?? null) : null;
   const vipLabel = auth?.logged_in === true ? (auth.vip_label ?? null) : null;
+  const [playVipIntro, setPlayVipIntro] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!vipDynamicIconUrl) {
+      setPlayVipIntro(false);
+      return undefined;
+    }
+    setPlayVipIntro(true);
+    const timer = window.setTimeout(() => setPlayVipIntro(false), 2800);
+    return () => window.clearTimeout(timer);
+  }, [auth?.user_id, vipIconUrl, vipDynamicIconUrl]);
+
+  const activeVipIconUrl = playVipIntro && vipDynamicIconUrl ? vipDynamicIconUrl : vipIconUrl;
   const hasVip =
     auth?.logged_in === true &&
-    (vipIconUrl !== null ||
+    (activeVipIconUrl !== null ||
       (vipLabel !== null && vipLabel.length > 0) ||
       (auth.vip_type !== null && auth.vip_type > 0));
   const isMacOs =
@@ -479,9 +493,9 @@ export function SignalPathBar({
             {auth?.logged_in ? (auth.nickname ?? `UID ${auth.user_id}`) : "登录"}
           </span>
           {hasVip &&
-            (vipIconUrl ? (
+            (activeVipIconUrl ? (
               <img
-                src={vipIconUrl}
+                src={activeVipIconUrl}
                 alt={vipLabel ?? "VIP"}
                 title={vipLabel ?? "VIP"}
                 referrerPolicy="no-referrer"
