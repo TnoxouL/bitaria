@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import {
   ChevronLeft,
+  ChevronRight,
   Compass,
   Disc3,
   Download,
@@ -136,18 +137,36 @@ export function ClassicSidebarShell({ ctx, shell }: SlotComponentProps) {
           >
             {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
           </button>
-          <button
-            type="button"
-            disabled={!shell.canGoBack}
-            onClick={shell.onGoBack}
-            title="返回"
-            className={
-              "ba-btn flex h-7 w-7 items-center justify-center rounded-lg " +
-              "text-zinc-400 hover:bg-white/10 disabled:opacity-35"
-            }
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              disabled={!shell.canGoBack}
+              onClick={shell.onGoBack}
+              title="返回"
+              className={
+                "flex h-7 w-7 items-center justify-center rounded-md transition-colors " +
+                (shell.canGoBack
+                  ? "text-zinc-300 hover:bg-white/10 hover:text-white"
+                  : "cursor-default text-zinc-600/60")
+              }
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={!shell.canGoForward}
+              onClick={shell.onGoForward}
+              title="前进"
+              className={
+                "flex h-7 w-7 items-center justify-center rounded-md transition-colors " +
+                (shell.canGoForward
+                  ? "text-zinc-300 hover:bg-white/10 hover:text-white"
+                  : "cursor-default text-zinc-600/60")
+              }
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSearch} className="relative flex w-full max-w-md items-center">
@@ -203,10 +222,10 @@ export function ClassicSidebarShell({ ctx, shell }: SlotComponentProps) {
             onClick={shell.onOpenSettings}
             title="设置"
             className={
-              "ba-btn flex h-7 w-7 items-center justify-center rounded-lg " +
+              "flex h-7 w-7 items-center justify-center rounded-md transition-colors " +
               (shell.navView === "settings"
-                ? "bg-[var(--ba-accent)] text-white"
-                : "text-zinc-400 hover:bg-white/10")
+                ? "text-[var(--ba-accent)] hover:bg-white/10"
+                : "text-zinc-400 hover:bg-white/10 hover:text-white")
             }
           >
             <Settings className="h-4 w-4" />

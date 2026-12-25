@@ -33,6 +33,8 @@ export interface MainShellProps {
   onSelectView: (view: Exclude<NavView, "playlist_detail">) => void;
   canGoBack: boolean;
   onGoBack: () => void;
+  canGoForward: boolean;
+  onGoForward: () => void;
   playlists: PlaylistSummary[];
   onOpenPlaylist: (playlist: PlaylistSummary) => void;
   searchQuery: string;

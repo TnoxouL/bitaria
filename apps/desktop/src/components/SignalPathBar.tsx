@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
+  ChevronRight,
   History,
   Minus,
   Search,
@@ -58,8 +59,10 @@ interface SignalPathBarProps {
   activeView: NavView;
   nowPlayingOpen: boolean;
   canGoBack: boolean;
+  canGoForward: boolean;
   searchKeywords: string;
   onGoBack: () => void;
+  onGoForward: () => void;
   onSelectView: (view: Exclude<NavView, "playlist_detail">) => void;
   onSearchKeywordsChange: (keywords: string) => void;
   onSearchSubmit: (overrideKeywords?: string) => void;
@@ -73,8 +76,10 @@ export function SignalPathBar({
   activeView,
   nowPlayingOpen,
   canGoBack,
+  canGoForward,
   searchKeywords,
   onGoBack,
+  onGoForward,
   onSelectView,
   onSearchKeywordsChange,
   onSearchSubmit,
@@ -279,20 +284,44 @@ export function SignalPathBar({
 
         {!nowPlayingOpen && (
           <>
-            <button
-              type="button"
-              disabled={!canGoBack}
-              onClick={onGoBack}
-              title="返回上一页"
-              className={
-                "ba-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-full " +
-                (canGoBack
-                  ? "bg-white/[0.08] text-zinc-200 hover:bg-white/[0.16]"
-                  : "cursor-default bg-white/[0.03] text-zinc-600")
-              }
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                disabled={!canGoBack}
+                onClick={onGoBack}
+                title="返回上一页"
+                className={
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors " +
+                  (canGoBack
+                    ? isLight
+                      ? "text-zinc-700 hover:bg-black/[0.08] hover:text-zinc-950"
+                      : "text-zinc-300 hover:bg-white/[0.10] hover:text-white"
+                    : isLight
+                      ? "cursor-default text-zinc-400/50"
+                      : "cursor-default text-zinc-600/60")
+                }
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                disabled={!canGoForward}
+                onClick={onGoForward}
+                title="前进到下一页"
+                className={
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors " +
+                  (canGoForward
+                    ? isLight
+                      ? "text-zinc-700 hover:bg-black/[0.08] hover:text-zinc-950"
+                      : "text-zinc-300 hover:bg-white/[0.10] hover:text-white"
+                    : isLight
+                      ? "cursor-default text-zinc-400/50"
+                      : "cursor-default text-zinc-600/60")
+                }
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
 
             <nav className="relative flex items-center gap-1">
               {navPill.width > 0 && (
@@ -518,11 +547,16 @@ export function SignalPathBar({
           type="button"
           onClick={onOpenSettings}
           title="设置与界面插件"
-          className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
-            activeView === "settings" && !nowPlayingOpen
-              ? "bg-white/15 text-white"
-              : "text-zinc-400 hover:bg-white/10 hover:text-white"
-          }`}
+          className={
+            "flex h-7 w-7 items-center justify-center rounded-md transition-colors " +
+            (activeView === "settings" && !nowPlayingOpen
+              ? isLight
+                ? "text-[var(--ba-accent)] hover:bg-black/[0.08]"
+                : "text-[var(--ba-accent)] hover:bg-white/[0.10]"
+              : isLight
+                ? "text-zinc-600 hover:bg-black/[0.08] hover:text-zinc-950"
+                : "text-zinc-400 hover:bg-white/[0.10] hover:text-white")
+          }
         >
           <Settings className="h-4 w-4" />
         </button>

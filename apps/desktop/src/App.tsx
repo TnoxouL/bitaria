@@ -80,6 +80,9 @@ export function App() {
   const [navHistory, setNavHistory] = useState<
     Array<{ view: NavView; playlistId: string | null; navSnapshot: LibraryNavigationRequest }>
   >([]);
+  const [navForwardStack, setNavForwardStack] = useState<
+    Array<{ view: NavView; playlistId: string | null; navSnapshot: LibraryNavigationRequest }>
+  >([]);
   const [roamingAppendSeq, setRoamingAppendSeq] = useState<number>(0);
   const roamingSessionRef = useRef<RoamingSession | null>(null);
   const extendingRef = useRef<boolean>(false);
@@ -467,6 +470,7 @@ export function App() {
       ...prev.slice(-29),
       { view: activeView, playlistId: activePlaylistId, navSnapshot: { ...navRequest } },
     ]);
+    setNavForwardStack([]);
   }
 
   function handleGoBack() {
@@ -477,12 +481,33 @@ export function App() {
     if (navHistory.length === 0) return;
     const prevEntry = navHistory[navHistory.length - 1];
     setNavHistory((prev) => prev.slice(0, -1));
+    setNavForwardStack((prev) => [
+      ...prev.slice(-29),
+      { view: activeView, playlistId: activePlaylistId, navSnapshot: { ...navRequest } },
+    ]);
     setActiveView(prevEntry.view);
     setActivePlaylistId(prevEntry.playlistId);
     const isLibView = (v: NavView) =>
       !["home", "playlists", "local", "downloads", "settings", "comments", "together"].includes(v);
     if (isLibView(prevEntry.view)) {
       setNavRequest((p) => ({ ...prevEntry.navSnapshot, seq: p.seq + 1 }));
+    }
+  }
+
+  function handleGoForward() {
+    if (nowPlayingOpen || navForwardStack.length === 0) return;
+    const nextEntry = navForwardStack[navForwardStack.length - 1];
+    setNavForwardStack((prev) => prev.slice(0, -1));
+    setNavHistory((prev) => [
+      ...prev.slice(-29),
+      { view: activeView, playlistId: activePlaylistId, navSnapshot: { ...navRequest } },
+    ]);
+    setActiveView(nextEntry.view);
+    setActivePlaylistId(nextEntry.playlistId);
+    const isLibView = (v: NavView) =>
+      !["home", "playlists", "local", "downloads", "settings", "comments", "together"].includes(v);
+    if (isLibView(nextEntry.view)) {
+      setNavRequest((p) => ({ ...nextEntry.navSnapshot, seq: p.seq + 1 }));
     }
   }
 
@@ -903,8 +928,10 @@ export function App() {
       activeView={activeView}
       nowPlayingOpen={nowPlayingOpen}
       canGoBack={nowPlayingOpen || navHistory.length > 0}
+      canGoForward={!nowPlayingOpen && navForwardStack.length > 0}
       searchKeywords={searchKeywords}
       onGoBack={handleGoBack}
+      onGoForward={handleGoForward}
       onSelectView={handleSelectView}
       onSearchKeywordsChange={setSearchKeywords}
       onSearchSubmit={handleTopSearchSubmit}
@@ -1067,6 +1094,8 @@ export function App() {
     onSelectView: handleSelectView,
     canGoBack: nowPlayingOpen || navHistory.length > 0,
     onGoBack: handleGoBack,
+    canGoForward: !nowPlayingOpen && navForwardStack.length > 0,
+    onGoForward: handleGoForward,
     playlists: userPlaylists,
     onOpenPlaylist: handleSelectPlaylist,
     searchQuery: searchKeywords,
