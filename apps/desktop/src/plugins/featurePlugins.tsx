@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { bitariaApi } from "../api";
 import { ProviderAuthConfigPanel } from "../ui/ProviderAuthConfigPanel";
 import { writeSourceManagerPrefs } from "../utils/providerBadges";
+import { FanxunerDancerRuntime } from "./FanxunerDancerPlugin";
 import type {
   FeaturePluginDefinition,
   FeaturePluginRuntimeProps,
@@ -305,5 +306,65 @@ export const BUILTIN_FEATURE_PLUGINS: FeaturePluginDefinition[] = [
       },
     ],
     runtimeComponent: PlaybackEnhancerRuntime,
+  },
+  {
+    id: "official.fanxuner-dancer",
+    name: "酒鬼女神 · 梵醺儿沉浸律动",
+    author: "BitAria Official",
+    version: "1.0.0",
+    description:
+      "在沉浸播放页加入透明底梵醺儿挂件，实时按低频鼓点锁相踩点、中频人声动嘴跟唱，高潮自动切换举拳狂欢动作。",
+    category: "feature",
+    builtin: true,
+    enabledByDefault: true,
+    settingsSchema: [
+      {
+        key: "motionMode",
+        label: "律动动作模式",
+        description: "智能律动会根据鼓点、人声与副歌能量自动切换闭嘴笑、张嘴跟唱、睁眼蹦与举拳狂欢",
+        kind: "select",
+        defaultValue: "auto",
+        options: [
+          { value: "auto", label: "智能律动（踩点 + 人声动嘴 + 高潮狂欢）" },
+          { value: "lipsync", label: "柔和跟唱（微笑闭嘴 + 人声张嘴）" },
+          { value: "excited", label: "锁定 · 睁眼兴奋蹦" },
+          { value: "hype", label: "锁定 · 举拳狂欢蹦" },
+        ],
+      },
+      {
+        key: "position",
+        label: "沉浸页显示位置",
+        kind: "select",
+        defaultValue: "bottom-right",
+        options: [
+          { value: "bottom-right", label: "右下角" },
+          { value: "bottom-left", label: "左下角" },
+          { value: "bottom-center", label: "底部居中" },
+        ],
+      },
+      {
+        key: "size",
+        label: "角色显示尺寸",
+        kind: "select",
+        defaultValue: "md",
+        options: [
+          { value: "sm", label: "小巧 (144px)" },
+          { value: "md", label: "标准 (188px)" },
+          { value: "lg", label: "大号 (236px)" },
+        ],
+      },
+      {
+        key: "sensitivity",
+        label: "节拍与人声灵敏度",
+        kind: "select",
+        defaultValue: "normal",
+        options: [
+          { value: "normal", label: "标准" },
+          { value: "high", label: "高灵敏（更容易踩点与进入狂欢）" },
+          { value: "chill", label: "柔和（偏稳重，减少切换）" },
+        ],
+      },
+    ],
+    runtimeComponent: FanxunerDancerRuntime,
   },
 ];

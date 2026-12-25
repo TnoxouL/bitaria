@@ -291,7 +291,9 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         ? "linear-gradient(135deg,#450a0a 0%,#b91c1c 55%,#f87171 100%)"
         : p.id.includes("qqmusic")
           ? "linear-gradient(135deg,#052e16 0%,#15803d 55%,#4ade80 100%)"
-          : "linear-gradient(135deg,#064e3b 0%,#0d9488 55%,#34d399 100%)";
+          : p.id.includes("fanxuner")
+            ? "linear-gradient(135deg,#2e1065 0%,#be185d 55%,#f472b6 100%)"
+            : "linear-gradient(135deg,#064e3b 0%,#0d9488 55%,#34d399 100%)";
       cards.push({
         id: p.id,
         name: p.name,
