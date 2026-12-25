@@ -560,9 +560,9 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
       {dragOver && (
         <div
           className={
-            "pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center " +
+            "pointer-events-none fixed inset-4 z-[85] flex flex-col items-center justify-center " +
             "gap-3 rounded-2xl border-2 border-dashed border-[var(--ba-accent)] " +
-            "bg-black/70 backdrop-blur-md transition"
+            "bg-black/72 backdrop-blur-md transition"
           }
         >
           <PackagePlus className="h-10 w-10 text-[var(--ba-accent)]" />
