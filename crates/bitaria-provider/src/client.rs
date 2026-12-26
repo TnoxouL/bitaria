@@ -56,6 +56,10 @@ impl NeteaseProviderClient {
         self.host.verify_handshake(handshake)
     }
 
+    pub fn call_raw_rpc(&self, method: &str, params: Value) -> Result<Value, ProviderHostError> {
+        self.host.call(method, params)
+    }
+
     pub fn import_cookies(&self, cookie_snapshot: &str) -> Result<(), ProviderHostError> {
         let _: Value = self.host.call(
             "auth.import_cookies",

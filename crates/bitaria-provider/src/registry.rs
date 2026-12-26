@@ -783,6 +783,30 @@ impl AudioSourceProvider for NeteaseProviderClient {
                 NeteaseProviderClient::listen_together_end(self, room_id)?;
                 Ok(serde_json::json!({ "ok": true }))
             }
+            "listen_together_multi_status" => {
+                self.call_raw_rpc("listen_together.multi_status", serde_json::json!({}))
+            }
+            "listen_together_multi_create" => {
+                self.call_raw_rpc("listen_together.multi_create", params)
+            }
+            "listen_together_multi_join" => {
+                self.call_raw_rpc("listen_together.multi_join", params)
+            }
+            "listen_together_multi_heartbeat" => {
+                self.call_raw_rpc("listen_together.multi_heartbeat", params)
+            }
+            "listen_together_multi_operate" => {
+                self.call_raw_rpc("listen_together.multi_operate", params)
+            }
+            "listen_together_multi_exit" => {
+                self.call_raw_rpc("listen_together.multi_exit", params)
+            }
+            "listen_together_multi_chat_history" => {
+                self.call_raw_rpc("listen_together.multi_chat_history", params)
+            }
+            "listen_together_multi_chat_send" => {
+                self.call_raw_rpc("listen_together.multi_chat_send", params)
+            }
             _ => Err(ProviderHostError::UnsupportedCapability {
                 provider_id: self.provider_id().to_string(),
                 capability: "extension",
