@@ -2,6 +2,7 @@
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "Sections.nsh"
 !include "WordFunc.nsh"
 
 !ifndef EMBED_DACLOCK
@@ -11,10 +12,13 @@
   !define INCLUDE_NCM_BRIDGE "1"
 !endif
 !ifndef APP_VERSION
-  !define APP_VERSION "0.6.2"
+  !define APP_VERSION "0.6.4"
 !endif
 !ifndef DACLOCK_VERSION
-  !define DACLOCK_VERSION "0.2.2"
+  !define DACLOCK_VERSION "0.2.3"
+!endif
+!ifndef BUNDLED_PLUGINS_VERSION
+  !define BUNDLED_PLUGINS_VERSION "1.2.0"
 !endif
 !ifndef STAGE_DIR
   !define STAGE_DIR "..\..\dist\installer-stage"
@@ -181,7 +185,7 @@ Section "BitAria 播放器主程序（必选）" SecCore
 SectionEnd
 
 !if "${INCLUDE_NCM_BRIDGE}" == "1"
-Section /o "安装官方默认插件（网易云 / QQ 音乐 / 听歌效率助手）" SecDefaultPlugins
+Section "安装官方默认插件（网易云 / QQ 音乐 / 听歌效率助手）" SecDefaultPlugins
   SetShellVarContext current
   CreateDirectory "$APPDATA\BitAria\plugins\providers\netease"
   SetOutPath "$APPDATA\BitAria\plugins\providers\netease"
@@ -192,14 +196,42 @@ Section /o "安装官方默认插件（网易云 / QQ 音乐 / 听歌效率助�
   CreateDirectory "$APPDATA\BitAria\plugins\features"
   SetOutPath "$APPDATA\BitAria\plugins\features"
   File /r "${STAGE_DIR}\bundled-features\*.*"
+  WriteRegStr HKLM "Software\BitAria" "BundledPluginsVersion" "${BUNDLED_PLUGINS_VERSION}"
   SetOutPath "$INSTDIR"
 SectionEnd
+
+Function .onInit
+  ClearErrors
+  ReadRegStr $0 HKLM "Software\BitAria" "InstallDir"
+  ReadRegStr $1 HKLM "Software\BitAria" "BundledPluginsVersion"
+  ${If} $0 == ""
+    SetRegView 64
+    ReadRegStr $0 HKLM "Software\BitAria" "InstallDir"
+    ReadRegStr $1 HKLM "Software\BitAria" "BundledPluginsVersion"
+    SetRegView 32
+  ${EndIf}
+  ${If} $0 != ""
+    ${If} $1 != ""
+      ${VersionCompare} "$1" "${BUNDLED_PLUGINS_VERSION}" $2
+      ${If} $2 == 2
+        !insertmacro SelectSection ${SecDefaultPlugins}
+        SectionSetText ${SecDefaultPlugins} "更新官方默认插件至 v${BUNDLED_PLUGINS_VERSION}（当前 v$1）"
+      ${Else}
+        !insertmacro UnselectSection ${SecDefaultPlugins}
+        SectionSetText ${SecDefaultPlugins} "重装官方默认插件（已是 v$1，默认保留现有插件）"
+      ${EndIf}
+    ${Else}
+      !insertmacro UnselectSection ${SecDefaultPlugins}
+      SectionSetText ${SecDefaultPlugins} "重装官方默认插件（默认不勾选，保留现有插件）"
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
 !endif
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装或升级 BitAria 播放器主程序，不修改你已安装的插件与本地配置。"
 !if "${INCLUDE_NCM_BRIDGE}" == "1"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecDefaultPlugins} "默认不勾选。首次安装如需开箱即用可勾选，覆盖或升级安装保持不勾选即可保留现有插件版本。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDefaultPlugins} "首次安装或内置插件有新版时默认勾选；日常重装/升级主程序时默认不勾选，保留你现有的插件库与版本。"
 !endif
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
