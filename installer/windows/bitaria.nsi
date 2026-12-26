@@ -54,6 +54,7 @@ SetCompressor zlib
 !endif
 
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipInstallModeIfUpgrade
 !insertmacro MULTIUSER_PAGE_INSTALLMODE
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -68,8 +69,50 @@ SetCompressor zlib
 
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
+Var IsExistingInstall
+
 Function .onInit
+  StrCpy $IsExistingInstall "0"
   !insertmacro MULTIUSER_INIT
+
+  ClearErrors
+  ReadRegStr $R0 HKLM "Software\BitAria" "InstallDir"
+  ${If} $R0 == ""
+    SetRegView 64
+    ReadRegStr $R0 HKLM "Software\BitAria" "InstallDir"
+    SetRegView 32
+  ${EndIf}
+  ${If} $R0 != ""
+  ${AndIfNot} ${FileExists} "$R0\bitaria.exe"
+    StrCpy $R0 ""
+  ${EndIf}
+
+  ReadRegStr $R1 HKCU "Software\BitAria" "InstallDir"
+  ${If} $R1 != ""
+  ${AndIfNot} ${FileExists} "$R1\bitaria.exe"
+    StrCpy $R1 ""
+  ${EndIf}
+
+  ${If} $R0 != ""
+  ${AndIf} $R1 == ""
+    ${If} $MultiUser.Privileges == "Admin"
+    ${OrIf} $MultiUser.Privileges == "Power"
+      Call MultiUser.InstallMode.AllUsers
+      StrCpy $INSTDIR "$R0"
+      StrCpy $IsExistingInstall "1"
+    ${EndIf}
+  ${ElseIf} $R1 != ""
+  ${AndIf} $R0 == ""
+    Call MultiUser.InstallMode.CurrentUser
+    StrCpy $INSTDIR "$R1"
+    StrCpy $IsExistingInstall "1"
+  ${EndIf}
+FunctionEnd
+
+Function SkipInstallModeIfUpgrade
+  ${If} $IsExistingInstall == "1"
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
