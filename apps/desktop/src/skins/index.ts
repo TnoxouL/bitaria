@@ -23,7 +23,7 @@ export const BUILTIN_SLOT_PLUGINS: SlotPluginDefinition[] = [
     id: "official.layout-classic-sidebar",
     name: "经典三段式布局（官方布局插件）",
     author: "BitAria Official",
-    version: "0.7.0",
+    version: "1.0.0",
     description: "左侧可折叠导航与歌单列表 + 中央宽屏曲库 + 底部全宽播放控制条，贴近传统桌面端直觉。",
     slot: "mainShell",
     builtin: true,

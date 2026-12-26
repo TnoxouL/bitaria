@@ -216,7 +216,8 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         const urls = src.fallbackUrl ? [src.url, src.fallbackUrl] : [src.url];
         for (const u of urls) {
           try {
-            const res = await fetch(u, { cache: "no-cache" });
+            const sep = u.includes("?") ? "&" : "?";
+            const res = await fetch(`${u}${sep}_t=${Date.now()}`, { cache: "no-store" });
             if (!res.ok) continue;
             const data = (await res.json()) as { plugins?: unknown[] };
             if (!Array.isArray(data.plugins)) continue;
