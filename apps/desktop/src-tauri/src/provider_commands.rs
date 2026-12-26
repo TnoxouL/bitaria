@@ -522,17 +522,19 @@ pub async fn pick_skin_package_file() -> Result<Option<String>, String> {
 }
 
 fn copy_dir_recursive_flat(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
-    fs::create_dir_all(dst).map_err(|err| format!("创建皮肤目录失败：{err}"))?;
+    fs::create_dir_all(dst).map_err(|err| format!("创建插件目录失败：{err}"))?;
     let entries = fs::read_dir(src).map_err(|err| format!("读取暂存目录失败：{err}"))?;
     for entry in entries.flatten() {
         let from = entry.path();
-        if !from.is_file() {
-            continue;
-        }
         let Some(name) = from.file_name() else {
             continue;
         };
-        fs::copy(&from, dst.join(name)).map_err(|err| format!("复制皮肤文件失败：{err}"))?;
+        let target = dst.join(name);
+        if from.is_dir() {
+            copy_dir_recursive_flat(&from, &target)?;
+        } else if from.is_file() {
+            fs::copy(&from, &target).map_err(|err| format!("复制插件文件失败：{err}"))?;
+        }
     }
     Ok(())
 }

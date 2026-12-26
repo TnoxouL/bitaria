@@ -125,13 +125,13 @@ fn copy_feature_files(src: &Path, dst: &Path) -> usize {
     let mut copied = 0usize;
     for entry in entries.flatten() {
         let from = entry.path();
-        if !from.is_file() {
-            continue;
-        }
         let Some(name) = from.file_name() else {
             continue;
         };
-        if fs::copy(&from, dst.join(name)).is_ok() {
+        let target = dst.join(name);
+        if from.is_dir() {
+            copied += copy_feature_files(&from, &target);
+        } else if from.is_file() && fs::copy(&from, &target).is_ok() {
             copied += 1;
         }
     }
@@ -205,8 +205,17 @@ pub fn load_feature_package_from_dir(dir: &Path) -> Result<InstalledFeaturePacka
         },
         description: manifest.description.trim().to_string(),
         repo: manifest.repo.trim().to_string(),
-        cover: resolve_local_cover_data_url(dir, manifest.cover.trim())
-            .unwrap_or_else(|| manifest.cover.trim().to_string()),
+        cover: resolve_local_cover_data_url(dir, manifest.cover.trim()).unwrap_or_else(|| {
+            let raw_cover = manifest.cover.trim();
+            if raw_cover.starts_with("http://")
+                || raw_cover.starts_with("https://")
+                || raw_cover.starts_with("data:")
+            {
+                raw_cover.to_string()
+            } else {
+                String::new()
+            }
+        }),
         enabled_by_default: manifest.enabled_by_default,
         settings_schema: manifest.settings_schema,
         package_path: dir.to_string_lossy().into_owned(),
