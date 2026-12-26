@@ -1226,8 +1226,8 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                         type="button"
                         onClick={() => setConfiguringId(card.id)}
                         className={
-                          "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-white/[0.08] px-3 py-1.5 " +
-                          "text-xs text-zinc-200 hover:bg-white/[0.16]"
+                          "ba-btn flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 " +
+                          "text-xs text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
                         }
                       >
                         <SlidersHorizontal className="h-3.5 w-3.5" />
