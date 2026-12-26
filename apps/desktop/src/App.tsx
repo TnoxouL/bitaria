@@ -5,6 +5,7 @@ import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
 import { GlobalContextMenu } from "./ui/GlobalContextMenu";
 import { DspWorkbenchModal } from "./ui/dsp/DspWorkbenchView";
 import { ToastStack, pushToast } from "./ui/ToastStack";
+import { FirstRunPluginWizard } from "./ui/FirstRunPluginWizard";
 import { ListenTogetherPanel } from "./components/ListenTogetherPanel";
 import { useListenTogetherSession } from "./hooks/useListenTogetherSession";
 import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
@@ -1199,6 +1200,7 @@ export function App() {
         />
         <GlobalContextMenu />
         <DspWorkbenchModal onNotice={setStatusMessage} />
+        <FirstRunPluginWizard onNotice={setStatusMessage} />
         <ToastStack />
       </div>
     </BitAriaPluginProvider>
