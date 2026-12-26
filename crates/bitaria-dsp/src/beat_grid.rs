@@ -16,6 +16,7 @@ pub enum BeatGridStatus {
     Pending,
     Partial,
     Complete,
+    Failed,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

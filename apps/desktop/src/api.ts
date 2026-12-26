@@ -365,6 +365,7 @@ export const bitariaApi = {
   getDspConfig: (): Promise<DspConfig> => invoke("get_dsp_config"),
   getAudioSpectrum: (): Promise<AudioSpectrumFrame> => invoke("get_audio_spectrum"),
   getCurrentBeatGrid: (): Promise<BeatGridSnapshot> => invoke("get_current_beat_grid"),
+  retryCurrentBeatGrid: (): Promise<void> => invoke("retry_current_beat_grid"),
   setDspConfig: (config: DspConfig): Promise<DspConfig> => invoke("set_dsp_config", { config }),
   getDspPresets: (): Promise<DspPreset[]> => invoke("get_dsp_presets"),
   saveDspPreset: (preset: DspPreset): Promise<DspPreset[]> => invoke("save_dsp_preset", { preset }),

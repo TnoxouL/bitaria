@@ -472,6 +472,11 @@ pub fn get_current_beat_grid(state: State<'_, AppState>) -> bitaria_core::BeatGr
 }
 
 #[tauri::command]
+pub fn retry_current_beat_grid(state: State<'_, AppState>) {
+    state.core.retry_current_beat_grid();
+}
+
+#[tauri::command]
 pub fn set_dsp_config(
     state: State<'_, AppState>,
     config: bitaria_core::DspConfig,

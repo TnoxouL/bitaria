@@ -440,7 +440,7 @@ export interface AudioSpectrumFrame {
 
 export interface BeatGridSnapshot {
   track_key: string;
-  status: "pending" | "partial" | "complete";
+  status: "pending" | "partial" | "complete" | "failed";
   tempo_kind: "fixed" | "variable";
   bpm: number;
   bpm_min: number;

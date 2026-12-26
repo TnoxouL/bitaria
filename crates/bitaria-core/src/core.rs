@@ -152,6 +152,7 @@ impl BitAriaCore {
             active_stream_expires_at_ms: None,
             preloaded_index: None,
             preloaded_expires_at_ms: None,
+            preloaded_source: None,
             recovery_attempts: 0,
             queue_generation: 0,
             beat_grid,

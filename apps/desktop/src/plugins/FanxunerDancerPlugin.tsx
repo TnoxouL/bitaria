@@ -149,6 +149,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
   const [viewportTick, setViewportTick] = useState(0);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [menuStatus, setMenuStatus] = useState<string>("分析节奏中...");
+  const [retryToken, setRetryToken] = useState(0);
 
   useEffect(() => {
     const onResize = () => setViewportTick((v) => v + 1);
@@ -191,7 +192,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
         if (!alive) return;
         if (snap.track_key === trackKey) {
           latestGridRef.current = snap;
-          if (snap.status === "complete") {
+          if (snap.status === "complete" || snap.status === "failed") {
             return;
           }
         }
@@ -207,7 +208,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
       alive = false;
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [visible, trackKey]);
+  }, [visible, trackKey, retryToken]);
 
   useEffect(() => {
     if (!visible) return;
@@ -495,7 +496,24 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
             }
           >
             <span className="text-zinc-400">当前节奏</span>
-            <span className="font-mono font-medium text-zinc-100">{menuStatus}</span>
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono font-medium text-zinc-100">{menuStatus}</span>
+              {menuStatus === "分析失败" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    latestGridRef.current = null;
+                    statusLabelRef.current = "分析节奏中...";
+                    setMenuStatus("分析节奏中...");
+                    void bitariaApi.retryCurrentBeatGrid();
+                    setRetryToken((v) => v + 1);
+                  }}
+                  className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-white/20"
+                >
+                  重试
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2.5">

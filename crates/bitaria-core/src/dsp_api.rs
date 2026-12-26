@@ -44,6 +44,14 @@ impl BitAriaCore {
         service.current_snapshot()
     }
 
+    pub fn retry_current_beat_grid(&self) {
+        let service = {
+            let guard = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
+            std::sync::Arc::clone(&guard.beat_grid)
+        };
+        service.retry_current();
+    }
+
     pub fn set_dsp_config(&self, config: DspConfig) -> Result<DspConfig, CoreError> {
         let sanitized = config.sanitized();
         self.inner.session.set_dsp_config(sanitized.clone())?;

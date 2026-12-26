@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use bitaria_decoder::{DecodeSourceConfig, FfmpegDecodeSession};
 use bitaria_dsp::{BeatGridAnalyzer, BeatGridSnapshot, BeatGridStatus};
@@ -11,10 +12,19 @@ use bitaria_session::{SessionMediaSource, SessionSourceKind};
 
 const PARTIAL_TRIGGER_MS: u32 = 28_000;
 const MAX_ANALYZE_MS: u32 = 12 * 60 * 1000;
+const MAX_ANALYSIS_ATTEMPTS: usize = 3;
+
+#[derive(Clone)]
+struct AnalysisRequest {
+    item: PlayableItem,
+    source: SessionMediaSource,
+    duration_ms: Option<u32>,
+}
 
 pub(crate) struct BeatGridService {
     generation: Arc<AtomicU64>,
     current: Arc<Mutex<BeatGridSnapshot>>,
+    last_request: Arc<Mutex<Option<AnalysisRequest>>>,
     cache_dir: Option<PathBuf>,
 }
 
@@ -24,6 +34,7 @@ impl BeatGridService {
         Self {
             generation: Arc::new(AtomicU64::new(0)),
             current: Arc::new(Mutex::new(BeatGridSnapshot::default())),
+            last_request: Arc::new(Mutex::new(None)),
             cache_dir,
         }
     }
@@ -36,6 +47,33 @@ impl BeatGridService {
     }
 
     pub(crate) fn start_analysis(
+        &self,
+        item: &PlayableItem,
+        source: &SessionMediaSource,
+        duration_ms: Option<u32>,
+    ) {
+        if let Ok(mut req) = self.last_request.lock() {
+            *req = Some(AnalysisRequest {
+                item: item.clone(),
+                source: source.clone(),
+                duration_ms,
+            });
+        }
+        self.launch_analysis(item, source, duration_ms);
+    }
+
+    pub(crate) fn retry_current(&self) {
+        let req = self
+            .last_request
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        if let Some(req) = req {
+            self.launch_analysis(&req.item, &req.source, req.duration_ms);
+        }
+    }
+
+    fn launch_analysis(
         &self,
         item: &PlayableItem,
         source: &SessionMediaSource,
@@ -60,6 +98,7 @@ impl BeatGridService {
         }
 
         let Some(decode_cfg) = build_decode_config(source) else {
+            mark_failed(&self.current, &self.generation, my_gen, &track_key);
             return;
         };
 
@@ -67,10 +106,10 @@ impl BeatGridService {
         let current_ref = Arc::clone(&self.current);
         let cache_dir = self.cache_dir.clone();
 
-        let _ = thread::Builder::new()
+        if thread::Builder::new()
             .name("bitaria-beatgrid".to_string())
             .spawn(move || {
-                run_progressive_analysis(
+                run_with_retries(
                     my_gen,
                     gen_ref,
                     current_ref,
@@ -79,7 +118,16 @@ impl BeatGridService {
                     decode_cfg,
                     duration_ms,
                 );
-            });
+            })
+            .is_err()
+        {
+            mark_failed(
+                &self.current,
+                &self.generation,
+                my_gen,
+                &playable_track_key(item),
+            );
+        }
     }
 
     fn read_disk_cache(&self, track_key: &str) -> Option<BeatGridSnapshot> {
@@ -98,7 +146,7 @@ impl BeatGridService {
     }
 }
 
-fn run_progressive_analysis(
+fn run_with_retries(
     my_gen: u64,
     gen_ref: Arc<AtomicU64>,
     current_ref: Arc<Mutex<BeatGridSnapshot>>,
@@ -107,8 +155,47 @@ fn run_progressive_analysis(
     decode_cfg: DecodeSourceConfig,
     duration_ms: Option<u32>,
 ) {
+    for attempt in 0..MAX_ANALYSIS_ATTEMPTS {
+        if gen_ref.load(Ordering::SeqCst) != my_gen {
+            return;
+        }
+        if attempt > 0 {
+            let delay_ms = 1_500_u64 * (attempt as u64);
+            let mut waited = 0_u64;
+            while waited < delay_ms {
+                if gen_ref.load(Ordering::SeqCst) != my_gen {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(150));
+                waited += 150;
+            }
+        }
+        if run_progressive_analysis(
+            my_gen,
+            &gen_ref,
+            &current_ref,
+            cache_dir.as_deref(),
+            &track_key,
+            decode_cfg.clone(),
+            duration_ms,
+        ) {
+            return;
+        }
+    }
+    mark_failed(&current_ref, &gen_ref, my_gen, &track_key);
+}
+
+fn run_progressive_analysis(
+    my_gen: u64,
+    gen_ref: &Arc<AtomicU64>,
+    current_ref: &Arc<Mutex<BeatGridSnapshot>>,
+    cache_dir: Option<&Path>,
+    track_key: &str,
+    decode_cfg: DecodeSourceConfig,
+    duration_ms: Option<u32>,
+) -> bool {
     let Ok(mut decoder) = FfmpegDecodeSession::spawn(decode_cfg) else {
-        return;
+        return false;
     };
     let sample_rate_hz = decoder.format().sample_rate_hz.max(8_000);
     let channels = decoder.output_channels().max(1) as usize;
@@ -119,7 +206,7 @@ fn run_progressive_analysis(
 
     loop {
         if gen_ref.load(Ordering::SeqCst) != my_gen {
-            return;
+            return true;
         }
         let n = match decoder.read_samples(&mut buf) {
             Ok(0) => break,
@@ -147,9 +234,9 @@ fn run_progressive_analysis(
         let analyzed_ms = analyzer.analyzed_duration_ms();
         if !partial_emitted && analyzed_ms >= PARTIAL_TRIGGER_MS {
             partial_emitted = true;
-            let partial = analyzer.solve(&track_key, false, duration_ms);
+            let partial = analyzer.solve(track_key, false, duration_ms);
             if gen_ref.load(Ordering::SeqCst) != my_gen {
-                return;
+                return true;
             }
             if !partial.beat_times_ms.is_empty()
                 && let Ok(mut guard) = current_ref.lock()
@@ -163,14 +250,34 @@ fn run_progressive_analysis(
     }
 
     if gen_ref.load(Ordering::SeqCst) != my_gen {
-        return;
+        return true;
     }
-    let complete = analyzer.solve(&track_key, true, duration_ms);
+    let complete = analyzer.solve(track_key, true, duration_ms);
     if !complete.beat_times_ms.is_empty() {
-        write_disk_cache(cache_dir.as_deref(), &complete);
+        write_disk_cache(cache_dir, &complete);
         if let Ok(mut guard) = current_ref.lock() {
             *guard = complete;
         }
+        return true;
+    }
+    false
+}
+
+fn mark_failed(
+    current_ref: &Arc<Mutex<BeatGridSnapshot>>,
+    gen_ref: &Arc<AtomicU64>,
+    my_gen: u64,
+    track_key: &str,
+) {
+    if gen_ref.load(Ordering::SeqCst) != my_gen {
+        return;
+    }
+    if let Ok(mut guard) = current_ref.lock() {
+        *guard = BeatGridSnapshot {
+            track_key: track_key.to_string(),
+            status: BeatGridStatus::Failed,
+            ..BeatGridSnapshot::default()
+        };
     }
 }
 

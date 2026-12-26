@@ -151,7 +151,7 @@ export class FanxunerBeatEngine {
     const gridReady =
       isPlaying &&
       grid !== null &&
-      grid.status !== "pending" &&
+      (grid.status === "partial" || grid.status === "complete") &&
       grid.beat_times_ms.length >= 2;
 
     if (!gridReady) {
@@ -163,12 +163,17 @@ export class FanxunerBeatEngine {
         Math.floor(((this.elapsedSec % idleCycleSec) / idleCycleSec) * FANXUNER_SPRITES.idle.frames),
       );
       const idleBreath = Math.sin(this.elapsedSec * 2.0) * 0.5 + 0.5;
+      const statusText = !isPlaying
+        ? "已暂停 · 小酌休息"
+        : grid?.status === "failed"
+          ? "分析失败"
+          : "分析节奏中...";
       return {
         pose: "idle",
         frameIndex: idleFrame,
         beatPulse: 0,
         bpm: grid ? Math.round(grid.bpm) : 0,
-        gridStatusLabel: isPlaying ? "分析节奏中..." : "已暂停 · 小酌休息",
+        gridStatusLabel: statusText,
         vocalActive: false,
         idleBreath,
       };

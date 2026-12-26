@@ -447,6 +447,7 @@ pub fn run() {
             storage_commands::get_dsp_config,
             storage_commands::get_audio_spectrum,
             storage_commands::get_current_beat_grid,
+            storage_commands::retry_current_beat_grid,
             storage_commands::set_dsp_config,
             storage_commands::get_dsp_presets,
             storage_commands::save_dsp_preset,

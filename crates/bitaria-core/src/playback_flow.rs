@@ -43,6 +43,7 @@ pub(crate) struct CoreState {
     pub(crate) active_stream_expires_at_ms: Option<u64>,
     pub(crate) preloaded_index: Option<usize>,
     pub(crate) preloaded_expires_at_ms: Option<u64>,
+    pub(crate) preloaded_source: Option<SessionMediaSource>,
     pub(crate) recovery_attempts: u32,
     pub(crate) queue_generation: u64,
     pub(crate) beat_grid: Arc<BeatGridService>,
@@ -418,6 +419,7 @@ pub(crate) fn load_index_into_session(
         guard.active_stream_expires_at_ms = expires_at;
         guard.preloaded_index = None;
         guard.preloaded_expires_at_ms = None;
+        guard.preloaded_source = None;
         guard.queue_generation = guard.queue_generation.wrapping_add(1);
         if start_offset_ms.is_none() {
             guard.recovery_attempts = 0;
@@ -487,9 +489,10 @@ pub(crate) fn run_coordinator(
                     {
                         guard.current_index = Some(pre_idx);
                         guard.active_stream_expires_at_ms = guard.preloaded_expires_at_ms.take();
+                        let source = guard.preloaded_source.take();
                         guard.preloaded_index = None;
                         guard.recovery_attempts = 0;
-                        Some((pre_idx, guard.queue.len()))
+                        Some((pre_idx, guard.queue.len(), source, Arc::clone(&guard.beat_grid)))
                     } else if guard
                         .current_index
                         .is_some_and(|cur| guard.queue.get(cur) == Some(&item))
@@ -504,14 +507,25 @@ pub(crate) fn run_coordinator(
                     {
                         guard.current_index = Some(auto_idx);
                         guard.active_stream_expires_at_ms = guard.preloaded_expires_at_ms.take();
+                        let source = guard.preloaded_source.take();
                         guard.preloaded_index = None;
                         guard.recovery_attempts = 0;
-                        Some((auto_idx, guard.queue.len()))
+                        Some((auto_idx, guard.queue.len(), source, Arc::clone(&guard.beat_grid)))
                     } else {
                         None
                     }
                 };
-                if let Some((new_idx, queue_len)) = maybe_advanced {
+                if let Some((new_idx, queue_len, preloaded_source, beat_grid)) = maybe_advanced {
+                    if let Some(src) = preloaded_source {
+                        let hint_duration_ms = match &item {
+                            PlayableItem::ProviderTrack { track, .. } => track
+                                .duration_ms
+                                .and_then(|v| u32::try_from(v).ok())
+                                .filter(|&v| v > 0),
+                            PlayableItem::LocalFile { .. } => None,
+                        };
+                        beat_grid.start_analysis(&item, &src, hint_duration_ms);
+                    }
                     let _ = session.set_queue_context(Some(new_idx), queue_len);
                     persist_playback_session_now(&state, 0);
                     hub.publish(CoreEvent::TrackChanged {
@@ -671,11 +685,13 @@ fn handle_preload_window(
             if stale {
                 return;
             }
+            let saved_source = next_source.clone();
             if session.preload_next(next_item, next_source).is_ok() {
                 let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
                 if guard.queue_generation == expected_gen {
                     guard.preloaded_index = Some(next_idx);
                     guard.preloaded_expires_at_ms = next_expires_at;
+                    guard.preloaded_source = Some(saved_source);
                 } else {
                     drop(guard);
                     let _ = session.clear_preloaded_next();
