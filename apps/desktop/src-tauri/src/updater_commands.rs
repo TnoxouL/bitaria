@@ -247,11 +247,44 @@ pub async fn download_and_install_update(
         .await
         .map_err(|err| format!("下载更新任务异常：{err}"))??;
 
-        let mut installer = Command::new(&exe_path);
-        installer.args(["/S", "/LAUNCH"]);
-        installer
-            .spawn()
-            .map_err(|err| format!("启动静默更新安装器失败：{err}"))?;
+        let is_all_users = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.to_str().map(|s| s.to_ascii_lowercase()))
+            .is_some_and(|s| s.contains("\\program files"));
+        let mode_arg = if is_all_users {
+            "/AllUsers /S /LAUNCH"
+        } else {
+            "/CurrentUser /S /LAUNCH"
+        };
+        if is_all_users {
+            use std::ffi::OsStr;
+            use std::os::windows::ffi::OsStrExt;
+            use windows::Win32::UI::Shell::ShellExecuteW;
+            use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+            use windows::core::{PCWSTR, w};
+
+            let wide_exe: Vec<u16> = OsStr::new(&exe_path).encode_wide().chain(Some(0)).collect();
+            let wide_args: Vec<u16> = OsStr::new(mode_arg).encode_wide().chain(Some(0)).collect();
+            let ret = unsafe {
+                ShellExecuteW(
+                    None,
+                    w!("runas"),
+                    PCWSTR(wide_exe.as_ptr()),
+                    PCWSTR(wide_args.as_ptr()),
+                    PCWSTR::null(),
+                    SW_SHOWNORMAL,
+                )
+            };
+            if (ret.0 as isize) <= 32 {
+                return Err("启动管理员权限静默更新失败或已取消".to_string());
+            }
+        } else {
+            let mut installer = Command::new(&exe_path);
+            installer.args(["/CurrentUser", "/S", "/LAUNCH"]);
+            installer
+                .spawn()
+                .map_err(|err| format!("启动静默更新安装器失败：{err}"))?;
+        }
         app.exit(0);
         Ok(())
     }

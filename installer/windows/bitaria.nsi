@@ -1,4 +1,13 @@
 ﻿Unicode True
+!define MULTIUSER_EXECUTIONLEVEL Highest
+!define MULTIUSER_MUI
+!define MULTIUSER_INSTALLMODE_COMMANDLINE
+!define MULTIUSER_INSTALLMODE_DEFAULT_CURRENTUSER
+!define MULTIUSER_INSTALLMODE_INSTDIR "BitAria"
+!define MULTIUSER_INSTALLMODE_INSTDIR_REGISTRY_KEY "Software\BitAria"
+!define MULTIUSER_INSTALLMODE_INSTDIR_REGISTRY_VALUENAME "InstallDir"
+!define MULTIUSER_USE_PROGRAMFILES64
+!include "MultiUser.nsh"
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
@@ -25,9 +34,6 @@
 
 Name "BitAria ${APP_VERSION}"
 OutFile "${OUT_FILE}"
-InstallDir "$LOCALAPPDATA\Programs\BitAria"
-InstallDirRegKey HKCU "Software\BitAria" "InstallDir"
-RequestExecutionLevel user
 SetCompressor zlib
 
 !define MUI_ICON "${ICON_PATH}"
@@ -48,6 +54,7 @@ SetCompressor zlib
 !endif
 
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MULTIUSER_PAGE_INSTALLMODE
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !if "${EMBED_DACLOCK}" == "1"
@@ -60,6 +67,14 @@ SetCompressor zlib
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+Function .onInit
+  !insertmacro MULTIUSER_INIT
+FunctionEnd
+
+Function un.onInit
+  !insertmacro MULTIUSER_UNINIT
+FunctionEnd
 
 !macro KillProcessByName EXE_NAME
   Push $0
@@ -125,7 +140,7 @@ FunctionEnd
 Function RunOptionalDacLockInstaller
   IfFileExists "$PLUGINSDIR\daclock\DacLock-setup.exe" 0 +3
     ExecShell "runas" "$PLUGINSDIR\daclock\DacLock-setup.exe"
-    WriteRegStr HKCU "Software\BitAria" "DacLockInstalled" "1"
+    WriteRegStr SHCTX "Software\BitAria" "DacLockInstalled" "1"
 FunctionEnd
 
 Function LaunchBitAriaAfterFinish
@@ -153,20 +168,19 @@ Section "BitAria 播放器主程序" SecCore
   SetOutPath "$INSTDIR"
 !endif
 
-  SetShellVarContext current
   CreateDirectory "$SMPROGRAMS\BitAria"
   CreateShortcut "$SMPROGRAMS\BitAria\BitAria.lnk" "$INSTDIR\bitaria.exe" "" "$INSTDIR\bitaria.exe" 0
   CreateShortcut "$SMPROGRAMS\BitAria\卸载 BitAria.lnk" "$INSTDIR\Uninstall.exe"
   CreateShortcut "$DESKTOP\BitAria.lnk" "$INSTDIR\bitaria.exe" "" "$INSTDIR\bitaria.exe" 0
 
-  WriteRegStr HKCU "Software\BitAria" "InstallDir" "$INSTDIR"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayName" "BitAria"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayVersion" "${APP_VERSION}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "Publisher" "BitAria"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayIcon" "$INSTDIR\bitaria.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "NoModify" 1
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "NoRepair" 1
+  WriteRegStr SHCTX "Software\BitAria" "InstallDir" "$INSTDIR"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayName" "BitAria"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayVersion" "${APP_VERSION}"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "Publisher" "BitAria"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayIcon" "$INSTDIR\bitaria.exe"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegDWORD SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "NoModify" 1
+  WriteRegDWORD SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "NoRepair" 1
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
@@ -182,7 +196,6 @@ Section "un.BitAria 播放器主程序（必选）" UnSecCore
   SectionIn RO
   !insertmacro KillProcessByName "bitaria.exe"
   !insertmacro KillProcessByName "bitaria-ncm-bridge.exe"
-  SetShellVarContext current
   Delete "$DESKTOP\BitAria.lnk"
   Delete "$SMPROGRAMS\BitAria\BitAria.lnk"
   Delete "$SMPROGRAMS\BitAria\卸载 BitAria.lnk"
@@ -195,8 +208,8 @@ Section "un.BitAria 播放器主程序（必选）" UnSecCore
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
   Delete "$INSTDIR\Uninstall.exe"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria"
-  DeleteRegValue HKCU "Software\BitAria" "InstallDir"
+  DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria"
+  DeleteRegValue SHCTX "Software\BitAria" "InstallDir"
 SectionEnd
 
 Section /o "un.同时卸载 DacLock 后台音频引擎" UnSecDacLock
@@ -205,12 +218,12 @@ Section /o "un.同时卸载 DacLock 后台音频引擎" UnSecDacLock
     IfFileExists "$0\Uninstall.exe" 0 +2
       ExecShell "runas" "$0\Uninstall.exe" "/S"
   ${EndIf}
-  DeleteRegValue HKCU "Software\BitAria" "DacLockInstalled"
+  DeleteRegValue SHCTX "Software\BitAria" "DacLockInstalled"
 SectionEnd
 
 Section -un.Cleanup
   RMDir "$INSTDIR"
-  DeleteRegKey /ifempty HKCU "Software\BitAria"
+  DeleteRegKey /ifempty SHCTX "Software\BitAria"
 SectionEnd
 
 !insertmacro MUI_UNFUNCTION_DESCRIPTION_BEGIN
