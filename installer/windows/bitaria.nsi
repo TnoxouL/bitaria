@@ -138,9 +138,10 @@ Function OnFinishPageShow
 FunctionEnd
 
 Function RunOptionalDacLockInstaller
-  IfFileExists "$PLUGINSDIR\daclock\DacLock-setup.exe" 0 +3
+  ${If} ${FileExists} "$PLUGINSDIR\daclock\DacLock-setup.exe"
     ExecShell "runas" "$PLUGINSDIR\daclock\DacLock-setup.exe"
     WriteRegStr SHCTX "Software\BitAria" "DacLockInstalled" "1"
+  ${EndIf}
 FunctionEnd
 
 Function LaunchBitAriaAfterFinish
@@ -184,12 +185,14 @@ Section "BitAria 播放器主程序" SecCore
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
-  IfSilent 0 +5
+  ${If} ${Silent}
     ${GetParameters} $R0
     ClearErrors
     ${GetOptions} $R0 "/LAUNCH" $R1
-    IfErrors +2 0
+    ${IfNot} ${Errors}
       Exec '"$INSTDIR\bitaria.exe"'
+    ${EndIf}
+  ${EndIf}
 SectionEnd
 
 Section "un.BitAria 播放器主程序（必选）" UnSecCore
@@ -215,8 +218,9 @@ SectionEnd
 Section /o "un.同时卸载 DacLock 后台音频引擎" UnSecDacLock
   ReadRegStr $0 HKLM "Software\DacLock" "InstallDir"
   ${If} $0 != ""
-    IfFileExists "$0\Uninstall.exe" 0 +2
+    ${If} ${FileExists} "$0\Uninstall.exe"
       ExecShell "runas" "$0\Uninstall.exe" "/S"
+    ${EndIf}
   ${EndIf}
   DeleteRegValue SHCTX "Software\BitAria" "DacLockInstalled"
 SectionEnd
