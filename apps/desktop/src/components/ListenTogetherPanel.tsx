@@ -1,14 +1,22 @@
 import { useState } from "react";
-import type { AuthSessionStatus } from "../types";
+import type { AuthSessionStatus, PlaybackProgressSnapshot } from "../types";
 import type { ListenTogetherSessionHandle } from "../hooks/useListenTogetherSession";
+import { MultiListenTogetherView } from "./MultiListenTogetherView";
 
 interface ListenTogetherPanelProps {
   auth: AuthSessionStatus | null;
+  progress: PlaybackProgressSnapshot;
   session: ListenTogetherSessionHandle;
   onNotice: (msg: string) => void;
 }
 
-export function ListenTogetherPanel({ auth, session, onNotice }: ListenTogetherPanelProps) {
+export function ListenTogetherPanel({
+  auth,
+  progress,
+  session,
+  onNotice,
+}: ListenTogetherPanelProps) {
+  const [modeTab, setModeTab] = useState<"double" | "multi">("double");
   const [inviteInput, setInviteInput] = useState<string>("");
   const [inviterIdInput, setInviterIdInput] = useState<string>("");
 
@@ -47,6 +55,32 @@ export function ListenTogetherPanel({ auth, session, onNotice }: ListenTogetherP
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5 text-xs">
+      <div className="inline-flex self-start gap-1 rounded-full bg-white/[0.06] p-1 ring-1 ring-white/[0.08]">
+        {(
+          [
+            ["double", "双人一起听"],
+            ["multi", "多人一起听"],
+          ] as const
+        ).map(([val, lbl]) => (
+          <button
+            key={val}
+            type="button"
+            onClick={() => setModeTab(val)}
+            className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-medium transition ${
+              modeTab === val
+                ? "bg-[var(--ba-accent)] text-white shadow-sm"
+                : "text-zinc-400 hover:text-zinc-100"
+            }`}
+          >
+            {lbl}
+          </button>
+        ))}
+      </div>
+
+      {modeTab === "multi" ? (
+        <MultiListenTogetherView auth={auth} progress={progress} onNotice={onNotice} />
+      ) : (
+        <>
       <div
         className={
           "rounded-2xl border border-rose-500/20 bg-gradient-to-br " +
@@ -247,6 +281,8 @@ export function ListenTogetherPanel({ auth, session, onNotice }: ListenTogetherP
           校验并加入房间
         </button>
       </div>
+        </>
+      )}
     </div>
   );
 }

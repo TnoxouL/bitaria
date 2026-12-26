@@ -1040,6 +1040,7 @@ export function App() {
           <div className="flex min-h-0 flex-1 flex-col px-6 py-4">
             <ListenTogetherPanel
               auth={auth}
+              progress={progress}
               session={listenTogetherSession}
               onNotice={setStatusMessage}
             />
