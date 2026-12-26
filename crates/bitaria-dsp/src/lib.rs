@@ -3,6 +3,7 @@ pub mod beat_grid;
 pub mod biquad;
 pub mod bs2b;
 pub mod loudness;
+mod percival;
 pub mod presets;
 pub mod processor;
 pub mod rhythm;
