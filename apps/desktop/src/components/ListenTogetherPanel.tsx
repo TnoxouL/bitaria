@@ -1,196 +1,32 @@
-import { useCallback, useEffect, useState } from "react";
-import { bitariaApi } from "../api";
-import type {
-  AuthSessionStatus,
-  ListenTogetherRoomInfo,
-  ListenTogetherStatus,
-  PlaybackProgressSnapshot,
-  QueueSnapshot,
-} from "../types";
+import { useState } from "react";
+import type { AuthSessionStatus } from "../types";
+import type { ListenTogetherSessionHandle } from "../hooks/useListenTogetherSession";
 
 interface ListenTogetherPanelProps {
   auth: AuthSessionStatus | null;
-  progress: PlaybackProgressSnapshot;
-  queue: QueueSnapshot;
+  session: ListenTogetherSessionHandle;
   onNotice: (msg: string) => void;
 }
 
-function parseInviteInput(raw: string): { roomId: string; inviterId: string } {
-  const trimmed = raw.trim();
-  if (trimmed === "") {
-    return { roomId: "", inviterId: "" };
-  }
-  try {
-    const parsed = new URL(trimmed);
-    const roomId = parsed.searchParams.get("roomId") ?? "";
-    const inviterId = parsed.searchParams.get("inviterId") ?? "";
-    if (roomId !== "") {
-      return { roomId, inviterId };
-    }
-  } catch {
-    void 0;
-  }
-  const roomMatch = /roomId=([^&\s]+)/i.exec(trimmed);
-  const inviterMatch = /inviterId=([^&\s]+)/i.exec(trimmed);
-  if (roomMatch !== null) {
-    return {
-      roomId: decodeURIComponent(roomMatch[1]),
-      inviterId: inviterMatch !== null ? decodeURIComponent(inviterMatch[1]) : "",
-    };
-  }
-  return { roomId: trimmed, inviterId: "" };
-}
-
-export function ListenTogetherPanel({
-  auth,
-  progress,
-  queue,
-  onNotice,
-}: ListenTogetherPanelProps) {
-  const [status, setStatus] = useState<ListenTogetherStatus | null>(null);
-  const [createdRoom, setCreatedRoom] = useState<ListenTogetherRoomInfo | null>(null);
+export function ListenTogetherPanel({ auth, session, onNotice }: ListenTogetherPanelProps) {
   const [inviteInput, setInviteInput] = useState<string>("");
   const [inviterIdInput, setInviterIdInput] = useState<string>("");
-  const [syncCount, setSyncCount] = useState<number>(0);
-  const [loading, setLoading] = useState<boolean>(false);
 
-  const refreshStatus = useCallback(async () => {
-    if (!auth?.logged_in) {
-      setStatus(null);
-      return;
-    }
-    try {
-      const next = await bitariaApi.listenTogetherStatus();
-      setStatus(next);
-    } catch (err: unknown) {
-      onNotice(`获取一起听状态失败: ${String(err)}`);
-    }
-  }, [auth?.logged_in, onNotice]);
-
-  useEffect(() => {
-    void refreshStatus();
-  }, [refreshStatus]);
-
-  const activeRoomId = status?.in_room ? status.room_id : createdRoom?.room_id ?? null;
-
-  useEffect(() => {
-    if (activeRoomId === null) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      const songId =
-        progress.current_item?.source_type === "provider_track"
-          ? progress.current_item.track.id
-          : "";
-      if (songId === "") {
-        return;
-      }
-      const playStatus = progress.phase.state === "playing" ? "PLAY" : "PAUSE";
-      void bitariaApi
-        .listenTogetherHeartbeat(activeRoomId, songId, playStatus, progress.position_ms)
-        .then(() => setSyncCount((c) => c + 1))
-        .catch(() => {});
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [activeRoomId, progress.current_item, progress.phase.state, progress.position_ms]);
-
-  async function handleCreateRoom() {
-    if (!auth?.logged_in) {
-      onNotice("请先登录网易云账号后再发起一起听");
-      return;
-    }
-    setLoading(true);
-    try {
-      const room = await bitariaApi.listenTogetherRoomCreate();
-      setCreatedRoom(room);
-      await refreshStatus();
-      onNotice(`已创建一起听房间 ${room.room_id}，复制链接发给好友即可同听`);
-    } catch (err: unknown) {
-      onNotice(`创建一起听房间失败: ${String(err)}`);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleJoinRoom() {
-    if (!auth?.logged_in) {
-      onNotice("请先登录网易云账号后再加入一起听");
-      return;
-    }
-    const parsed = parseInviteInput(inviteInput);
-    const roomId = parsed.roomId;
-    const inviterId = inviterIdInput.trim() !== "" ? inviterIdInput.trim() : parsed.inviterId;
-    if (roomId === "") {
-      onNotice("请输入房间号或粘贴网易云一起听邀请链接");
-      return;
-    }
-    setLoading(true);
-    try {
-      const checked = await bitariaApi.listenTogetherRoomCheck(roomId);
-      const resolvedInviter = inviterId !== "" ? inviterId : (checked.creator_id ?? "");
-      if (resolvedInviter === "") {
-        onNotice("缺少邀请人 ID（inviterId），请粘贴完整分享链接或补充邀请人 ID");
-        return;
-      }
-      await bitariaApi.listenTogetherAccept(roomId, resolvedInviter);
-      setCreatedRoom(checked);
-      setInviteInput("");
-      setInviterIdInput("");
-      await refreshStatus();
-      onNotice(`已加入一起听房间 ${roomId}`);
-    } catch (err: unknown) {
-      onNotice(`加入一起听房间失败: ${String(err)}`);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleSyncQueue() {
-    if (activeRoomId === null) {
-      return;
-    }
-    const songIds = queue.items
-      .filter((item) => item.source_type === "provider_track")
-      .map((item) => item.track.id);
-    if (songIds.length === 0) {
-      onNotice("当前队列暂无网易云在线曲目可同步");
-      return;
-    }
-    setLoading(true);
-    try {
-      const uid = auth?.user_id !== null && auth?.user_id !== undefined ? String(auth.user_id) : "";
-      await bitariaApi.listenTogetherSyncListCommand(
-        activeRoomId,
-        "REPLACE",
-        uid,
-        String(Date.now()),
-        songIds,
-        songIds,
-      );
-      onNotice(`已同步当前播放队列 (${songIds.length} 首) 到一起听房间`);
-    } catch (err: unknown) {
-      onNotice(`同步队列失败: ${String(err)}`);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleEndRoom() {
-    if (activeRoomId === null) {
-      return;
-    }
-    setLoading(true);
-    try {
-      await bitariaApi.listenTogetherEnd(activeRoomId);
-      setCreatedRoom(null);
-      await refreshStatus();
-      onNotice("已退出并结束一起听房间");
-    } catch (err: unknown) {
-      onNotice(`结束一起听失败: ${String(err)}`);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const {
+    activeRoomId,
+    users,
+    shareUrl,
+    syncCount,
+    lastSyncAt,
+    syncPlaylist,
+    loading,
+    refreshStatus,
+    createRoom,
+    joinRoom,
+    syncCurrentQueue,
+    pullRoomQueue,
+    endRoom,
+  } = session;
 
   function handleCopyShare(url: string) {
     void navigator.clipboard
@@ -199,12 +35,15 @@ export function ListenTogetherPanel({
       .catch(() => onNotice("复制失败，请手动选中链接复制"));
   }
 
-  const users = status?.users ?? [];
-  const shareUrl =
-    createdRoom?.share_url ??
-    (activeRoomId !== null
-      ? `https://st.music.163.com/listen-together/share/?roomId=${encodeURIComponent(activeRoomId)}`
-      : null);
+  async function handleJoinSubmit() {
+    const ok = await joinRoom(inviteInput, inviterIdInput);
+    if (ok) {
+      setInviteInput("");
+      setInviterIdInput("");
+    }
+  }
+
+  const partner = users.find((u) => String(auth?.user_id ?? "") !== u.user_id) ?? users[1] ?? null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5 text-xs">
@@ -222,7 +61,9 @@ export function ListenTogetherPanel({
               }`}
             />
             <span className="font-semibold text-zinc-100">
-              {activeRoomId !== null ? "正在一起听" : "一起听 · 双人/多人同步"}
+              {activeRoomId !== null
+                ? `正在一起听 · 后台自动同步中（${Math.max(1, users.length)} 人）`
+                : "一起听 · 官方互通同步"}
             </span>
           </div>
           <button
@@ -235,7 +76,7 @@ export function ListenTogetherPanel({
           </button>
         </div>
 
-        <div className="my-4 flex items-center justify-center gap-4">
+        <div className="my-4 flex items-center justify-center gap-5">
           <div className="flex flex-col items-center gap-1">
             {auth?.avatar_url ? (
               <img
@@ -265,15 +106,25 @@ export function ListenTogetherPanel({
               <span className="h-1 w-4 rounded-full bg-sky-400/60" />
             </div>
             <span className="text-[10px] text-zinc-400">
-              {activeRoomId !== null ? `已同步 ${syncCount} 次` : "等待连接"}
+              {activeRoomId !== null
+                ? `已同步 ${syncCount} 次${
+                    lastSyncAt
+                      ? ` · ${new Date(lastSyncAt).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                        })}`
+                      : ""
+                  }`
+                : "等待连接"}
             </span>
           </div>
 
           <div className="flex flex-col items-center gap-1">
-            {users.length > 1 && users[1].avatar_url ? (
+            {partner?.avatar_url ? (
               <img
-                src={users[1].avatar_url}
-                alt={users[1].nickname}
+                src={partner.avatar_url}
+                alt={partner.nickname}
                 className="h-12 w-12 rounded-full object-cover ring-2 ring-sky-400/60"
               />
             ) : (
@@ -287,15 +138,23 @@ export function ListenTogetherPanel({
               </div>
             )}
             <span className="max-w-20 truncate text-[11px] text-zinc-400">
-              {users.length > 1 ? users[1].nickname : "等待好友加入"}
+              {partner ? partner.nickname : "等待好友加入"}
             </span>
           </div>
         </div>
 
         {activeRoomId !== null ? (
           <div className="space-y-2">
-            <div className="rounded-lg bg-black/30 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300">
-              房间号: {activeRoomId}
+            <div
+              className={
+                "flex items-center justify-between rounded-lg bg-black/30 " +
+                "px-2.5 py-1.5 font-mono text-[11px] text-zinc-300"
+              }
+            >
+              <span>房间号: {activeRoomId}</span>
+              {syncPlaylist && (
+                <span className="text-zinc-400">房间队列 {syncPlaylist.song_ids.length} 首</span>
+              )}
             </div>
             {shareUrl !== null && (
               <button
@@ -310,15 +169,23 @@ export function ListenTogetherPanel({
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => void handleSyncQueue()}
+                onClick={() => void syncCurrentQueue()}
                 className="flex-1 rounded-lg border border-white/10 bg-white/5 py-1.5 text-zinc-200 hover:bg-white/10"
               >
-                同步当前队列
+                推送当前队列
               </button>
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => void handleEndRoom()}
+                onClick={() => void pullRoomQueue()}
+                className="flex-1 rounded-lg border border-white/10 bg-white/5 py-1.5 text-zinc-200 hover:bg-white/10"
+              >
+                刷新房间队列
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void endRoom()}
                 className={
                   "rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 " +
                   "text-rose-300 hover:bg-rose-500/20"
@@ -327,12 +194,15 @@ export function ListenTogetherPanel({
                 结束
               </button>
             </div>
+            <div className="text-[11px] text-zinc-400">
+              关闭此页面或进入沉浸式播放页后，后台仍会自动保持心跳，切歌、暂停与拖动进度也会自动同步给好友手机端。
+            </div>
           </div>
         ) : (
           <button
             type="button"
             disabled={loading || !auth?.logged_in}
-            onClick={() => void handleCreateRoom()}
+            onClick={() => void createRoom()}
             className={
               "w-full rounded-xl bg-gradient-to-r from-rose-600 to-sky-600 py-2 " +
               "font-medium text-white shadow-lg hover:brightness-110 disabled:opacity-40"
@@ -343,7 +213,7 @@ export function ListenTogetherPanel({
         )}
       </div>
 
-      <div className="rounded-xl border border-white/8 bg-zinc-900/60 p-3 space-y-2">
+      <div className="space-y-2 rounded-xl border border-white/8 bg-zinc-900/60 p-3">
         <div className="font-medium text-zinc-200">通过链接或房间号加入</div>
         <input
           type="text"
@@ -368,7 +238,7 @@ export function ListenTogetherPanel({
         <button
           type="button"
           disabled={loading || !auth?.logged_in || inviteInput.trim() === ""}
-          onClick={() => void handleJoinRoom()}
+          onClick={() => void handleJoinSubmit()}
           className={
             "w-full rounded-lg border border-sky-500/30 bg-sky-500/15 py-1.5 " +
             "font-medium text-sky-200 hover:bg-sky-500/25 disabled:opacity-40"
@@ -376,18 +246,6 @@ export function ListenTogetherPanel({
         >
           校验并加入房间
         </button>
-      </div>
-
-      <div
-        className={
-          "rounded-xl border border-dashed border-white/10 bg-zinc-900/30 " +
-          "p-3 text-[11px] leading-relaxed text-zinc-400"
-        }
-      >
-        <div className="font-medium text-zinc-300">同听人数与陌生人列表（接口预留）</div>
-        <div className="mt-1">
-          当前已接入网易云官方一起听房间创建、校验、加入、进度心跳与队列同步。手机端「实时多少人在听」及「同听陌生人允许一起听列表」属于移动端私有在线池协议，待补充抓包端点后即可直接接入展示。
-        </div>
       </div>
     </div>
   );

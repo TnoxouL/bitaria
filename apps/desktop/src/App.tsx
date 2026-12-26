@@ -6,6 +6,7 @@ import { GlobalContextMenu } from "./ui/GlobalContextMenu";
 import { DspWorkbenchModal } from "./ui/dsp/DspWorkbenchView";
 import { ToastStack, pushToast } from "./ui/ToastStack";
 import { ListenTogetherPanel } from "./components/ListenTogetherPanel";
+import { useListenTogetherSession } from "./hooks/useListenTogetherSession";
 import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
 import { LocalLibraryView } from "./components/LocalLibraryView";
 import { PlaylistModal, type PlaylistModalState } from "./components/PlaylistModal";
@@ -917,6 +918,13 @@ export function App() {
   );
   const routeKey = `${activeView}:${navRequest.seq}`;
 
+  const listenTogetherSession = useListenTogetherSession({
+    auth,
+    progress,
+    queue,
+    onNotice: setStatusMessage,
+  });
+
   const topBarNode = (
     <SignalPathBar
       phase={progress.phase}
@@ -936,6 +944,9 @@ export function App() {
       onSearchKeywordsChange={setSearchKeywords}
       onSearchSubmit={handleTopSearchSubmit}
       onOpenSettings={() => handleSelectView("settings")}
+      listenTogetherActive={listenTogetherSession.activeRoomId !== null}
+      listenTogetherUsers={listenTogetherSession.users}
+      onOpenListenTogether={handleOpenListenTogether}
     />
   );
 
@@ -1027,7 +1038,11 @@ export function App() {
           </div>
         ) : activeView === "together" ? (
           <div className="flex min-h-0 flex-1 flex-col px-6 py-4">
-            <ListenTogetherPanel auth={auth} progress={progress} queue={queue} onNotice={setStatusMessage} />
+            <ListenTogetherPanel
+              auth={auth}
+              session={listenTogetherSession}
+              onNotice={setStatusMessage}
+            />
           </div>
         ) : activeView === "settings" ? (
           <SettingsView

@@ -14,6 +14,7 @@ import { bitariaApi } from "../api";
 import { BitAriaLogo } from "../ui/BitAriaLogo";
 import type {
   AuthSessionStatus,
+  ListenTogetherUser,
   NavView,
   PlayableItem,
   PlaybackPhase,
@@ -67,6 +68,9 @@ interface SignalPathBarProps {
   onSearchKeywordsChange: (keywords: string) => void;
   onSearchSubmit: (overrideKeywords?: string) => void;
   onOpenSettings: () => void;
+  listenTogetherActive?: boolean;
+  listenTogetherUsers?: ListenTogetherUser[];
+  onOpenListenTogether?: () => void;
 }
 
 export function SignalPathBar({
@@ -84,6 +88,9 @@ export function SignalPathBar({
   onSearchKeywordsChange,
   onSearchSubmit,
   onOpenSettings,
+  listenTogetherActive,
+  listenTogetherUsers,
+  onOpenListenTogether,
 }: SignalPathBarProps) {
   const { t } = useI18n();
   const { activeTheme } = usePluginManager();
@@ -542,6 +549,36 @@ export function SignalPathBar({
               </span>
             ))}
         </button>
+
+        {listenTogetherActive && onOpenListenTogether && (
+          <button
+            type="button"
+            onClick={onOpenListenTogether}
+            title="正在一起听 · 点击管理房间"
+            className={
+              "flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-emerald-400/25 " +
+              "bg-emerald-500/12 px-2.5 text-[11px] font-medium text-emerald-300 " +
+              "transition-colors hover:bg-emerald-500/20"
+            }
+          >
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+            {listenTogetherUsers && listenTogetherUsers.length > 0 && (
+              <span className="flex -space-x-1.5">
+                {listenTogetherUsers.slice(0, 2).map((u) =>
+                  u.avatar_url ? (
+                    <img
+                      key={u.user_id}
+                      src={u.avatar_url}
+                      alt={u.nickname}
+                      className="h-4 w-4 rounded-full object-cover ring-1 ring-black/60"
+                    />
+                  ) : null,
+                )}
+              </span>
+            )}
+            <span>一起听 · {Math.max(1, listenTogetherUsers?.length ?? 1)}人</span>
+          </button>
+        )}
 
         <button
           type="button"
