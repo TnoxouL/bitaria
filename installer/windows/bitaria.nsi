@@ -51,6 +51,7 @@ SetCompressor zlib
 !endif
 
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !if "${EMBED_DACLOCK}" == "1"
@@ -136,44 +137,23 @@ Function LaunchBitAriaAfterFinish
 FunctionEnd
 !endif
 
-Section "BitAria 播放器主程序" SecCore
+Section "BitAria 播放器主程序（必选）" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
   !insertmacro KillProcessByName "bitaria.exe"
   !insertmacro KillProcessByName "bitaria-ncm-bridge.exe"
   File "${STAGE_DIR}\bitaria.exe"
   Delete "$INSTDIR\bitaria-ncm-bridge.exe"
+  RMDir /r "$INSTDIR\bundled-providers"
+  RMDir /r "$INSTDIR\bundled-skins"
+  RMDir /r "$INSTDIR\bundled-features"
   File "${STAGE_DIR}\LICENSE"
   File "${STAGE_DIR}\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
 
-!if "${INCLUDE_NCM_BRIDGE}" == "1"
-  SetOutPath "$INSTDIR\bundled-providers\netease"
-  File "${STAGE_DIR}\bundled-providers\netease\bitaria-ncm-bridge.exe"
-  File "${STAGE_DIR}\bundled-providers\netease\manifest.json"
-  SetOutPath "$INSTDIR\bundled-providers\qqmusic"
-  File "${STAGE_DIR}\bundled-providers\qqmusic\qqmusic-provider.js"
-  File "${STAGE_DIR}\bundled-providers\qqmusic\manifest.json"
-  SetShellVarContext current
-  CreateDirectory "$APPDATA\BitAria\plugins\providers\netease"
-  SetOutPath "$APPDATA\BitAria\plugins\providers\netease"
-  File "${STAGE_DIR}\bundled-providers\netease\bitaria-ncm-bridge.exe"
-  File "${STAGE_DIR}\bundled-providers\netease\manifest.json"
-  CreateDirectory "$APPDATA\BitAria\plugins\providers\qqmusic"
-  SetOutPath "$APPDATA\BitAria\plugins\providers\qqmusic"
-  File "${STAGE_DIR}\bundled-providers\qqmusic\qqmusic-provider.js"
-  File "${STAGE_DIR}\bundled-providers\qqmusic\manifest.json"
-  SetOutPath "$INSTDIR"
-!endif
-
-  SetOutPath "$INSTDIR\bundled-features"
-  File /r "${STAGE_DIR}\bundled-features\*.*"
   SetShellVarContext current
   RMDir /r "$APPDATA\BitAria\plugins\skins\official.abyss-aurora"
   RMDir /r "$APPDATA\BitAria\plugins\skins\official.kyoto-crimson"
   RMDir /r "$APPDATA\BitAria\plugins\skins\official.editorial-cream"
-  CreateDirectory "$APPDATA\BitAria\plugins\features"
-  SetOutPath "$APPDATA\BitAria\plugins\features"
-  File /r "${STAGE_DIR}\bundled-features\*.*"
   SetOutPath "$INSTDIR"
 
 !if "${EMBED_DACLOCK}" == "1"
@@ -199,6 +179,29 @@ Section "BitAria 播放器主程序" SecCore
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 SectionEnd
+
+!if "${INCLUDE_NCM_BRIDGE}" == "1"
+Section /o "安装官方默认插件（网易云 / QQ 音乐 / 听歌效率助手）" SecDefaultPlugins
+  SetShellVarContext current
+  CreateDirectory "$APPDATA\BitAria\plugins\providers\netease"
+  SetOutPath "$APPDATA\BitAria\plugins\providers\netease"
+  File /r "${STAGE_DIR}\bundled-providers\netease\*.*"
+  CreateDirectory "$APPDATA\BitAria\plugins\providers\qqmusic"
+  SetOutPath "$APPDATA\BitAria\plugins\providers\qqmusic"
+  File /r "${STAGE_DIR}\bundled-providers\qqmusic\*.*"
+  CreateDirectory "$APPDATA\BitAria\plugins\features"
+  SetOutPath "$APPDATA\BitAria\plugins\features"
+  File /r "${STAGE_DIR}\bundled-features\*.*"
+  SetOutPath "$INSTDIR"
+SectionEnd
+!endif
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装或升级 BitAria 播放器主程序，不修改你已安装的插件与本地配置。"
+!if "${INCLUDE_NCM_BRIDGE}" == "1"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDefaultPlugins} "默认不勾选。首次安装如需开箱即用可勾选，覆盖或升级安装保持不勾选即可保留现有插件版本。"
+!endif
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "un.BitAria 播放器主程序（必选）" UnSecCore
   SectionIn RO
