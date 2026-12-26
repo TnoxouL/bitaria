@@ -9,8 +9,6 @@ import type {
   PluginCustomConfigProps,
 } from "./sdk";
 
-const NETEASE_SIGNIN_STORAGE_KEY = "bitaria.plugin.netease.autoSigninDate.v2";
-
 function formatLocalDateKey(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -21,6 +19,7 @@ function formatLocalDateKey(): string {
 
 function NeteaseProviderRuntime({ settings, notify }: FeaturePluginRuntimeProps) {
   const autoDailySignin = settings.autoDailySignin !== false;
+  const checkedSessionRef = useRef<string>("");
 
   useEffect(() => {
     void bitariaApi
@@ -42,11 +41,14 @@ function NeteaseProviderRuntime({ settings, notify }: FeaturePluginRuntimeProps)
       void bitariaApi
         .providerAuthStatus("netease")
         .then((status) => {
-          if (!alive || !status.logged_in) return;
+          if (!alive || !status.logged_in) {
+            checkedSessionRef.current = "";
+            return;
+          }
           const today = formatLocalDateKey();
-          const uidKey = `${NETEASE_SIGNIN_STORAGE_KEY}.${status.user_id ?? "me"}`;
-          if (window.localStorage.getItem(uidKey) === today) return;
-          window.localStorage.setItem(uidKey, today);
+          const sessionKey = `${status.user_id ?? "me"}:${today}`;
+          if (checkedSessionRef.current === sessionKey) return;
+          checkedSessionRef.current = sessionKey;
           void bitariaApi
             .providerInvokeExtension<{
               ok: boolean;
@@ -57,23 +59,29 @@ function NeteaseProviderRuntime({ settings, notify }: FeaturePluginRuntimeProps)
             }>("netease", "daily_signin", {})
             .then((res) => {
               if (!alive) return;
-              if (res.ok && !res.already_signed && (res.points > 0 || res.vip_signed)) {
-                const suffix = res.points > 0 ? ` (+${res.points} 经验)` : "";
+              if (!res.ok) {
+                checkedSessionRef.current = "";
+                return;
+              }
+              if (!res.already_signed && (res.points > 0 || res.vip_signed)) {
+                const suffix = res.points > 0 ? ` (+${res.points} 云贝/经验)` : "";
                 notify(`${res.message || "网易云每日签到成功"}${suffix}`);
               }
             })
             .catch(() => {
-              window.localStorage.removeItem(uidKey);
+              checkedSessionRef.current = "";
             });
         })
         .catch(() => {});
     };
     runSignin();
-    const onProvidersChanged = () => runSignin();
-    window.addEventListener("bitaria:providers-changed", onProvidersChanged);
+    const onTrigger = () => runSignin();
+    window.addEventListener("bitaria:providers-changed", onTrigger);
+    window.addEventListener("focus", onTrigger);
     return () => {
       alive = false;
-      window.removeEventListener("bitaria:providers-changed", onProvidersChanged);
+      window.removeEventListener("bitaria:providers-changed", onTrigger);
+      window.removeEventListener("focus", onTrigger);
     };
   }, [autoDailySignin, notify]);
 
