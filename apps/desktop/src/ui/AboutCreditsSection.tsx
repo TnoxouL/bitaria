@@ -33,8 +33,20 @@ const CREDITS = [
 export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePathsInfo | null }) {
   const [showPaths, setShowPaths] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const handleInstallUpdate = async (downloadUrl: string) => {
+    setInstallingUpdate(true);
+    pushToast("正在后台下载更新包，完成后将自动静默升级并重启...", "info");
+    try {
+      await bitariaApi.downloadAndInstallUpdate(downloadUrl);
+    } catch (err) {
+      pushToast(`应用内更新失败：${String(err)}`, "error");
+      setInstallingUpdate(false);
+    }
+  };
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
@@ -205,18 +217,37 @@ export function AboutCreditsSection({ storageInfo }: { storageInfo: StoragePaths
                 )}
               </div>
               <div className="flex items-center gap-2">
-                <a
-                  href={updateResult.download_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={
-                    "ba-btn ba-accent-solid inline-flex items-center gap-1.5 rounded-full " +
-                    "px-3 py-1 text-[11px] font-medium"
-                  }
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>下载安装包</span>
-                </a>
+                {updateResult.asset_name?.toLowerCase().endsWith("-setup.exe") ? (
+                  <button
+                    type="button"
+                    disabled={installingUpdate}
+                    onClick={() => void handleInstallUpdate(updateResult.download_url)}
+                    className={
+                      "ba-btn ba-accent-solid inline-flex cursor-pointer items-center gap-1.5 rounded-full " +
+                      "px-3 py-1 text-[11px] font-medium disabled:cursor-wait disabled:opacity-60"
+                    }
+                  >
+                    {installingUpdate ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    <span>{installingUpdate ? "下载更新中..." : "一键静默更新"}</span>
+                  </button>
+                ) : (
+                  <a
+                    href={updateResult.download_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={
+                      "ba-btn ba-accent-solid inline-flex items-center gap-1.5 rounded-full " +
+                      "px-3 py-1 text-[11px] font-medium"
+                    }
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>下载安装包</span>
+                  </a>
+                )}
                 <a
                   href={updateResult.release_url}
                   target="_blank"

@@ -411,6 +411,7 @@ pub fn run() {
             audio_assoc::get_audio_associations,
             audio_assoc::set_audio_associations,
             updater_commands::check_for_updates,
+            updater_commands::download_and_install_update,
             updater_commands::open_external_url,
             tray::tray_menu_hide,
             tray::tray_menu_show_main,

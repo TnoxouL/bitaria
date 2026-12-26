@@ -311,6 +311,8 @@ export const bitariaApi = {
   setAudioAssociations: (extensions: string[]): Promise<AudioAssociationStatus> =>
     invoke("set_audio_associations", { extensions }),
   checkForUpdates: (): Promise<UpdateCheckResult> => invoke("check_for_updates"),
+  downloadAndInstallUpdate: (downloadUrl: string): Promise<void> =>
+    invoke("download_and_install_update", { downloadUrl }),
   listAudioProviders: (): Promise<AudioProviderStatus[]> => invoke("list_audio_providers"),
   setAudioProviderEnabled: (
     providerId: string,

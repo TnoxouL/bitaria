@@ -190,6 +190,74 @@ pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
 }
 
 #[tauri::command]
+pub async fn download_and_install_update(
+    app: tauri::AppHandle,
+    download_url: String,
+) -> Result<(), String> {
+    let trimmed = download_url.trim().to_string();
+    let allowed = trimmed.starts_with("https://github.com/TnoxouL/bitaria/releases/download/")
+        && trimmed.to_ascii_lowercase().ends_with("-setup.exe")
+        && !trimmed.chars().any(|c| c.is_control());
+    if !allowed {
+        return Err("仅支持从 BitAria 官方 GitHub Release 下载 Windows 安装包".to_string());
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        Err("当前平台请点击手动下载安装包更新".to_string())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let exe_path = tauri::async_runtime::spawn_blocking(move || {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let dst = std::env::temp_dir().join(format!("BitAria-update-{stamp}.exe"));
+            let mut cmd = Command::new("curl.exe");
+            cmd.args([
+                "-fsSL",
+                "--max-time",
+                "180",
+                "-o",
+                &dst.to_string_lossy(),
+                &trimmed,
+            ]);
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+            let out = cmd
+                .output()
+                .map_err(|err| format!("启动下载工具失败：{err}"))?;
+            if !out.status.success() {
+                let _ = std::fs::remove_file(&dst);
+                let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                return Err(if stderr.is_empty() {
+                    "下载更新安装包失败，请检查网络连接".to_string()
+                } else {
+                    format!("下载更新安装包失败：{stderr}")
+                });
+            }
+            if !dst.is_file() {
+                return Err("下载完成但未找到安装包文件".to_string());
+            }
+            Ok::<std::path::PathBuf, String>(dst)
+        })
+        .await
+        .map_err(|err| format!("下载更新任务异常：{err}"))??;
+
+        let mut installer = Command::new(&exe_path);
+        installer.args(["/S", "/LAUNCH"]);
+        installer
+            .spawn()
+            .map_err(|err| format!("启动静默更新安装器失败：{err}"))?;
+        app.exit(0);
+        Ok(())
+    }
+}
+
+#[tauri::command]
 pub fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !(trimmed.starts_with("https://") || trimmed.starts_with("http://"))
