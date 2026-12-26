@@ -696,6 +696,21 @@ pub async fn install_skin_package_from_url(
 }
 
 #[tauri::command]
+pub async fn install_feature_package_from_url(
+    download_url: String,
+) -> Result<Vec<InstalledFeaturePackage>, String> {
+    let url_owned = download_url.clone();
+    let tmp_path = tauri::async_runtime::spawn_blocking(move || {
+        download_https_to_temp(&url_owned, "zip", 32 * 1024 * 1024)
+    })
+    .await
+    .map_err(|err| format!("下载任务异常：{err}"))??;
+    let res = install_feature_package(tmp_path.to_string_lossy().into_owned()).await;
+    let _ = fs::remove_file(&tmp_path);
+    res
+}
+
+#[tauri::command]
 pub async fn list_feature_packages() -> Result<Vec<InstalledFeaturePackage>, String> {
     tauri::async_runtime::spawn_blocking(list_installed_feature_packages)
         .await

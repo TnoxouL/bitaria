@@ -528,6 +528,29 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
           );
           return true;
         }
+        if (manifest.kind === "feature" && remoteUrl) {
+          const nextFeatures = await bitariaApi.installFeaturePackageFromUrl(remoteUrl);
+          setDiskFeatures(nextFeatures);
+          setUninstalledIds((prev) => {
+            const next = prev.filter((id) => id !== manifest.id);
+            try {
+              window.localStorage.setItem(
+                "bitaria.plugins.uninstalled_builtin.v1",
+                JSON.stringify(next),
+              );
+            } catch {
+              void 0;
+            }
+            return next;
+          });
+          if (!isUpdate) {
+            mgr.toggleFeaturePlugin(manifest.id, true);
+          }
+          onNotice(
+            `${isUpdate ? "已更新" : "已在线安装"}功能插件「${manifest.name}」至 v${manifest.version}`,
+          );
+          return true;
+        }
         if (manifest.kind === "theme" && remoteUrl) {
           const res = await mgr.installDiskSkinFromUrl(remoteUrl);
           onNotice(res.message);

@@ -389,6 +389,8 @@ export const bitariaApi = {
   pickFeaturePackageFile: (): Promise<string | null> => invoke("pick_feature_package_file"),
   installFeaturePackage: (sourcePath: string): Promise<InstalledFeaturePackage[]> =>
     invoke("install_feature_package", { sourcePath }),
+  installFeaturePackageFromUrl: (downloadUrl: string): Promise<InstalledFeaturePackage[]> =>
+    invoke("install_feature_package_from_url", { downloadUrl }),
   uninstallFeaturePackage: (featureId: string): Promise<InstalledFeaturePackage[]> =>
     invoke("uninstall_feature_package", { featureId }),
   installProviderPackageFromUrl: (

@@ -439,6 +439,7 @@ pub fn run() {
             provider_commands::list_feature_packages,
             provider_commands::pick_feature_package_file,
             provider_commands::install_feature_package,
+            provider_commands::install_feature_package_from_url,
             provider_commands::uninstall_feature_package,
             plugins::local_installer::pick_local_plugin_files,
             plugins::local_installer::install_local_plugin_packages,
