@@ -66,7 +66,7 @@ export function MultiListenTogetherView({
       return;
     }
     try {
-      const next = await invokeMulti<MultiLtSnapshot>("listen_together_multi_status");
+      const next = await invokeMulti<MultiLtSnapshot>("listen_together.multi_status");
       setSnap(next);
     } catch {
       void 0;
@@ -85,10 +85,10 @@ export function MultiListenTogetherView({
       return;
     }
     const poll = () => {
-      void invokeMulti<MultiLtSnapshot>("listen_together_multi_status")
+      void invokeMulti<MultiLtSnapshot>("listen_together.multi_status")
         .then(setSnap)
         .catch(() => {});
-      void invokeMulti<MultiLtChatPage>("listen_together_multi_chat_history", {
+      void invokeMulti<MultiLtChatPage>("listen_together.multi_chat_history", {
         room_id: activeRoomId,
       })
         .then((page) => setChatRecords(page.records ?? []))
@@ -97,7 +97,7 @@ export function MultiListenTogetherView({
     poll();
     const statusTimer = window.setInterval(poll, 5000);
     const hbTimer = window.setInterval(() => {
-      void invokeMulti("listen_together_multi_heartbeat", { room_id: activeRoomId }).catch(
+      void invokeMulti("listen_together.multi_heartbeat", { room_id: activeRoomId }).catch(
         () => {},
       );
     }, 12000);
@@ -118,7 +118,7 @@ export function MultiListenTogetherView({
     }
     setLoading(true);
     try {
-      const next = await invokeMulti<MultiLtSnapshot>("listen_together_multi_create", {
+      const next = await invokeMulti<MultiLtSnapshot>("listen_together.multi_create", {
         song_id: currentSongId,
         allow_stranger: allowStranger,
       });
@@ -143,7 +143,7 @@ export function MultiListenTogetherView({
     }
     setLoading(true);
     try {
-      const next = await invokeMulti<MultiLtSnapshot>("listen_together_multi_join", {
+      const next = await invokeMulti<MultiLtSnapshot>("listen_together.multi_join", {
         room_id: parsed.roomId,
         inviter_uid: parsed.inviterId,
       });
@@ -166,7 +166,7 @@ export function MultiListenTogetherView({
     }
     setLoading(true);
     try {
-      await invokeMulti("listen_together_multi_operate", {
+      await invokeMulti("listen_together.multi_operate", {
         room_id: activeRoomId,
         song_id: songId,
         biz_id: operate === 1 ? "0" : (snap?.song_biz_id ?? "0"),
@@ -185,7 +185,7 @@ export function MultiListenTogetherView({
     if (!activeRoomId) return;
     setLoading(true);
     try {
-      await invokeMulti("listen_together_multi_exit", { room_id: activeRoomId });
+      await invokeMulti("listen_together.multi_exit", { room_id: activeRoomId });
       setSnap(null);
       setChatRecords([]);
       onNotice("已离开多人一起听房间");
@@ -201,11 +201,11 @@ export function MultiListenTogetherView({
     if (!activeRoomId || !text) return;
     setChatInput("");
     try {
-      await invokeMulti("listen_together_multi_chat_send", {
+      await invokeMulti("listen_together.multi_chat_send", {
         room_id: activeRoomId,
         text,
       });
-      const page = await invokeMulti<MultiLtChatPage>("listen_together_multi_chat_history", {
+      const page = await invokeMulti<MultiLtChatPage>("listen_together.multi_chat_history", {
         room_id: activeRoomId,
       });
       setChatRecords(page.records ?? []);
