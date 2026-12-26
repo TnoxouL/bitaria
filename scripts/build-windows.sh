@@ -4,8 +4,6 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${BITARIA_PORTABLE_DIR:-${ROOT_DIR}/dist/BitAria-Portable}"
 FFMPEG_WIN_BIN="${BITARIA_WINDOWS_FFMPEG:-}"
-INCLUDE_NCM_BRIDGE="${INCLUDE_NCM_BRIDGE:-1}"
-OFFICIAL_PLUGINS_VERSION="${OFFICIAL_PLUGINS_VERSION:-1.0.0}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -28,20 +26,13 @@ mkdir -p "${OUT_DIR}"
 rm -rf "${OUT_DIR}/bundled-providers" "${OUT_DIR}/bundled-skins" "${OUT_DIR}/bundled-features"
 rm -f "${OUT_DIR}/bitaria-ncm-bridge.exe"
 
-if [[ "${INCLUDE_NCM_BRIDGE}" == "1" ]]; then
-  echo "[1/4] Fetching official L1/L2/L3 plugin bundles (v${OFFICIAL_PLUGINS_VERSION})..."
-  "${ROOT_DIR}/scripts/fetch-official-plugins.sh" "${OFFICIAL_PLUGINS_VERSION}" "windows-x64" "${OUT_DIR}"
-else
-  echo "[1/4] Skipping bundled official plugins (pure local mode)..."
-fi
-
-echo "[2/4] Building desktop frontend bundle..."
+echo "[1/3] Building desktop frontend bundle..."
 (
   cd "${ROOT_DIR}/apps/desktop"
   pnpm build
 )
 
-echo "[3/4] Cross-compiling Windows Tauri release (bitaria.exe)..."
+echo "[2/3] Cross-compiling Windows Tauri release (bitaria.exe)..."
 (
   cd "${ROOT_DIR}"
   cargo xwin build \
@@ -55,7 +46,8 @@ cp -f \
   "${ROOT_DIR}/apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bitaria.exe" \
   "${OUT_DIR}/bitaria.exe"
 
-echo "[4/4] Staging LGPL compliance notice and optional ffmpeg.exe..."
+echo "[3/3] Staging license notices and optional ffmpeg.exe..."
+cp -f "${ROOT_DIR}/LICENSE" "${OUT_DIR}/LICENSE"
 cp -f \
   "${ROOT_DIR}/docs/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" \
   "${OUT_DIR}/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"

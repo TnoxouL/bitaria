@@ -7,9 +7,6 @@ on:
 permissions:
   contents: write
 
-env:
-  OFFICIAL_PLUGINS_VERSION: "0.6.2"
-
 jobs:
   linux:
     runs-on: ubuntu-24.04
@@ -85,7 +82,6 @@ jobs:
           (cd apps/desktop && pnpm install --frozen-lockfile && pnpm build)
           cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --release --features custom-protocol
           mkdir -p dist/BitAria-Portable dist/release
-          ./scripts/fetch-official-plugins.sh "${OFFICIAL_PLUGINS_VERSION}" "windows-x64" "dist/BitAria-Portable"
           cp -f apps/desktop/src-tauri/target/release/bitaria.exe dist/BitAria-Portable/bitaria.exe
           cp -f LICENSE dist/BitAria-Portable/LICENSE
           cp -f docs/THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt dist/BitAria-Portable/
@@ -113,9 +109,6 @@ jobs:
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
           New-Item -ItemType Directory -Force -Path "$stage\daclock", "dist\release" | Out-Null
           Copy-Item -Force "dist\BitAria-Portable\bitaria.exe" "$stage\bitaria.exe"
-          Copy-Item -Recurse -Force "dist\BitAria-Portable\bundled-providers" "$stage\bundled-providers"
-          Copy-Item -Recurse -Force "dist\BitAria-Portable\bundled-skins" "$stage\bundled-skins"
-          Copy-Item -Recurse -Force "dist\BitAria-Portable\bundled-features" "$stage\bundled-features"
           Copy-Item -Force "dist\BitAria-Portable\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt" "$stage\"
           Copy-Item -Force "LICENSE" "$stage\LICENSE"
           $embedDaclock = "0"

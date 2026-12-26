@@ -2,28 +2,21 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_VERSION="${1:-0.6.3}"
-OFFICIAL_PLUGINS_VERSION="${OFFICIAL_PLUGINS_VERSION:-0.6.2}"
+APP_VERSION="${1:-0.6.4}"
 STAGE_DIR="${ROOT_DIR}/dist/linux-stage"
 DEB_DIR="${STAGE_DIR}/deb"
 APPDIR="${STAGE_DIR}/BitAria.AppDir"
-PLUGINS_STAGE="${STAGE_DIR}/official-plugins"
 RELEASE_DIR="${ROOT_DIR}/dist/release"
 
 mkdir -p "${RELEASE_DIR}"
-rm -rf "${PLUGINS_STAGE}"
-mkdir -p "${PLUGINS_STAGE}"
 
-echo "[1/4] Fetching official Linux L1/L2/L3 plugin bundles (v${OFFICIAL_PLUGINS_VERSION})..."
-"${ROOT_DIR}/scripts/fetch-official-plugins.sh" "${OFFICIAL_PLUGINS_VERSION}" "linux-x64" "${PLUGINS_STAGE}"
-
-echo "[2/4] Building desktop frontend bundle..."
+echo "[1/3] Building desktop frontend bundle..."
 (
   cd "${ROOT_DIR}/apps/desktop"
   pnpm build
 )
 
-echo "[3/4] Building Linux Tauri release binary (bitaria)..."
+echo "[2/3] Building Linux Tauri release binary (bitaria)..."
 (
   cd "${ROOT_DIR}"
   cargo build \
@@ -35,20 +28,16 @@ echo "[3/4] Building Linux Tauri release binary (bitaria)..."
 BIN_PATH="${ROOT_DIR}/apps/desktop/src-tauri/target/release/bitaria"
 ICON_PNG="${ROOT_DIR}/apps/desktop/src-tauri/icons/128x128.png"
 
-echo "[4/4] Packaging .deb, .rpm, Arch, and AppImage..."
+echo "[3/3] Packaging .deb, .rpm, Arch, and AppImage..."
 rm -rf "${DEB_DIR}" "${APPDIR}"
 mkdir -p \
   "${DEB_DIR}/DEBIAN" \
   "${DEB_DIR}/usr/bin" \
   "${DEB_DIR}/usr/share/applications" \
   "${DEB_DIR}/usr/share/icons/hicolor/128x128/apps" \
-  "${DEB_DIR}/usr/share/doc/bitaria" \
-  "${DEB_DIR}/usr/share/bitaria"
+  "${DEB_DIR}/usr/share/doc/bitaria"
 
 install -m 755 "${BIN_PATH}" "${DEB_DIR}/usr/bin/bitaria"
-cp -rf "${PLUGINS_STAGE}/bundled-providers" "${DEB_DIR}/usr/share/bitaria/"
-cp -rf "${PLUGINS_STAGE}/bundled-skins" "${DEB_DIR}/usr/share/bitaria/"
-cp -rf "${PLUGINS_STAGE}/bundled-features" "${DEB_DIR}/usr/share/bitaria/"
 install -m 644 "${ICON_PNG}" "${DEB_DIR}/usr/share/icons/hicolor/128x128/apps/bitaria.png"
 install -m 644 "${ROOT_DIR}/LICENSE" "${DEB_DIR}/usr/share/doc/bitaria/LICENSE"
 install -m 644 \
@@ -87,13 +76,9 @@ dpkg-deb --build --root-owner-group "${DEB_DIR}" "${DEB_OUT}"
 mkdir -p \
   "${APPDIR}/usr/bin" \
   "${APPDIR}/usr/share/applications" \
-  "${APPDIR}/usr/share/icons/hicolor/128x128/apps" \
-  "${APPDIR}/usr/share/bitaria"
+  "${APPDIR}/usr/share/icons/hicolor/128x128/apps"
 
 install -m 755 "${BIN_PATH}" "${APPDIR}/usr/bin/bitaria"
-cp -rf "${PLUGINS_STAGE}/bundled-providers" "${APPDIR}/usr/share/bitaria/"
-cp -rf "${PLUGINS_STAGE}/bundled-skins" "${APPDIR}/usr/share/bitaria/"
-cp -rf "${PLUGINS_STAGE}/bundled-features" "${APPDIR}/usr/share/bitaria/"
 install -m 644 "${ICON_PNG}" "${APPDIR}/bitaria.png"
 install -m 644 "${ICON_PNG}" "${APPDIR}/usr/share/icons/hicolor/128x128/apps/bitaria.png"
 install -m 644 "${DEB_DIR}/usr/share/applications/bitaria.desktop" "${APPDIR}/bitaria.desktop"
@@ -126,19 +111,6 @@ contents:
     dst: /usr/bin/bitaria
     file_info:
       mode: 0755
-  - src: ${PLUGINS_STAGE}/bundled-providers
-    dst: /usr/share/bitaria/bundled-providers
-    type: tree
-  - src: ${PLUGINS_STAGE}/bundled-skins
-    dst: /usr/share/bitaria/bundled-skins
-    type: tree
-    file_info:
-      mode: 0644
-  - src: ${PLUGINS_STAGE}/bundled-features
-    dst: /usr/share/bitaria/bundled-features
-    type: tree
-    file_info:
-      mode: 0644
   - src: ${ICON_PNG}
     dst: /usr/share/icons/hicolor/128x128/apps/bitaria.png
     file_info:

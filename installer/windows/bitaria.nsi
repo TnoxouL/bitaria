@@ -2,23 +2,16 @@
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
-!include "Sections.nsh"
 !include "WordFunc.nsh"
 
 !ifndef EMBED_DACLOCK
   !define EMBED_DACLOCK "1"
-!endif
-!ifndef INCLUDE_NCM_BRIDGE
-  !define INCLUDE_NCM_BRIDGE "1"
 !endif
 !ifndef APP_VERSION
   !define APP_VERSION "0.6.4"
 !endif
 !ifndef DACLOCK_VERSION
   !define DACLOCK_VERSION "0.2.3"
-!endif
-!ifndef BUNDLED_PLUGINS_VERSION
-  !define BUNDLED_PLUGINS_VERSION "1.2.0"
 !endif
 !ifndef STAGE_DIR
   !define STAGE_DIR "..\..\dist\installer-stage"
@@ -32,9 +25,9 @@
 
 Name "BitAria ${APP_VERSION}"
 OutFile "${OUT_FILE}"
-InstallDir "$PROGRAMFILES64\BitAria"
-InstallDirRegKey HKLM "Software\BitAria" "InstallDir"
-RequestExecutionLevel admin
+InstallDir "$LOCALAPPDATA\Programs\BitAria"
+InstallDirRegKey HKCU "Software\BitAria" "InstallDir"
+RequestExecutionLevel user
 SetCompressor zlib
 
 !define MUI_ICON "${ICON_PATH}"
@@ -55,7 +48,6 @@ SetCompressor zlib
 !endif
 
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !if "${EMBED_DACLOCK}" == "1"
@@ -132,8 +124,8 @@ FunctionEnd
 
 Function RunOptionalDacLockInstaller
   IfFileExists "$PLUGINSDIR\daclock\DacLock-setup.exe" 0 +3
-    ExecWait '"$PLUGINSDIR\daclock\DacLock-setup.exe"'
-    WriteRegStr HKLM "Software\BitAria" "DacLockInstalled" "1"
+    ExecShell "runas" "$PLUGINSDIR\daclock\DacLock-setup.exe"
+    WriteRegStr HKCU "Software\BitAria" "DacLockInstalled" "1"
 FunctionEnd
 
 Function LaunchBitAriaAfterFinish
@@ -141,7 +133,7 @@ Function LaunchBitAriaAfterFinish
 FunctionEnd
 !endif
 
-Section "BitAria 播放器主程序（必选）" SecCore
+Section "BitAria 播放器主程序" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
   !insertmacro KillProcessByName "bitaria.exe"
@@ -154,12 +146,6 @@ Section "BitAria 播放器主程序（必选）" SecCore
   File "${STAGE_DIR}\LICENSE"
   File "${STAGE_DIR}\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
 
-  SetShellVarContext current
-  RMDir /r "$APPDATA\BitAria\plugins\skins\official.abyss-aurora"
-  RMDir /r "$APPDATA\BitAria\plugins\skins\official.kyoto-crimson"
-  RMDir /r "$APPDATA\BitAria\plugins\skins\official.editorial-cream"
-  SetOutPath "$INSTDIR"
-
 !if "${EMBED_DACLOCK}" == "1"
   InitPluginsDir
   SetOutPath "$PLUGINSDIR\daclock"
@@ -167,78 +153,36 @@ Section "BitAria 播放器主程序（必选）" SecCore
   SetOutPath "$INSTDIR"
 !endif
 
+  SetShellVarContext current
   CreateDirectory "$SMPROGRAMS\BitAria"
   CreateShortcut "$SMPROGRAMS\BitAria\BitAria.lnk" "$INSTDIR\bitaria.exe" "" "$INSTDIR\bitaria.exe" 0
   CreateShortcut "$SMPROGRAMS\BitAria\卸载 BitAria.lnk" "$INSTDIR\Uninstall.exe"
   CreateShortcut "$DESKTOP\BitAria.lnk" "$INSTDIR\bitaria.exe" "" "$INSTDIR\bitaria.exe" 0
 
-  WriteRegStr HKLM "Software\BitAria" "InstallDir" "$INSTDIR"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayName" "BitAria"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayVersion" "${APP_VERSION}"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "Publisher" "BitAria"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayIcon" "$INSTDIR\bitaria.exe"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "NoModify" 1
-  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "NoRepair" 1
+  WriteRegStr HKCU "Software\BitAria" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayName" "BitAria"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayVersion" "${APP_VERSION}"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "Publisher" "BitAria"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "DisplayIcon" "$INSTDIR\bitaria.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "NoModify" 1
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria" "NoRepair" 1
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+
+  IfSilent 0 +5
+    ${GetParameters} $R0
+    ClearErrors
+    ${GetOptions} $R0 "/LAUNCH" $R1
+    IfErrors +2 0
+      Exec '"$INSTDIR\bitaria.exe"'
 SectionEnd
-
-!if "${INCLUDE_NCM_BRIDGE}" == "1"
-Section "安装官方默认插件（网易云 / QQ 音乐 / 听歌效率助手）" SecDefaultPlugins
-  SetShellVarContext current
-  CreateDirectory "$APPDATA\BitAria\plugins\providers\netease"
-  SetOutPath "$APPDATA\BitAria\plugins\providers\netease"
-  File /r "${STAGE_DIR}\bundled-providers\netease\*.*"
-  CreateDirectory "$APPDATA\BitAria\plugins\providers\qqmusic"
-  SetOutPath "$APPDATA\BitAria\plugins\providers\qqmusic"
-  File /r "${STAGE_DIR}\bundled-providers\qqmusic\*.*"
-  CreateDirectory "$APPDATA\BitAria\plugins\features"
-  SetOutPath "$APPDATA\BitAria\plugins\features"
-  File /r "${STAGE_DIR}\bundled-features\*.*"
-  WriteRegStr HKLM "Software\BitAria" "BundledPluginsVersion" "${BUNDLED_PLUGINS_VERSION}"
-  SetOutPath "$INSTDIR"
-SectionEnd
-
-Function .onInit
-  ClearErrors
-  ReadRegStr $0 HKLM "Software\BitAria" "InstallDir"
-  ReadRegStr $1 HKLM "Software\BitAria" "BundledPluginsVersion"
-  ${If} $0 == ""
-    SetRegView 64
-    ReadRegStr $0 HKLM "Software\BitAria" "InstallDir"
-    ReadRegStr $1 HKLM "Software\BitAria" "BundledPluginsVersion"
-    SetRegView 32
-  ${EndIf}
-  ${If} $0 != ""
-    ${If} $1 != ""
-      ${VersionCompare} "$1" "${BUNDLED_PLUGINS_VERSION}" $2
-      ${If} $2 == 2
-        !insertmacro SelectSection ${SecDefaultPlugins}
-        SectionSetText ${SecDefaultPlugins} "更新官方默认插件至 v${BUNDLED_PLUGINS_VERSION}（当前 v$1）"
-      ${Else}
-        !insertmacro UnselectSection ${SecDefaultPlugins}
-        SectionSetText ${SecDefaultPlugins} "重装官方默认插件（已是 v$1，默认保留现有插件）"
-      ${EndIf}
-    ${Else}
-      !insertmacro UnselectSection ${SecDefaultPlugins}
-      SectionSetText ${SecDefaultPlugins} "重装官方默认插件（默认不勾选，保留现有插件）"
-    ${EndIf}
-  ${EndIf}
-FunctionEnd
-!endif
-
-!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装或升级 BitAria 播放器主程序，不修改你已安装的插件与本地配置。"
-!if "${INCLUDE_NCM_BRIDGE}" == "1"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecDefaultPlugins} "首次安装或内置插件有新版时默认勾选；日常重装/升级主程序时默认不勾选，保留你现有的插件库与版本。"
-!endif
-!insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "un.BitAria 播放器主程序（必选）" UnSecCore
   SectionIn RO
   !insertmacro KillProcessByName "bitaria.exe"
   !insertmacro KillProcessByName "bitaria-ncm-bridge.exe"
+  SetShellVarContext current
   Delete "$DESKTOP\BitAria.lnk"
   Delete "$SMPROGRAMS\BitAria\BitAria.lnk"
   Delete "$SMPROGRAMS\BitAria\卸载 BitAria.lnk"
@@ -250,31 +194,26 @@ Section "un.BitAria 播放器主程序（必选）" UnSecCore
   RMDir /r "$INSTDIR\bundled-features"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD_PARTY_LICENSES_FFMPEG_LGPL.txt"
-  Delete "$INSTDIR\drivers\VBCABLE_Driver_Pack45.zip"
-  RMDir "$INSTDIR\drivers"
   Delete "$INSTDIR\Uninstall.exe"
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria"
-  DeleteRegValue HKLM "Software\BitAria" "InstallDir"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitAria"
+  DeleteRegValue HKCU "Software\BitAria" "InstallDir"
 SectionEnd
 
 Section /o "un.同时卸载 DacLock 后台音频引擎" UnSecDacLock
   ReadRegStr $0 HKLM "Software\DacLock" "InstallDir"
   ${If} $0 != ""
     IfFileExists "$0\Uninstall.exe" 0 +2
-      ExecWait '"$0\Uninstall.exe" /S'
+      ExecShell "runas" "$0\Uninstall.exe" "/S"
   ${EndIf}
-  !insertmacro KillProcessByName "daclock.exe"
-  Delete "$INSTDIR\daclock\daclock.exe"
-  RMDir "$INSTDIR\daclock"
-  DeleteRegValue HKLM "Software\BitAria" "DacLockInstalled"
+  DeleteRegValue HKCU "Software\BitAria" "DacLockInstalled"
 SectionEnd
 
 Section -un.Cleanup
   RMDir "$INSTDIR"
-  DeleteRegKey /ifempty HKLM "Software\BitAria"
+  DeleteRegKey /ifempty HKCU "Software\BitAria"
 SectionEnd
 
 !insertmacro MUI_UNFUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${UnSecCore} "移除 BitAria 主程序与桌面/开始菜单快捷方式（默认保留本地配置与已下载音乐）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${UnSecCore} "移除 BitAria 主程序与快捷方式（默认保留本地配置、插件与已下载音乐）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${UnSecDacLock} "勾选后一并移除 DacLock 后台音频直通引擎；若你还在用其他播放器搭配 DacLock，可保持不勾选以保留。"
 !insertmacro MUI_UNFUNCTION_DESCRIPTION_END

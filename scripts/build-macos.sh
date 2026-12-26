@@ -2,8 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_VERSION="${1:-0.6.3}"
-OFFICIAL_PLUGINS_VERSION="${OFFICIAL_PLUGINS_VERSION:-0.6.2}"
+APP_VERSION="${1:-0.6.4}"
 RAW_ARCH="${MACOS_ARCH:-$(uname -m)}"
 ARCH="arm64"
 RUST_TARGET="aarch64-apple-darwin"
@@ -41,15 +40,11 @@ echo "[2/3] Building macOS Tauri release binary (${RUST_TARGET})..."
 
 BIN_PATH="${ROOT_DIR}/apps/desktop/src-tauri/target/${RUST_TARGET}/release/bitaria"
 
-echo "[3/3] Assembling BitAria.app with official plugins (v${OFFICIAL_PLUGINS_VERSION}) and .dmg..."
+echo "[3/3] Assembling BitAria.app and .dmg..."
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
 
 install -m 755 "${BIN_PATH}" "${APP_BUNDLE}/Contents/MacOS/bitaria"
-"${ROOT_DIR}/scripts/fetch-official-plugins.sh" \
-  "${OFFICIAL_PLUGINS_VERSION}" \
-  "macos-${ARCH}" \
-  "${APP_BUNDLE}/Contents/Resources"
 install -m 644 "${ROOT_DIR}/apps/desktop/src-tauri/icons/128x128.png" "${APP_BUNDLE}/Contents/Resources/icon.png"
 install -m 644 "${ROOT_DIR}/LICENSE" "${APP_BUNDLE}/Contents/Resources/LICENSE"
 
