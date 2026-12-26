@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
+  ArrowUpCircle,
   Download,
   FolderInput,
   Globe,
@@ -26,8 +27,31 @@ import { loadPluginSources, savePluginSources, type PluginSourceEntry } from "..
 import { PluginConfigPage } from "../ui/PluginConfigPage";
 import { PluginSourcesView } from "../ui/PluginSourcesView";
 
-type ScopeTab = "all" | "installed" | "store";
+type ScopeTab = "all" | "installed" | "store" | "updates";
 type LevelTab = "ALL" | "L1" | "L2" | "L3";
+
+function isNewerVersion(remote: string, local: string): boolean {
+  const parse = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, "")
+      .split("-")[0]
+      .split(".")
+      .map((part) => {
+        const n = Number.parseInt(part, 10);
+        return Number.isFinite(n) ? n : 0;
+      });
+  const r = parse(remote);
+  const l = parse(local);
+  const len = Math.max(r.length, l.length);
+  for (let i = 0; i < len; i += 1) {
+    const rv = r[i] ?? 0;
+    const lv = l[i] ?? 0;
+    if (rv > lv) return true;
+    if (rv < lv) return false;
+  }
+  return false;
+}
 
 interface StoreCatalogItem {
   manifest: PluginManifestV1;
@@ -73,6 +97,7 @@ interface UnifiedCard {
   repo?: string;
   sourceName: string;
   storeManifest?: PluginManifestV1;
+  updateManifest?: PluginManifestV1;
 }
 
 function toFastCoverUrl(url?: string): string | undefined {
@@ -145,6 +170,8 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
   const [catalog, setCatalog] = useState<StoreCatalogItem[]>(FALLBACK_CATALOG);
   const [loading, setLoading] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
+  const [updatingAll, setUpdatingAll] = useState(false);
+  const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
   const [dynamicProviders, setDynamicProviders] = useState<AudioProviderStatus[]>([]);
   const [diskFeatures, setDiskFeatures] = useState<InstalledFeaturePackage[]>([]);
   const [dragOver, setDragOver] = useState(false);
@@ -170,6 +197,12 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     window.addEventListener("bitaria:providers-changed", onChanged);
     return () => window.removeEventListener("bitaria:providers-changed", onChanged);
   }, [refreshExternalPlugins]);
+
+  useEffect(() => {
+    if (confirmUninstallId === null) return;
+    const timer = window.setTimeout(() => setConfirmUninstallId(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmUninstallId]);
   const [configuringId, setConfiguringId] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
 
@@ -319,10 +352,11 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
 
     for (const p of mgr.featurePlugins) {
       if (uninstalledSet.has(p.id)) continue;
+      let matchedProvider: AudioProviderStatus | undefined;
       if (p.id === "official.provider-netease" || p.id === "official.provider-qqmusic") {
         const pid = p.id === "official.provider-netease" ? "netease" : "qqmusic";
-        const matched = dynamicProviders.find((d) => d.provider_id === pid);
-        if (matched && matched.installed === false) continue;
+        matchedProvider = dynamicProviders.find((d) => d.provider_id === pid);
+        if (matchedProvider && matchedProvider.installed === false) continue;
       }
       if (
         p.id === "official.playback-enhancer" &&
@@ -349,7 +383,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         id: p.id,
         name: p.name,
         author: diskPkg?.author || p.author,
-        version: diskPkg?.version || p.version,
+        version: matchedProvider?.version || diskPkg?.version || p.version,
         oneLine: p.description,
         level: isProvider ? "L3" : "L2",
         cardKind: isExternalFeature ? "external-feature" : "feature",
@@ -376,7 +410,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         id: cid,
         name: dp.display_name,
         author: "外置音源",
-        version: "1.0.0",
+        version: dp.version || "1.0.0",
         oneLine: dp.package_path ? `外置声源包：${dp.package_path}` : "动态发现的第三方 L3 音源",
         level: "L3",
         cardKind: "external-provider",
@@ -431,12 +465,23 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     }
 
     const catalogById = new Map(catalog.map((item) => [item.manifest.id, item.manifest]));
+    const installedVersionById = new Map<string, string>();
     for (const card of cards) {
-      const baseId = card.id.startsWith("store-view:") ? card.id.slice("store-view:".length) : card.id;
+      if (card.installed && !card.id.startsWith("store-view:")) {
+        installedVersionById.set(card.id, card.version);
+      }
+    }
+    for (const card of cards) {
+      const isStoreView = card.id.startsWith("store-view:");
+      const baseId = isStoreView ? card.id.slice("store-view:".length) : card.id;
       const meta = catalogById.get(baseId);
       if (meta) {
         if (!card.coverUrl && meta.cover) card.coverUrl = meta.cover;
         if (!card.repo && meta.repo) card.repo = meta.repo;
+        const localVer = installedVersionById.get(baseId);
+        if (localVer && isNewerVersion(meta.version, localVer)) {
+          card.updateManifest = meta;
+        }
       }
     }
     return cards;
@@ -447,10 +492,88 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
     [allCards],
   );
 
+  const updatableCards = useMemo(
+    () => allCards.filter((c) => c.installed && !c.id.startsWith("store-view:") && Boolean(c.updateManifest)),
+    [allCards],
+  );
+
+  const installFromManifest = useCallback(
+    async (manifest: PluginManifestV1, cardKey: string, isUpdate: boolean): Promise<boolean> => {
+      const remoteUrl = resolvePlatformDownloadUrl(manifest);
+      setInstallingId(cardKey);
+      try {
+        if (manifest.kind === "slot") {
+          setUninstalledIds((prev) => {
+            const next = prev.filter((id) => id !== manifest.id);
+            try {
+              window.localStorage.setItem(
+                "bitaria.plugins.uninstalled_builtin.v1",
+                JSON.stringify(next),
+              );
+            } catch {
+              void 0;
+            }
+            return next;
+          });
+          onNotice(`${isUpdate ? "已更新" : "已安装"}界面插件「${manifest.name}」`);
+          return true;
+        }
+        if (manifest.kind === "provider" && manifest.providerId && remoteUrl) {
+          await bitariaApi.installProviderPackageFromUrl(manifest.providerId, remoteUrl);
+          refreshExternalPlugins();
+          window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+          onNotice(
+            `${isUpdate ? "已更新" : "已在线安装"}声源「${manifest.name}」至 v${manifest.version}`,
+          );
+          return true;
+        }
+        if (manifest.kind === "theme" && remoteUrl) {
+          const res = await mgr.installDiskSkinFromUrl(remoteUrl);
+          onNotice(res.message);
+          return true;
+        }
+        const res = mgr.importThemeManifestJson(JSON.stringify(manifest));
+        onNotice(res.message);
+        return true;
+      } catch (err) {
+        onNotice(`${isUpdate ? "更新" : "安装"}「${manifest.name}」失败：${String(err)}`);
+        return false;
+      } finally {
+        setInstallingId(null);
+      }
+    },
+    [mgr, onNotice, refreshExternalPlugins],
+  );
+
+  const handleUpdateAll = useCallback(async () => {
+    if (updatingAll || updatableCards.length === 0) return;
+    setUpdatingAll(true);
+    let okCount = 0;
+    let failCount = 0;
+    try {
+      for (const card of updatableCards) {
+        if (!card.updateManifest) continue;
+        const ok = await installFromManifest(card.updateManifest, card.id, true);
+        if (ok) okCount += 1;
+        else failCount += 1;
+      }
+      if (failCount === 0) {
+        onNotice(`已全部更新 ${okCount} 个插件`);
+      } else {
+        onNotice(`更新完成：成功 ${okCount} 个，失败 ${failCount} 个`);
+      }
+    } finally {
+      setUpdatingAll(false);
+    }
+  }, [installFromManifest, onNotice, updatableCards, updatingAll]);
+
   const visibleCards = useMemo(() => {
     const kw = query.trim().toLowerCase();
     return allCards.filter((c) => {
       if (scope === "installed" && (!c.installed || c.id.startsWith("store-view:"))) return false;
+      if (scope === "updates" && (!c.installed || c.id.startsWith("store-view:") || !c.updateManifest)) {
+        return false;
+      }
       if (scope === "store" && !c.storeManifest) return false;
       if (scope === "all" && c.id.startsWith("store-view:")) return false;
       if (level !== "ALL" && c.level !== level) return false;
@@ -627,6 +750,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
               ["all", "全部"],
               ["installed", `已安装 (${installedCount})`],
               ["store", "发现"],
+              ["updates", `可更新 (${updatableCards.length})`],
             ] as const
           ).map(([val, lbl]) => (
             <button
@@ -636,7 +760,9 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
               className={`ba-btn rounded-full px-3.5 py-1.5 transition ${
                 scope === val
                   ? "ba-accent-solid font-medium shadow-sm"
-                  : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+                  : val === "updates" && updatableCards.length > 0
+                    ? "text-sky-300 hover:bg-white/[0.06] hover:text-sky-200"
+                    : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
               }`}
             >
               {lbl}
@@ -711,31 +837,50 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         </div>
       </div>
 
-      <div className="inline-flex gap-1 rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.07]">
-        {(
-          [
-            ["ALL", "全部分级"],
-            ["L1", "L1 界面"],
-            ["L2", "L2 功能"],
-            ["L3", "L3 音源"],
-          ] as const
-        ).map(([val, lbl]) => (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex gap-1 rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.07]">
+          {(
+            [
+              ["ALL", "全部分级"],
+              ["L1", "L1 界面"],
+              ["L2", "L2 功能"],
+              ["L3", "L3 音源"],
+            ] as const
+          ).map(([val, lbl]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setLevel(val)}
+              className={`ba-btn cursor-pointer rounded-full px-3 py-1 transition ${
+                level === val
+                  ? "ba-accent-solid font-semibold shadow-sm"
+                  : "text-zinc-400 hover:text-zinc-100"
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        {scope === "updates" && updatableCards.length > 0 && (
           <button
-            key={val}
             type="button"
-            onClick={() => setLevel(val)}
-            className={`ba-btn cursor-pointer rounded-full px-3 py-1 transition ${
-              level === val
-                ? "ba-accent-solid font-semibold shadow-sm"
-                : "text-zinc-400 hover:text-zinc-100"
-            }`}
+            disabled={updatingAll || installingId !== null}
+            onClick={() => void handleUpdateAll()}
+            className={
+              "ba-btn flex cursor-pointer items-center gap-1.5 rounded-full bg-sky-600 px-3.5 py-1.5 " +
+              "text-xs font-medium text-white shadow-sm hover:bg-sky-500 disabled:opacity-50"
+            }
           >
-            {lbl}
+            <ArrowUpCircle className="h-3.5 w-3.5" />
+            <span>{updatingAll ? "正在全部更新..." : `全部更新 (${updatableCards.length})`}</span>
           </button>
-        ))}
+        )}
       </div>
 
-      {(level === "ALL" || level === "L1") && scope !== "store" && <AccentColorRow />}
+      {(level === "ALL" || level === "L1") && scope !== "store" && scope !== "updates" && (
+        <AccentColorRow />
+      )}
 
       {reloadPrompt !== null && (
         <div
@@ -931,7 +1076,7 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                   )}
 
                   <div className="flex items-center gap-1.5">
-                    {card.installed && card.id.startsWith("store-view:") && (
+                    {card.installed && card.id.startsWith("store-view:") && !card.updateManifest && (
                       <span
                         className={
                           "rounded-full bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-zinc-400"
@@ -940,73 +1085,117 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                         已安装
                       </span>
                     )}
-                    {card.installed && !card.id.startsWith("store-view:") && (
+                    {card.installed && card.updateManifest && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (card.cardKind === "external-feature") {
-                            mgr.toggleFeaturePlugin(card.id, false);
-                            void bitariaApi
-                              .uninstallFeaturePackage(card.id)
-                              .then((nextList) => {
-                                setDiskFeatures(nextList);
-                                onNotice(`已卸载插件「${card.name}」`);
-                              })
-                              .catch((err) => onNotice(`卸载插件失败：${String(err)}`));
-                          } else if (card.cardKind === "skin") {
-                            mgr.removeCustomTheme(card.id);
-                            void mgr
-                              .uninstallDiskSkinPackage(card.id)
-                              .then(() => onNotice(`已卸载皮肤「${card.name}」`))
-                              .catch(() => onNotice(`已卸载皮肤「${card.name}」`));
-                          } else if (
-                            card.cardKind === "external-provider" ||
-                            card.id === "official.provider-netease" ||
-                            card.id === "official.provider-qqmusic"
-                          ) {
-                            const pid =
-                              card.providerId ??
-                              (card.id === "official.provider-netease" ? "netease" : "qqmusic");
-                            mgr.toggleFeaturePlugin(card.id, false);
-                            void bitariaApi
-                              .uninstallProviderPackage(pid)
-                              .then((nextProviders) => {
-                                setDynamicProviders(nextProviders);
-                                window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
-                                onNotice(`已卸载声源插件「${card.name}」`);
-                              })
-                              .catch((err) => onNotice(`卸载声源失败：${String(err)}`));
-                          } else {
-                            if (card.cardKind === "layout" && card.active) {
-                              mgr.setActiveLayout(DEFAULT_MAIN_SHELL_ID);
-                            } else if (card.cardKind === "slot" && card.active) {
-                              mgr.setActiveSlotPlugin("nowPlaying", "builtin.vinyl-editorial");
-                            } else if (card.level === "L2" || card.level === "L3") {
-                              mgr.toggleFeaturePlugin(card.id, false);
-                            }
-                            setUninstalledIds((prev) => {
-                              const next = prev.includes(card.id) ? prev : [...prev, card.id];
-                              try {
-                                window.localStorage.setItem(
-                                  "bitaria.plugins.uninstalled_builtin.v1",
-                                  JSON.stringify(next),
-                                );
-                              } catch {
-                                void 0;
-                              }
-                              return next;
-                            });
-                            onNotice(`已卸载插件「${card.name}」`);
-                          }
-                        }}
+                        disabled={installingId === card.id || updatingAll}
+                        onClick={() => void installFromManifest(card.updateManifest!, card.id, true)}
                         className={
-                          "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-rose-500/15 px-3 py-1.5 " +
-                          "text-xs text-rose-300 hover:bg-rose-500/25"
+                          "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-sky-600 px-3 py-1.5 " +
+                          "text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
                         }
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>卸载</span>
+                        <ArrowUpCircle className="h-3.5 w-3.5" />
+                        <span>
+                          {installingId === card.id
+                            ? "更新中..."
+                            : `更新 v${card.updateManifest.version}`}
+                        </span>
                       </button>
+                    )}
+                    {card.installed && !card.id.startsWith("store-view:") && (
+                      confirmUninstallId === card.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmUninstallId(null);
+                              if (card.cardKind === "external-feature") {
+                                mgr.toggleFeaturePlugin(card.id, false);
+                                void bitariaApi
+                                  .uninstallFeaturePackage(card.id)
+                                  .then((nextList) => {
+                                    setDiskFeatures(nextList);
+                                    onNotice(`已卸载插件「${card.name}」`);
+                                  })
+                                  .catch((err) => onNotice(`卸载插件失败：${String(err)}`));
+                              } else if (card.cardKind === "skin") {
+                                mgr.removeCustomTheme(card.id);
+                                void mgr
+                                  .uninstallDiskSkinPackage(card.id)
+                                  .then(() => onNotice(`已卸载皮肤「${card.name}」`))
+                                  .catch(() => onNotice(`已卸载皮肤「${card.name}」`));
+                              } else if (
+                                card.cardKind === "external-provider" ||
+                                card.id === "official.provider-netease" ||
+                                card.id === "official.provider-qqmusic"
+                              ) {
+                                const pid =
+                                  card.providerId ??
+                                  (card.id === "official.provider-netease" ? "netease" : "qqmusic");
+                                mgr.toggleFeaturePlugin(card.id, false);
+                                void bitariaApi
+                                  .uninstallProviderPackage(pid)
+                                  .then((nextProviders) => {
+                                    setDynamicProviders(nextProviders);
+                                    window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
+                                    onNotice(`已卸载声源插件「${card.name}」`);
+                                  })
+                                  .catch((err) => onNotice(`卸载声源失败：${String(err)}`));
+                              } else {
+                                if (card.cardKind === "layout" && card.active) {
+                                  mgr.setActiveLayout(DEFAULT_MAIN_SHELL_ID);
+                                } else if (card.cardKind === "slot" && card.active) {
+                                  mgr.setActiveSlotPlugin("nowPlaying", "builtin.vinyl-editorial");
+                                } else if (card.level === "L2" || card.level === "L3") {
+                                  mgr.toggleFeaturePlugin(card.id, false);
+                                }
+                                setUninstalledIds((prev) => {
+                                  const next = prev.includes(card.id) ? prev : [...prev, card.id];
+                                  try {
+                                    window.localStorage.setItem(
+                                      "bitaria.plugins.uninstalled_builtin.v1",
+                                      JSON.stringify(next),
+                                    );
+                                  } catch {
+                                    void 0;
+                                  }
+                                  return next;
+                                });
+                                onNotice(`已卸载插件「${card.name}」`);
+                              }
+                            }}
+                            className={
+                              "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-rose-600 px-3 py-1.5 " +
+                              "text-xs font-medium text-white hover:bg-rose-500"
+                            }
+                          >
+                            <span>确认卸载</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmUninstallId(null)}
+                            className={
+                              "ba-btn cursor-pointer rounded-full bg-white/[0.08] px-2.5 py-1.5 " +
+                              "text-xs text-zinc-300 hover:bg-white/[0.16]"
+                            }
+                          >
+                            取消
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmUninstallId(card.id)}
+                          className={
+                            "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-rose-500/15 px-3 py-1.5 " +
+                            "text-xs text-rose-300 hover:bg-rose-500/25"
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>卸载</span>
+                        </button>
+                      )
                     )}
                     {card.installed && card.hasConfig && (
                       <button
@@ -1024,45 +1213,8 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
                     {!card.installed && card.storeManifest && (
                       <button
                         type="button"
-                        disabled={installingId === card.id}
-                        onClick={() => {
-                          const manifest = card.storeManifest!;
-                          const remoteUrl = resolvePlatformDownloadUrl(manifest);
-                          if (manifest.kind === "slot") {
-                            setUninstalledIds((prev) => {
-                              const next = prev.filter((id) => id !== manifest.id);
-                              try {
-                                window.localStorage.setItem(
-                                  "bitaria.plugins.uninstalled_builtin.v1",
-                                  JSON.stringify(next),
-                                );
-                              } catch {
-                                void 0;
-                              }
-                              return next;
-                            });
-                            onNotice(`已安装界面插件「${manifest.name}」`);
-                          } else if (manifest.kind === "provider" && manifest.providerId && remoteUrl) {
-                            setInstallingId(card.id);
-                            void bitariaApi
-                              .installProviderPackageFromUrl(manifest.providerId, remoteUrl)
-                              .then(() => {
-                                window.dispatchEvent(new CustomEvent("bitaria:providers-changed"));
-                                onNotice(`已在线下载并安装声源「${manifest.name}」`);
-                              })
-                              .catch((err) => onNotice(`在线安装声源失败：${String(err)}`))
-                              .finally(() => setInstallingId(null));
-                          } else if (manifest.kind === "theme" && remoteUrl) {
-                            setInstallingId(card.id);
-                            void mgr
-                              .installDiskSkinFromUrl(remoteUrl)
-                              .then((res) => onNotice(res.message))
-                              .finally(() => setInstallingId(null));
-                          } else {
-                            const res = mgr.importThemeManifestJson(JSON.stringify(manifest));
-                            onNotice(res.message);
-                          }
-                        }}
+                        disabled={installingId === card.id || updatingAll}
+                        onClick={() => void installFromManifest(card.storeManifest!, card.id, false)}
                         className={
                           "ba-btn flex cursor-pointer items-center gap-1 rounded-full bg-sky-600 px-3.5 py-1.5 " +
                           "text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"

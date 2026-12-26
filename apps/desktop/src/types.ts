@@ -479,6 +479,7 @@ export interface InstalledSkinPackage {
 export interface AudioProviderStatus {
   provider_id: string;
   display_name: string;
+  version?: string | null;
   enabled: boolean;
   installed?: boolean;
   package_path?: string | null;

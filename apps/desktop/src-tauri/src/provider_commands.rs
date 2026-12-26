@@ -23,6 +23,7 @@ use crate::AppState;
 pub struct AudioProviderStatus {
     pub provider_id: String,
     pub display_name: String,
+    pub version: Option<String>,
     pub enabled: bool,
     pub installed: bool,
     pub package_path: Option<String>,
@@ -63,10 +64,21 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
     let qq_path = resolve_installed_qq_provider_script();
     let qq_installed = qq_path.is_some();
 
+    let discovered = discover_provider_packages();
+    let netease_version = discovered
+        .iter()
+        .find(|d| d.provider_id == NETEASE_PROVIDER_ID)
+        .map(|d| d.version.clone());
+    let qq_version = discovered
+        .iter()
+        .find(|d| d.provider_id == QQ_MUSIC_PROVIDER_ID)
+        .map(|d| d.version.clone());
+
     let mut list = vec![
         AudioProviderStatus {
             provider_id: NETEASE_PROVIDER_ID.to_string(),
             display_name: "网易云音乐".to_string(),
+            version: netease_version,
             enabled: netease_enabled,
             installed: netease_installed,
             package_path: netease_path.map(|p| p.to_string_lossy().into_owned()),
@@ -89,6 +101,7 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
         AudioProviderStatus {
             provider_id: QQ_MUSIC_PROVIDER_ID.to_string(),
             display_name: "QQ 音乐".to_string(),
+            version: qq_version,
             enabled: qq_enabled,
             installed: qq_installed,
             package_path: qq_path.map(|p| p.to_string_lossy().into_owned()),
@@ -103,7 +116,7 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
             },
         },
     ];
-    for disc in discover_provider_packages() {
+    for disc in discovered {
         if disc.provider_id == NETEASE_PROVIDER_ID || disc.provider_id == QQ_MUSIC_PROVIDER_ID {
             continue;
         }
@@ -118,6 +131,7 @@ fn build_provider_status_list(core: &BitAriaCore) -> Vec<AudioProviderStatus> {
         list.push(AudioProviderStatus {
             provider_id: pid.clone(),
             display_name: disc.display_name,
+            version: Some(disc.version),
             enabled,
             installed: true,
             package_path: Some(disc.entry_path.to_string_lossy().into_owned()),
