@@ -70,7 +70,13 @@ export function TonearmSvg({
         </linearGradient>
       </defs>
 
-      <g className="drop-shadow-[0_10px_18px_rgba(0,0,0,0.45)]">
+      <g
+        className={
+          light
+            ? "drop-shadow-[0_4px_8px_rgba(0,0,0,0.14)]"
+            : "drop-shadow-[0_8px_14px_rgba(0,0,0,0.34)]"
+        }
+      >
         <circle cx="92" cy="54" r="27" fill={`url(#${baseGrad})`} stroke={`url(#${ringGrad})`} strokeWidth="1.6" />
         <circle
           cx="92"
@@ -99,7 +105,9 @@ export function TonearmSvg({
           transform: `rotate(${angleDeg.toFixed(2)}deg)`,
         }}
         className={
-          "drop-shadow-[0_12px_18px_rgba(0,0,0,0.52)] " +
+          (light
+            ? "drop-shadow-[0_5px_10px_rgba(0,0,0,0.15)] "
+            : "drop-shadow-[0_8px_14px_rgba(0,0,0,0.36)] ") +
           "transition-transform duration-700 [transition-timing-function:var(--ba-ease-s)]"
         }
       >

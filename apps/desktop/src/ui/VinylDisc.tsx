@@ -14,6 +14,7 @@ interface VinylDiscProps {
   showSpindleHole?: boolean;
   overrideStyle?: VinylColorStyle;
   overrideIntensity?: number;
+  light?: boolean;
 }
 
 const TRACK_GAP_RADII = new Set([61, 74, 86]);
@@ -41,6 +42,7 @@ export function VinylDisc({
   showSpindleHole = true,
   overrideStyle,
   overrideIntensity,
+  light = false,
 }: VinylDiscProps) {
   const lyricSettings = useLyricSettings();
   const vinylStyle = overrideStyle ?? lyricSettings.vinylStyle;
@@ -67,8 +69,12 @@ export function VinylDisc({
   return (
     <div
       className={
-        `relative rounded-full bg-white/[0.03] p-[5px] shadow-[0_26px_68px_rgba(0,0,0,0.86)] ` +
-        `ring-1 ${isColored ? "ring-white/30" : "ring-white/[0.08]"} ${sizePx ? "" : sizeClassName}`
+        "relative rounded-full bg-white/[0.03] p-[5px] " +
+        (light
+          ? "shadow-[0_12px_28px_rgba(0,0,0,0.16)] "
+          : "shadow-[0_18px_40px_rgba(0,0,0,0.45)] ") +
+        `ring-1 ${isColored ? "ring-white/30" : light ? "ring-black/10" : "ring-white/[0.08]"} ` +
+        `${sizePx ? "" : sizeClassName}`
       }
       style={dimensionStyle}
     >

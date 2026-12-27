@@ -291,15 +291,18 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   spinning={isPlaying && discAnim === "idle"}
                   sizeClassName="h-[284px] w-[284px]"
                   labelPct="36%"
+                  light={isLight}
                 />
               </div>
 
               <div
                 className={
-                  "relative z-10 h-[304px] w-[304px] overflow-hidden rounded-xl " +
-                "bg-stone-900 shadow-[0_32px_80px_rgba(0,0,0,0.8)] ring-1 ring-white/12"
-              }
-            >
+                  "relative z-10 h-[304px] w-[304px] overflow-hidden rounded-xl bg-stone-900 " +
+                  (isLight
+                    ? "shadow-[0_14px_32px_rgba(0,0,0,0.16)] ring-1 ring-black/8"
+                    : "shadow-[0_20px_48px_rgba(0,0,0,0.48)] ring-1 ring-white/12")
+                }
+              >
               {coverUrl ? (
                 <img src={coverUrl} alt={title} className="h-full w-full object-cover" />
               ) : (

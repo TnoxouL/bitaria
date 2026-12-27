@@ -259,9 +259,9 @@ export function TactileLikeButton({
         {redCountDesc !== "" && (
           <span
             className={
-              "pointer-events-none absolute -top-[3px] left-[58%] whitespace-nowrap " +
+              "pointer-events-none absolute -top-[2px] left-[56%] whitespace-nowrap " +
               "text-[9px] font-semibold leading-none tabular-nums " +
-              "drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] " +
+              (isLight ? "" : "drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] ") +
               (isLiked ? "text-[#ff5c6c]" : isLight ? "text-zinc-500" : "text-zinc-300")
             }
           >
