@@ -868,3 +868,19 @@ html[data-ba-tray-menu="true"] #root {
   background-color: transparent !important;
   overflow: hidden !important;
 }
+
+@keyframes ba-title-marquee {
+  0%, 18% {
+    transform: translateX(0);
+  }
+  72%, 88% {
+    transform: translateX(var(--ba-marquee-shift, -40px));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.ba-title-marquee {
+  animation: ba-title-marquee 9s ease-in-out infinite;
+}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Disc3,
   HeartPulse,
@@ -61,6 +61,9 @@ export function RightStagePanel({
 }: RightStagePanelProps) {
   const [showTranslation, setShowTranslation] = useState(true);
   const [showRomanization, setShowRomanization] = useState(false);
+  const titleWrapRef = useRef<HTMLDivElement | null>(null);
+  const titleMeasureRef = useRef<HTMLSpanElement | null>(null);
+  const [titleOverflowPx, setTitleOverflowPx] = useState(0);
   const { activeTheme } = usePluginManager();
   const { anyCapability } = useProviderCapabilities();
   const isLight = activeTheme.colorScheme === "light";
@@ -84,6 +87,23 @@ export function RightStagePanel({
   const durationMs = progress.duration_ms ?? providerTrack?.duration_ms ?? localEntry?.duration_ms ?? 0;
   const isPlaying = progress.phase.state === "playing";
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
+
+  useEffect(() => {
+    const check = () => {
+      const wrap = titleWrapRef.current;
+      const inner = titleMeasureRef.current;
+      if (!wrap || !inner) {
+        setTitleOverflowPx(0);
+        return;
+      }
+      const diff = inner.scrollWidth - wrap.clientWidth;
+      setTitleOverflowPx(diff > 4 ? Math.ceil(diff) : 0);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    if (titleWrapRef.current) ro.observe(titleWrapRef.current);
+    return () => ro.disconnect();
+  }, [title]);
 
   return (
     <aside
@@ -122,17 +142,32 @@ export function RightStagePanel({
           </button>
 
           <div className="min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={actions.openNowPlaying}
-              className={
-                "block w-full cursor-pointer truncate text-left text-[15px] " +
-                "font-semibold text-white hover:underline"
-              }
-            >
-              {title}
-            </button>
-            <div className="mt-0.5 text-xs text-zinc-400">
+            <div ref={titleWrapRef} className="w-full overflow-hidden">
+              <button
+                type="button"
+                onClick={actions.openNowPlaying}
+                className={
+                  "block w-full cursor-pointer whitespace-nowrap text-left text-[15px] " +
+                  "font-semibold text-white hover:underline"
+                }
+              >
+                <span
+                  ref={titleMeasureRef}
+                  style={
+                    titleOverflowPx > 0
+                      ? ({
+                          "--ba-marquee-shift": `-${titleOverflowPx + 16}px`,
+                          animationDuration: `${Math.max(6, Math.round((titleOverflowPx + 40) / 22))}s`,
+                        } as React.CSSProperties)
+                      : undefined
+                  }
+                  className={titleOverflowPx > 0 ? "ba-title-marquee inline-block" : "inline-block"}
+                >
+                  {title}
+                </span>
+              </button>
+            </div>
+            <div className="mt-0.5 truncate text-xs text-zinc-400">
               {providerTrack ? (
                 <ArtistTextLink
                   artists={providerTrack.artists}
@@ -149,8 +184,13 @@ export function RightStagePanel({
 
         <div
           className={
-            "flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-300 " +
-            "group-hover/stage:opacity-100 focus-within:opacity-100"
+            "pointer-events-none absolute right-0 top-1/2 z-20 flex -translate-y-1/2 items-center gap-1 " +
+            "rounded-full px-1.5 py-1 opacity-0 backdrop-blur-md transition-opacity duration-200 " +
+            "group-hover/stage:pointer-events-auto group-hover/stage:opacity-100 " +
+            "focus-within:pointer-events-auto focus-within:opacity-100 " +
+            (isLight
+              ? "bg-white/85 shadow-sm ring-1 ring-black/[0.06]"
+              : "bg-zinc-900/85 ring-1 ring-white/10")
           }
         >
           <LyricDualTogglePill
@@ -185,7 +225,7 @@ export function RightStagePanel({
         </div>
       </div>
 
-      <div className="relative z-10 my-3 min-h-0 flex-1 border-y border-white/[0.06]">
+      <div className="relative z-10 mt-3 min-h-0 flex-1 border-t border-white/[0.06]">
         <AmllLyricsView
           lyric={lyric}
           positionMs={progress.position_ms}
@@ -198,10 +238,14 @@ export function RightStagePanel({
         />
       </div>
 
-      <div className="group/controls relative z-30 shrink-0 space-y-2.5 pt-0.5">
+      <div className="group/controls relative z-30 shrink-0 space-y-2 pt-2">
         <div
           className={
-            "flex items-center justify-between gap-2 transition-all duration-300 " +
+            "absolute -top-8 inset-x-0 flex items-center justify-between gap-2 rounded-full " +
+            "px-2 py-1 backdrop-blur-md transition-all duration-200 " +
+            (isLight
+              ? "bg-white/85 shadow-sm ring-1 ring-black/[0.06] "
+              : "bg-zinc-900/85 ring-1 ring-white/10 ") +
             "pointer-events-none translate-y-1 opacity-0 " +
             "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
             "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
