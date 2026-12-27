@@ -125,7 +125,7 @@ export function GlobalContextMenu() {
       className={
         "fixed z-[999] max-h-[calc(100vh-20px)] w-[228px] overflow-y-auto rounded-2xl " +
         "border border-white/12 bg-[var(--ba-bg-elevated)]/96 p-1.5 text-xs " +
-        "text-[var(--ba-text-primary)] shadow-2xl backdrop-blur-2xl"
+        "text-[var(--ba-text-primary)] shadow-[0_10px_28px_rgba(15,23,42,0.16)] backdrop-blur-2xl"
       }
     >
       {menu.title && (

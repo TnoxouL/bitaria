@@ -86,7 +86,8 @@ export function TrackInsightPopover({ track }: TrackInsightPopoverProps) {
         <div
           className={
             "absolute bottom-full right-0 z-50 mb-2 w-72 rounded-2xl border border-white/12 " +
-            "bg-zinc-950/95 p-3.5 text-xs text-zinc-200 shadow-2xl shadow-black/80 backdrop-blur-2xl"
+            "bg-zinc-950/95 p-3.5 text-xs text-zinc-200 shadow-[0_10px_28px_rgba(15,23,42,0.14)] " +
+            "backdrop-blur-2xl"
           }
         >
           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-zinc-100">

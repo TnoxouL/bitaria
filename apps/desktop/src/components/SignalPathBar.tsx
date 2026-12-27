@@ -490,7 +490,7 @@ export function SignalPathBar({
               className={
                 "absolute left-1/2 top-full z-50 mt-2 w-[360px] max-w-[90vw] -translate-x-1/2 " +
                 "rounded-2xl border border-white/12 bg-zinc-950/96 p-3.5 text-xs " +
-                "text-zinc-200 shadow-2xl shadow-black/80 backdrop-blur-2xl"
+                "text-zinc-200 shadow-[0_10px_28px_rgba(15,23,42,0.14)] backdrop-blur-2xl"
               }
             >
               {trimmed !== "" && (
