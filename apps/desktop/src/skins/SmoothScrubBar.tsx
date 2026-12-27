@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useChorusSegments, type ChorusSegment } from "../hooks/useTrackChorus";
 import { formatDurationMs } from "../utils/format";
 
 interface SmoothScrubBarProps {
@@ -7,6 +8,7 @@ interface SmoothScrubBarProps {
   bufferedPct?: number;
   isLoading?: boolean;
   accent?: "theme" | "amber" | "white";
+  chorusSegments?: ChorusSegment[];
   onSeek: (ms: number) => void;
 }
 
@@ -16,8 +18,11 @@ export function SmoothScrubBar({
   bufferedPct = 0,
   isLoading = false,
   accent = "theme",
+  chorusSegments,
   onSeek,
 }: SmoothScrubBarProps) {
+  const ctxChorus = useChorusSegments();
+  const activeChorus = chorusSegments ?? ctxChorus;
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [draggingMs, setDraggingMs] = useState<number | null>(null);
   const [pendingSeekMs, setPendingSeekMs] = useState<number | null>(null);
@@ -144,6 +149,20 @@ export function SmoothScrubBar({
             />
           )}
 
+          {safeDuration > 0 &&
+            activeChorus.map((seg, idx) => {
+              const leftPct = Math.min(99, Math.max(0, (seg.start_ms / safeDuration) * 100));
+              const endPct = Math.min(100, Math.max(leftPct, (seg.end_ms / safeDuration) * 100));
+              const widthPct = Math.max(1, endPct - leftPct);
+              return (
+                <div
+                  key={`chorus-range-${idx}-${seg.start_ms}`}
+                  className="pointer-events-none absolute inset-y-0 rounded-full bg-amber-300/35"
+                  style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                />
+              );
+            })}
+
           <div
             className={`absolute inset-y-0 left-0 overflow-hidden rounded-full ${fillClass} ${
               draggingMs === null && pendingSeekMs === null
@@ -155,6 +174,45 @@ export function SmoothScrubBar({
             {seekingOrLoading && <div className="ba-scrub-shimmer absolute inset-0" />}
           </div>
         </div>
+
+        {safeDuration > 0 &&
+          activeChorus.map((seg, idx) => {
+            const leftPct = Math.min(98.5, Math.max(1.5, (seg.start_ms / safeDuration) * 100));
+            return (
+              <button
+                key={`chorus-dot-${idx}-${seg.start_ms}`}
+                type="button"
+                title={`副歌高潮 ${formatDurationMs(seg.start_ms)} · 点击直达`}
+                aria-label={`跳转到副歌高潮 ${formatDurationMs(seg.start_ms)}`}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDraggingMs(null);
+                  setPendingSeekMs(seg.start_ms);
+                  if (pendingTimerRef.current !== null) {
+                    window.clearTimeout(pendingTimerRef.current);
+                  }
+                  pendingTimerRef.current = window.setTimeout(() => {
+                    setPendingSeekMs(null);
+                    pendingTimerRef.current = null;
+                  }, 3500);
+                  onSeek(seg.start_ms);
+                }}
+                style={{ left: `${leftPct}%` }}
+                className={
+                  "absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 " +
+                  "rounded-full bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.85)] " +
+                  "ring-2 ring-zinc-950/70 transition-transform duration-200 " +
+                  "hover:scale-150 hover:bg-amber-200"
+                }
+              />
+            );
+          })}
 
         <span
           style={{ left: `${pct}%` }}

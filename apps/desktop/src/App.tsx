@@ -8,6 +8,7 @@ import { ToastStack, pushToast } from "./ui/ToastStack";
 import { FirstRunPluginWizard } from "./ui/FirstRunPluginWizard";
 import { ListenTogetherPanel } from "./components/ListenTogetherPanel";
 import { useListenTogetherSession } from "./hooks/useListenTogetherSession";
+import { ChorusProvider } from "./hooks/useTrackChorus";
 import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
 import { LocalLibraryView } from "./components/LocalLibraryView";
 import { PlaylistModal, type PlaylistModalState } from "./components/PlaylistModal";
@@ -1147,6 +1148,7 @@ export function App() {
       builtinSlotPlugins={BUILTIN_SLOT_PLUGINS}
       defaultSlotIds={DEFAULT_SLOT_IDS}
     >
+      <ChorusProvider currentItem={progress.current_item}>
       <div className="relative h-screen overflow-hidden bg-[var(--ba-bg-base)] text-[var(--ba-text-primary)]">
         <PluginSlot
           slot="mainShell"
@@ -1203,6 +1205,7 @@ export function App() {
         <FirstRunPluginWizard onNotice={setStatusMessage} />
         <ToastStack />
       </div>
+      </ChorusProvider>
     </BitAriaPluginProvider>
   );
 }

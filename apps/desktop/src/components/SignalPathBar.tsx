@@ -99,8 +99,80 @@ export function SignalPathBar({
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [history, setHistory] = useState<string[]>(loadSearchHistory);
   const [guessList, setGuessList] = useState<string[]>(HOT_SUGGESTIONS);
+  const [liveSuggests, setLiveSuggests] = useState<Array<{ label: string; kind: string; query: string }>>([]);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (
+      bitariaApi.providerInvokeExtension("netease", "catalog.search_hot", {}) as Promise<{
+        items?: Array<{ keyword?: string }>;
+      }>
+    )
+      .then((res) => {
+        if (cancelled || !Array.isArray(res?.items) || res.items.length === 0) return;
+        const words = res.items
+          .map((item) => item?.keyword?.trim() ?? "")
+          .filter((w) => w.length > 0)
+          .slice(0, 12);
+        if (words.length > 0) setGuessList(words);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const q = searchKeywords.trim();
+    if (!suggestOpen || q.length < 1) {
+      setLiveSuggests([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (
+        bitariaApi.providerInvokeExtension("netease", "catalog.search_suggest", {
+          keyword: q,
+        }) as Promise<{
+          songs?: Array<{ title?: string; artists?: string[] }>;
+          artists?: Array<{ name?: string }>;
+          albums?: Array<{ name?: string }>;
+        }>
+      )
+        .then((res) => {
+          if (cancelled || !res) return;
+          const next: Array<{ label: string; kind: string; query: string }> = [];
+          for (const s of (res.songs ?? []).slice(0, 4)) {
+            const title = s?.title?.trim();
+            if (!title) continue;
+            const artist = s.artists?.[0]?.trim();
+            next.push({
+              label: artist ? `${title} - ${artist}` : title,
+              kind: "单曲",
+              query: artist ? `${title} ${artist}` : title,
+            });
+          }
+          for (const a of (res.artists ?? []).slice(0, 2)) {
+            const name = a?.name?.trim();
+            if (name) next.push({ label: name, kind: "歌手", query: name });
+          }
+          for (const al of (res.albums ?? []).slice(0, 2)) {
+            const name = al?.name?.trim();
+            if (name) next.push({ label: name, kind: "专辑", query: name });
+          }
+          setLiveSuggests(next);
+        })
+        .catch(() => {
+          if (!cancelled) setLiveSuggests([]);
+        });
+    }, 240);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchKeywords, suggestOpen]);
 
   useEffect(() => {
     if (!auth?.logged_in) return;
@@ -433,6 +505,27 @@ export function SignalPathBar({
                   <Search className="h-3.5 w-3.5 text-sky-400" />
                   <span className="truncate">回车搜索 “{trimmed}” 全部单曲、歌手、专辑与歌单</span>
                 </button>
+              )}
+
+              {trimmed !== "" && liveSuggests.length > 0 && (
+                <div className="mb-2.5 space-y-0.5">
+                  {liveSuggests.map((item) => (
+                    <button
+                      key={`${item.kind}:${item.label}`}
+                      type="button"
+                      onClick={() => commitSearch(item.query)}
+                      className={
+                        "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 " +
+                        "text-left text-zinc-200 hover:bg-white/[0.08] hover:text-white"
+                      }
+                    >
+                      <span className="truncate">{item.label}</span>
+                      <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-400">
+                        {item.kind}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               )}
 
               {history.length > 0 && (
