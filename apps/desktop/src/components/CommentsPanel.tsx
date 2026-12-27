@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AtSign,
   ChevronDown,
@@ -46,6 +46,14 @@ interface HotTopicItem {
   id: string;
   title: string;
   participate_count: number;
+  read_cnt?: string;
+}
+
+interface OfficialEmojiItem {
+  code: string;
+  name: string;
+  url: string;
+  vip?: boolean;
 }
 
 interface MentionUserHit {
@@ -109,7 +117,8 @@ export function CommentsPanel({
   const [loading, setLoading] = useState<boolean>(false);
   const [notes, setNotes] = useState<SongNoteItem[]>([]);
   const [notesLoading, setNotesLoading] = useState<boolean>(false);
-  const [topics, setTopics] = useState<string[]>([]);
+  const [topics, setTopics] = useState<HotTopicItem[]>([]);
+  const [officialEmojis, setOfficialEmojis] = useState<OfficialEmojiItem[]>([]);
   const [draft, setDraft] = useState<string>("");
   const [replyTo, setReplyTo] = useState<{ commentId: string; nickname: string } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -118,6 +127,9 @@ export function CommentsPanel({
   const [mentionOpen, setMentionOpen] = useState<boolean>(false);
   const [mentionQuery, setMentionQuery] = useState<string>("");
   const [mentionHits, setMentionHits] = useState<MentionUserHit[]>([]);
+  const [topicOpen, setTopicOpen] = useState<boolean>(false);
+  const [topicQuery, setTopicQuery] = useState<string>("");
+  const [topicSearchHits, setTopicSearchHits] = useState<HotTopicItem[]>([]);
   const [floorMap, setFloorMap] = useState<Record<string, CommentFloorPage>>({});
   const [expandedFloors, setExpandedFloors] = useState<Record<string, boolean>>({});
   const [loadingFloors, setLoadingFloors] = useState<Record<string, boolean>>({});
@@ -128,23 +140,70 @@ export function CommentsPanel({
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  const emojiMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const em of officialEmojis) {
+      map.set(em.code, em.url);
+    }
+    return map;
+  }, [officialEmojis]);
+
   useEffect(() => {
     let cancelled = false;
     void (
-      bitariaApi.providerInvokeExtension("netease", "catalog.hot_topics", { limit: 10 }) as Promise<{
+      bitariaApi.providerInvokeExtension("netease", "catalog.hot_topics", { limit: 20 }) as Promise<{
         topics?: HotTopicItem[];
       }>
     )
       .then((res) => {
         if (cancelled || !Array.isArray(res?.topics) || res.topics.length === 0) return;
-        const titles = res.topics.map((t) => t.title.trim()).filter(Boolean).slice(0, 8);
-        if (titles.length > 0) setTopics(titles);
+        const valid = res.topics.filter((t) => Boolean(t?.title?.trim()));
+        if (valid.length > 0) setTopics(valid);
+      })
+      .catch(() => {});
+    void (
+      bitariaApi.providerInvokeExtension("netease", "catalog.emojis", {}) as Promise<{
+        emojis?: OfficialEmojiItem[];
+      }>
+    )
+      .then((res) => {
+        if (cancelled || !Array.isArray(res?.emojis) || res.emojis.length === 0) return;
+        setOfficialEmojis(res.emojis);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const q = topicQuery.trim();
+    if (!topicOpen || q === "") {
+      setTopicSearchHits([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (
+        bitariaApi.providerInvokeExtension("netease", "catalog.search_topics", {
+          keyword: q,
+          limit: 15,
+        }) as Promise<{ topics?: HotTopicItem[] }>
+      )
+        .then((res) => {
+          if (!cancelled && Array.isArray(res?.topics)) {
+            setTopicSearchHits(res.topics);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setTopicSearchHits([]);
+        });
+    }, 240);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [topicOpen, topicQuery]);
 
   const loadComments = useCallback(
     async (
@@ -593,6 +652,7 @@ export function CommentsPanel({
                           item.content,
                           (nick) => onSearchMention?.(nick),
                           (topic) => insertIntoDraft(` #${topic}# `),
+                          emojiMap,
                         )}
                       </div>
 
@@ -662,6 +722,7 @@ export function CommentsPanel({
                                       reply.content,
                                       (nick) => onSearchMention?.(nick),
                                       (topic) => insertIntoDraft(` #${topic}# `),
+                                      emojiMap,
                                     )}
                                   </div>
                                   <div className="mt-1 text-[10px] text-zinc-500">
@@ -753,94 +814,36 @@ export function CommentsPanel({
         </div>
       )}
 
-      <div className="relative shrink-0 px-2 pb-1 pt-3">
+      <div className="shrink-0 px-2 pb-1 pt-2">
         {topics.length > 0 && (
           <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
-            <span className="shrink-0 text-zinc-500"># 话题</span>
-            {topics.map((topic) => (
+            <button
+              type="button"
+              onClick={() => {
+                setTopicOpen((v) => !v);
+                setEmojiOpen(false);
+                setMentionOpen(false);
+              }}
+              className={
+                "shrink-0 cursor-pointer rounded-full bg-white/[0.08] px-2.5 py-0.5 " +
+                "font-medium text-zinc-200 transition hover:bg-white/[0.14]"
+              }
+            >
+              # 话题 ›
+            </button>
+            {topics.slice(0, 8).map((topic) => (
               <button
-                key={topic}
+                key={topic.id || topic.title}
                 type="button"
-                onClick={() => insertIntoDraft(` #${topic}# `)}
+                onClick={() => insertIntoDraft(` #${topic.title}# `)}
                 className={
                   "shrink-0 cursor-pointer rounded-full bg-white/[0.06] px-2.5 py-0.5 " +
                   "text-zinc-300 transition hover:bg-white/[0.12] hover:text-white"
                 }
               >
-                # {topic}
+                # {topic.title}
               </button>
             ))}
-          </div>
-        )}
-
-        {emojiOpen && (
-          <div
-            className={
-              "absolute bottom-full right-16 z-40 mb-2 grid max-h-56 w-80 grid-cols-8 gap-1 " +
-              "overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/95 p-2.5 " +
-              "shadow-[0_10px_28px_rgba(15,23,42,0.16)] backdrop-blur-2xl"
-            }
-          >
-            {NCM_EMOJIS.map((em) => (
-              <button
-                key={em.code}
-                type="button"
-                title={em.code}
-                onClick={() => insertIntoDraft(em.code)}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg hover:bg-white/10"
-              >
-                <img
-                  src={getNcmEmojiUrl(em.id)}
-                  alt={em.code}
-                  referrerPolicy="no-referrer"
-                  className="h-5 w-5"
-                />
-              </button>
-            ))}
-          </div>
-        )}
-
-        {mentionOpen && (
-          <div
-            className={
-              "absolute bottom-full right-8 z-40 mb-2 w-64 rounded-2xl border border-white/10 " +
-              "bg-zinc-950/95 p-2.5 text-xs shadow-[0_10px_28px_rgba(15,23,42,0.16)] backdrop-blur-2xl"
-            }
-          >
-            <input
-              type="text"
-              autoFocus
-              value={mentionQuery}
-              onChange={(e) => setMentionQuery(e.target.value)}
-              placeholder="输入昵称 @ 提及用户..."
-              className="mb-2 w-full rounded-lg bg-white/[0.07] px-2.5 py-1.5 text-xs text-zinc-100 outline-none"
-            />
-            <div className="max-h-40 space-y-0.5 overflow-y-auto">
-              {mentionHits.length === 0 ? (
-                <div className="py-2 text-center text-[11px] text-zinc-500">
-                  {mentionQuery.trim() ? "未找到用户" : "输入关键词搜索用户"}
-                </div>
-              ) : (
-                mentionHits.map((u) => (
-                  <button
-                    key={u.user_id}
-                    type="button"
-                    onClick={() => {
-                      insertIntoDraft(`@${u.nickname} `);
-                      setMentionOpen(false);
-                      setMentionQuery("");
-                    }}
-                    className={
-                      "flex w-full cursor-pointer items-center gap-2 rounded-lg " +
-                      "px-2 py-1.5 text-left hover:bg-white/10"
-                    }
-                  >
-                    <CommentAvatar url={u.avatar_url} name={u.nickname} sizeClass="h-5 w-5" />
-                    <span className="truncate text-zinc-200">{u.nickname}</span>
-                  </button>
-                ))
-              )}
-            </div>
           </div>
         )}
 
@@ -862,79 +865,222 @@ export function CommentsPanel({
           </div>
         )}
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handlePostComment();
-          }}
-          className={
-            "flex items-center gap-1.5 rounded-full border border-white/[0.08] " +
-            "bg-white/[0.05] py-1 pl-4 pr-1.5 shadow-sm backdrop-blur-xl transition " +
-            "focus-within:border-white/20 focus-within:bg-white/[0.08]"
-          }
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            maxLength={140}
-            placeholder={replyTo ? `回复 @${replyTo.nickname}...` : "评论为舟，载Ta入星途..."}
-            className={
-              "min-w-0 flex-1 bg-transparent py-1.5 text-xs text-zinc-100 " +
-              "placeholder:text-zinc-500 outline-none"
-            }
-          />
-          <button
-            type="button"
-            onClick={() => {
-              setEmojiOpen((v) => !v);
-              setMentionOpen(false);
+        <div className="relative">
+          {emojiOpen && (
+            <div
+              className={
+                "absolute bottom-full right-14 z-40 mb-1.5 w-[340px] rounded-2xl border " +
+                "border-white/10 bg-zinc-950/95 p-3 shadow-[0_8px_24px_rgba(15,23,42,0.14)] backdrop-blur-2xl"
+              }
+            >
+              <div className="mb-2 text-[11px] font-medium text-zinc-400">小黄脸表情</div>
+              <div className="grid max-h-56 grid-cols-7 gap-1.5 overflow-y-auto pr-1">
+                {(officialEmojis.length > 0
+                  ? officialEmojis
+                  : NCM_EMOJIS.map((em) => ({
+                      code: em.code,
+                      name: em.code.slice(1, -1),
+                      url: getNcmEmojiUrl(em.id),
+                    }))
+                ).map((em) => (
+                  <button
+                    key={em.code}
+                    type="button"
+                    title={em.code}
+                    onClick={() => insertIntoDraft(em.code)}
+                    className={
+                      "flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl " +
+                      "transition hover:scale-110 hover:bg-white/10"
+                    }
+                  >
+                    <img
+                      src={em.url}
+                      alt={em.code}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="h-6 w-6 object-contain"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {mentionOpen && (
+            <div
+              className={
+                "absolute bottom-full right-8 z-40 mb-1.5 w-64 rounded-2xl border border-white/10 " +
+                "bg-zinc-950/95 p-2.5 text-xs shadow-[0_8px_24px_rgba(15,23,42,0.14)] backdrop-blur-2xl"
+              }
+            >
+              <input
+                type="text"
+                autoFocus
+                value={mentionQuery}
+                onChange={(e) => setMentionQuery(e.target.value)}
+                placeholder="输入昵称 @ 提及用户..."
+                className="mb-2 w-full rounded-lg bg-white/[0.07] px-2.5 py-1.5 text-xs text-zinc-100 outline-none"
+              />
+              <div className="max-h-44 space-y-0.5 overflow-y-auto">
+                {mentionHits.length === 0 ? (
+                  <div className="py-2 text-center text-[11px] text-zinc-500">
+                    {mentionQuery.trim() ? "未找到用户" : "输入关键词搜索用户"}
+                  </div>
+                ) : (
+                  mentionHits.map((u) => (
+                    <button
+                      key={u.user_id}
+                      type="button"
+                      onClick={() => {
+                        insertIntoDraft(`@${u.nickname} `);
+                        setMentionOpen(false);
+                        setMentionQuery("");
+                      }}
+                      className={
+                        "flex w-full cursor-pointer items-center gap-2 rounded-lg " +
+                        "px-2 py-1.5 text-left hover:bg-white/10"
+                      }
+                    >
+                      <CommentAvatar url={u.avatar_url} name={u.nickname} sizeClass="h-5 w-5" />
+                      <span className="truncate text-zinc-200">{u.nickname}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {topicOpen && (
+            <div
+              className={
+                "absolute bottom-full right-2 z-40 mb-1.5 w-80 rounded-2xl border border-white/10 " +
+                "bg-zinc-950/95 p-3 text-xs shadow-[0_8px_24px_rgba(15,23,42,0.14)] backdrop-blur-2xl"
+              }
+            >
+              <div className="mb-2 text-[11px] font-medium text-zinc-400">推荐话题</div>
+              <input
+                type="text"
+                autoFocus
+                value={topicQuery}
+                onChange={(e) => setTopicQuery(e.target.value)}
+                placeholder="输入话题关键词搜索..."
+                className="mb-2 w-full rounded-lg bg-white/[0.07] px-2.5 py-1.5 text-xs text-zinc-100 outline-none"
+              />
+              <div className="max-h-56 space-y-0.5 overflow-y-auto">
+                {(topicQuery.trim() ? topicSearchHits : topics).length === 0 ? (
+                  <div className="py-3 text-center text-[11px] text-zinc-500">
+                    {topicQuery.trim() ? "未找到相关话题" : "暂无推荐话题"}
+                  </div>
+                ) : (
+                  (topicQuery.trim() ? topicSearchHits : topics).map((tp) => (
+                    <button
+                      key={tp.id || tp.title}
+                      type="button"
+                      onClick={() => {
+                        insertIntoDraft(` #${tp.title}# `);
+                        setTopicOpen(false);
+                        setTopicQuery("");
+                      }}
+                      className={
+                        "flex w-full cursor-pointer items-center justify-between gap-2 " +
+                        "rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
+                      }
+                    >
+                      <span className="truncate font-medium text-zinc-100"># {tp.title}</span>
+                      {tp.read_cnt ? (
+                        <span className="shrink-0 text-[10px] text-zinc-500">{tp.read_cnt}</span>
+                      ) : tp.participate_count > 0 ? (
+                        <span className="shrink-0 text-[10px] text-zinc-500">
+                          {tp.participate_count}参与
+                        </span>
+                      ) : null}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handlePostComment();
             }}
-            title="插入网易云官方表情"
             className={
-              "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center " +
-              "rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+              "flex items-center gap-1.5 rounded-full border border-white/[0.08] " +
+              "bg-white/[0.05] py-1 pl-4 pr-1.5 shadow-sm backdrop-blur-xl transition " +
+              "focus-within:border-white/20 focus-within:bg-white/[0.08]"
             }
           >
-            <Smile className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMentionOpen((v) => !v);
-              setEmojiOpen(false);
-            }}
-            title="@ 提及用户"
-            className={
-              "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center " +
-              "rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
-            }
-          >
-            <AtSign className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => insertIntoDraft(" #话题# ")}
-            title="插入 #话题#"
-            className={
-              "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center " +
-              "rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
-            }
-          >
-            <Hash className="h-4 w-4" />
-          </button>
-          <button
-            type="submit"
-            disabled={posting || draft.trim() === ""}
-            className={
-              "ba-btn ba-accent-solid shrink-0 cursor-pointer rounded-full " +
-              "px-4 py-1.5 text-xs font-medium disabled:opacity-40"
-            }
-          >
-            {posting ? "发送中" : "发送"}
-          </button>
-        </form>
+            <input
+              ref={inputRef}
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              maxLength={140}
+              placeholder={replyTo ? `回复 @${replyTo.nickname}...` : "评论为舟，载Ta入星途..."}
+              className={
+                "min-w-0 flex-1 bg-transparent py-1.5 text-xs text-zinc-100 " +
+                "placeholder:text-zinc-500 outline-none"
+              }
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setEmojiOpen((v) => !v);
+                setMentionOpen(false);
+                setTopicOpen(false);
+              }}
+              title="小黄脸表情"
+              className={
+                "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center " +
+                "rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+              }
+            >
+              <Smile className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMentionOpen((v) => !v);
+                setEmojiOpen(false);
+                setTopicOpen(false);
+              }}
+              title="@ 提及用户"
+              className={
+                "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center " +
+                "rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+              }
+            >
+              <AtSign className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTopicOpen((v) => !v);
+                setEmojiOpen(false);
+                setMentionOpen(false);
+              }}
+              title="选择或搜索推荐话题"
+              className={
+                "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center " +
+                "rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+              }
+            >
+              <Hash className="h-4 w-4" />
+            </button>
+            <button
+              type="submit"
+              disabled={posting || draft.trim() === ""}
+              className={
+                "ba-btn ba-accent-solid shrink-0 cursor-pointer rounded-full " +
+                "px-4 py-1.5 text-xs font-medium disabled:opacity-40"
+              }
+            >
+              {posting ? "发送中" : "发送"}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

@@ -104,6 +104,7 @@ export function renderCommentRichText(
   text: string,
   onMentionClick?: (nickname: string) => void,
   onTopicClick?: (topic: string) => void,
+  dynamicEmojiMap?: ReadonlyMap<string, string>,
 ): ReactNode[] {
   const parts: ReactNode[] = [];
   let lastIndex = 0;
@@ -117,12 +118,14 @@ export function renderCommentRichText(
     }
     const token = match[0];
     if (token.startsWith("[") && token.endsWith("]")) {
+      const dynamicUrl = dynamicEmojiMap?.get(token);
       const def = EMOJI_LOOKUP.get(token);
-      if (def) {
+      const imgUrl = dynamicUrl ?? (def ? getNcmEmojiUrl(def.id) : null);
+      if (imgUrl) {
         parts.push(
           <img
             key={`em-${keyIdx++}`}
-            src={getNcmEmojiUrl(def.id)}
+            src={imgUrl}
             alt={token}
             title={token}
             referrerPolicy="no-referrer"
