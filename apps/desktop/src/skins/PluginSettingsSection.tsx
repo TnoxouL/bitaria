@@ -756,13 +756,25 @@ export function PluginSettingsSection({ onNotice }: PluginSettingsSectionProps) 
         <div
           className={
             "pointer-events-none fixed inset-4 z-[85] flex flex-col items-center justify-center " +
-            "gap-3 rounded-2xl border-2 border-dashed border-[var(--ba-accent)] " +
-            "bg-black/72 backdrop-blur-md transition"
+            "gap-3 rounded-2xl border-2 border-dashed border-[var(--ba-accent)] backdrop-blur-md transition " +
+            (mgr.activeTheme.colorScheme === "light"
+              ? "bg-white/82 shadow-[0_12px_32px_rgba(15,23,42,0.12)]"
+              : "bg-zinc-950/78")
           }
         >
           <PackagePlus className="h-10 w-10 text-[var(--ba-accent)]" />
-          <div className="text-sm font-semibold text-white">拖拽到此处松开即可安装本地插件</div>
-          <div className="text-xs text-zinc-300">
+          <div
+            className={`text-sm font-semibold ${
+              mgr.activeTheme.colorScheme === "light" ? "text-zinc-900" : "text-white"
+            }`}
+          >
+            拖拽到此处松开即可安装本地插件
+          </div>
+          <div
+            className={`text-xs ${
+              mgr.activeTheme.colorScheme === "light" ? "text-zinc-600" : "text-zinc-300"
+            }`}
+          >
             支持一次拖入多个 .zip / .json 文件，自动识别 L1 / L2 / L3 并跳过不合规文件
           </div>
         </div>

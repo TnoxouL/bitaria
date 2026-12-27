@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Music } from "lucide-react";
+import { usePluginManager } from "../plugins/registry";
 import { bitariaApi } from "../api";
 import type { PlayableItem } from "../types";
 
@@ -17,6 +18,8 @@ function fileTitleFromPath(filePath: string): string {
 }
 
 export function GlobalAudioDropOverlay({ onNotice }: { onNotice: (msg: string) => void }) {
+  const { activeTheme } = usePluginManager();
+  const isLight = activeTheme.colorScheme === "light";
   const [hoverCount, setHoverCount] = useState<number>(0);
 
   useEffect(() => {
@@ -74,14 +77,17 @@ export function GlobalAudioDropOverlay({ onNotice }: { onNotice: (msg: string) =
   return (
     <div
       className={
-        "pointer-events-none fixed inset-0 z-[950] flex items-center justify-center " +
-        "bg-zinc-950/55 p-8 backdrop-blur-md"
+        "pointer-events-none fixed inset-0 z-[950] flex items-center justify-center p-8 backdrop-blur-md " +
+        (isLight ? "bg-white/65" : "bg-zinc-950/55")
       }
     >
       <div
         className={
           "flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed " +
-          "border-[var(--ba-accent)]/75 bg-zinc-900/90 px-12 py-9 text-center shadow-2xl"
+          "border-[var(--ba-accent)]/75 px-12 py-9 text-center " +
+          (isLight
+            ? "bg-white/95 shadow-[0_12px_32px_rgba(15,23,42,0.12)]"
+            : "bg-zinc-900/90 shadow-[0_12px_32px_rgba(0,0,0,0.4)]")
         }
       >
         <div
@@ -92,10 +98,10 @@ export function GlobalAudioDropOverlay({ onNotice }: { onNotice: (msg: string) =
         >
           <Music className="h-7 w-7" />
         </div>
-        <div className="text-base font-semibold text-white">
+        <div className={`text-base font-semibold ${isLight ? "text-zinc-900" : "text-white"}`}>
           松开立即播放 {hoverCount} 首本地音频
         </div>
-        <div className="text-xs text-zinc-400">
+        <div className={`text-xs ${isLight ? "text-zinc-500" : "text-zinc-400"}`}>
           支持 FLAC / WAV / MP3 / M4A / DSD / NCM 等无损与主流格式
         </div>
       </div>
