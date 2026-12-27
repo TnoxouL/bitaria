@@ -91,11 +91,7 @@ fn schedule_save_window_state(
             if seq_clone.load(Ordering::Acquire) != ticket {
                 return;
             }
-            if let Some(snapshot) = slot_clone
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .clone()
-            {
+            if let Some(snapshot) = slot_clone.lock().unwrap_or_else(|p| p.into_inner()).clone() {
                 save_window_state(&app_clone, &snapshot);
             }
         });
@@ -214,7 +210,6 @@ pub fn run() {
                 {
                     let _ = main_win.set_decorations(true);
                     let _ = main_win.set_title_bar_style(tauri::TitleBarStyle::Overlay);
-                    let _ = main_win.set_title("");
                 }
                 #[cfg(target_os = "linux")]
                 mpris::register_app_handle(app.handle().clone());
@@ -273,6 +268,7 @@ pub fn run() {
                     });
             }
             let handle = app.handle().clone();
+            let title_ctrl = window_commands::WindowTitleController::new(handle.clone());
             let event_smtc = Arc::clone(&setup_smtc);
             #[cfg(windows)]
             let event_taskbar = Arc::clone(&setup_taskbar);
@@ -281,6 +277,15 @@ pub fn run() {
                 .spawn(move || {
                     while let Ok(evt) = event_rx.recv() {
                         app_log::log_core_event(&evt);
+                        match &evt {
+                            CoreEvent::TrackChanged { item, .. } => {
+                                title_ctrl.update_track(item);
+                            }
+                            CoreEvent::Progress { snapshot } => {
+                                title_ctrl.update_playback(&snapshot.phase);
+                            }
+                            _ => {}
+                        }
                         if let Ok(guard) = event_smtc.lock()
                             && let Some(ctrl) = guard.as_ref()
                         {
