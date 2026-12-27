@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Heart, Loader2, Play, Sparkles } from "lucide-react";
+import { BookOpen, Loader2, Play, Sparkles } from "lucide-react";
 import { bitariaApi } from "../api";
 import type { TrackSummary } from "../types";
 
@@ -15,7 +15,6 @@ interface TrackInsightPopoverProps {
 }
 
 export function TrackInsightPopover({ track }: TrackInsightPopoverProps) {
-  const [redDesc, setRedDesc] = useState<string>("");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [wiki, setWiki] = useState<TrackWikiResult | null>(null);
@@ -24,29 +23,9 @@ export function TrackInsightPopover({ track }: TrackInsightPopoverProps) {
   const providerId = track.provider_id || "netease";
 
   useEffect(() => {
-    setRedDesc("");
     setWiki(null);
     setSimi([]);
     setOpen(false);
-    let cancelled = false;
-    void (
-      bitariaApi.providerInvokeExtension(providerId, "track.red_count", {
-        track_id: track.id,
-      }) as Promise<{ count?: number; count_desc?: string }>
-    )
-      .then((res) => {
-        if (cancelled) return;
-        const desc = res?.count_desc?.trim();
-        if (desc) {
-          setRedDesc(desc);
-        } else if (typeof res?.count === "number" && res.count > 0) {
-          setRedDesc(res.count >= 10000 ? `${(res.count / 10000).toFixed(1)}w` : String(res.count));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
   }, [providerId, track.id]);
 
   useEffect(() => {
@@ -90,19 +69,7 @@ export function TrackInsightPopover({ track }: TrackInsightPopoverProps) {
   }
 
   return (
-    <div ref={boxRef} className="relative flex items-center gap-1.5">
-      {redDesc !== "" && (
-        <span
-          title="全站红心收藏数"
-          className={
-            "inline-flex items-center gap-1 rounded-full bg-white/[0.06] " +
-            "px-2 py-0.5 text-[10px] text-rose-300/90"
-          }
-        >
-          <Heart className="h-2.5 w-2.5 fill-current" />
-          <span className="tabular-nums">{redDesc}</span>
-        </span>
-      )}
+    <div ref={boxRef} className="relative flex items-center">
       <button
         type="button"
         onClick={() => void toggleOpen()}

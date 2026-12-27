@@ -22,6 +22,8 @@ interface PlayRecordEntry {
 
 interface SearchUsersSectionProps {
   keywords: string;
+  selectedUser: SearchUserItem | null;
+  onSelectUser: (user: SearchUserItem | null) => void;
   onOpenPlaylist: (playlistId: string) => void;
   onPlayTracks: (tracks: TrackSummary[], startIndex: number) => void;
   onNotice: (msg: string) => void;
@@ -29,13 +31,14 @@ interface SearchUsersSectionProps {
 
 export function SearchUsersSection({
   keywords,
+  selectedUser,
+  onSelectUser,
   onOpenPlaylist,
   onPlayTracks,
   onNotice,
 }: SearchUsersSectionProps) {
   const [users, setUsers] = useState<SearchUserItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<SearchUserItem | null>(null);
   const [userPlaylists, setUserPlaylists] = useState<PlaylistSummary[]>([]);
   const [playRecords, setPlayRecords] = useState<PlayRecordEntry[]>([]);
   const [recordType, setRecordType] = useState<0 | 1>(1);
@@ -46,12 +49,10 @@ export function SearchUsersSection({
     const q = keywords.trim();
     if (!q) {
       setUsers([]);
-      setSelectedUser(null);
       return;
     }
     let cancelled = false;
     setLoading(true);
-    setSelectedUser(null);
     void (
       bitariaApi.providerInvokeExtension("netease", "catalog.search_users", {
         keyword: q,
@@ -78,27 +79,37 @@ export function SearchUsersSection({
     };
   }, [keywords, onNotice]);
 
-  async function openUserProfile(user: SearchUserItem, nextRecordType: 0 | 1 = recordType) {
-    setSelectedUser(user);
-    setDetailLoading(true);
-    try {
-      const [playlistsRes, recordRes] = await Promise.allSettled([
-        bitariaApi.userPlaylists(user.user_id, 50, 0),
-        bitariaApi.providerInvokeExtension("netease", "catalog.play_record", {
-          uid: user.user_id,
-          type: nextRecordType,
-        }) as Promise<{ records?: PlayRecordEntry[] }>,
-      ]);
-      setUserPlaylists(playlistsRes.status === "fulfilled" ? playlistsRes.value : []);
-      setPlayRecords(
-        recordRes.status === "fulfilled" && Array.isArray(recordRes.value?.records)
-          ? recordRes.value.records.slice(0, 20)
-          : [],
-      );
-    } finally {
-      setDetailLoading(false);
+  useEffect(() => {
+    if (selectedUser === null) {
+      setUserPlaylists([]);
+      setPlayRecords([]);
+      return;
     }
-  }
+    let cancelled = false;
+    setDetailLoading(true);
+    void Promise.allSettled([
+      bitariaApi.userPlaylists(selectedUser.user_id, 50, 0),
+      bitariaApi.providerInvokeExtension("netease", "catalog.play_record", {
+        uid: selectedUser.user_id,
+        type: recordType,
+      }) as Promise<{ records?: PlayRecordEntry[] }>,
+    ])
+      .then(([playlistsRes, recordRes]) => {
+        if (cancelled) return;
+        setUserPlaylists(playlistsRes.status === "fulfilled" ? playlistsRes.value : []);
+        setPlayRecords(
+          recordRes.status === "fulfilled" && Array.isArray(recordRes.value?.records)
+            ? recordRes.value.records.slice(0, 20)
+            : [],
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedUser?.user_id, recordType]);
 
   async function toggleFollow(user: SearchUserItem) {
     if (followingMap[user.user_id]) return;
@@ -113,7 +124,7 @@ export function SearchUsersSection({
         prev.map((u) => (u.user_id === user.user_id ? { ...u, followed: nextFollow } : u)),
       );
       if (selectedUser?.user_id === user.user_id) {
-        setSelectedUser({ ...user, followed: nextFollow });
+        onSelectUser({ ...user, followed: nextFollow });
       }
       onNotice(nextFollow ? `已关注 ${user.nickname}` : `已取消关注 ${user.nickname}`);
     } catch (err) {
@@ -180,7 +191,7 @@ export function SearchUsersSection({
             </button>
             <button
               type="button"
-              onClick={() => setSelectedUser(null)}
+              onClick={() => onSelectUser(null)}
               className={
                 "cursor-pointer rounded-full bg-white/[0.06] px-3 py-1.5 " +
                 "text-xs text-zinc-300 hover:bg-white/[0.12]"
@@ -241,7 +252,6 @@ export function SearchUsersSection({
                       type="button"
                       onClick={() => {
                         setRecordType(t);
-                        void openUserProfile(selectedUser, t);
                       }}
                       className={`cursor-pointer rounded-full px-2.5 py-1 transition ${
                         recordType === t ? "ba-accent-solid font-medium" : "text-zinc-400 hover:text-zinc-200"
@@ -305,7 +315,7 @@ export function SearchUsersSection({
       {users.map((user) => (
         <div
           key={user.user_id}
-          onClick={() => void openUserProfile(user)}
+          onClick={() => onSelectUser(user)}
           className={
             "flex cursor-pointer items-center justify-between gap-3 rounded-2xl " +
             "bg-white/[0.03] p-3.5 transition hover:bg-white/[0.07]"

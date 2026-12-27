@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Heart, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { useTrackRedCount } from "../hooks/useTrackChorus";
 
 export function useTrackSpecFlash(trackKey: string | null, specKey: string, durationMs = 3500): boolean {
   const [flashing, setFlashing] = useState(false);
@@ -205,6 +206,7 @@ export function TactileLikeButton({
 }: TactileLikeButtonProps) {
   const [popping, setPopping] = useState(false);
   const prevLikedRef = useRef(isLiked);
+  const redCountDesc = useTrackRedCount();
 
   useEffect(() => {
     if (isLiked && !prevLikedRef.current) {
@@ -231,13 +233,24 @@ export function TactileLikeButton({
     <button
       type="button"
       onClick={onClick}
-      className={`ba-btn flex ${dim} cursor-pointer items-center justify-center rounded-full ${tone}`}
+      className={`ba-btn relative flex ${dim} cursor-pointer items-center justify-center rounded-full ${tone}`}
       title={isLiked ? "取消红心" : "红心喜欢"}
     >
       <Heart
         className={`${iconSize} ${popping ? "ba-heart-pop" : ""}`}
         fill={isLiked ? "currentColor" : "none"}
       />
+      {redCountDesc !== "" && (
+        <span
+          className={
+            "pointer-events-none absolute -right-2.5 -top-0.5 text-[9px] font-medium " +
+            "leading-none tabular-nums " +
+            (isLiked ? "text-rose-400" : isLight ? "text-zinc-500" : "text-zinc-400")
+          }
+        >
+          {redCountDesc}
+        </span>
+      )}
     </button>
   );
 }

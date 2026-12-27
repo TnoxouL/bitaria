@@ -7,7 +7,7 @@ import type {
 import { formatDurationMs } from "../utils/format";
 import { ArtistTextLink } from "./ArtistTextLink";
 import { CloudManageBar, EntitySubscribeButton, PersonalHubDrawer } from "./LibraryExtrasBar";
-import { SearchUsersSection } from "./SearchUsersSection";
+import { SearchUsersSection, type SearchUserItem } from "./SearchUsersSection";
 import { formatProviderLabel, isSupplementTrack } from "../utils/providerBadges";
 import { SearchCardGrid } from "../skins/SearchCardGrid";
 import { CompositeSearchView } from "../ui/CompositeSearchView";
@@ -28,7 +28,8 @@ export interface LibraryNavigationRequest {
   artistId?: string;
   albumId?: string;
   searchKeywords?: string;
-  searchCategory?: SearchCategory;
+  searchCategory?: SearchCategory | "composite" | "user";
+  searchUser?: SearchUserItem;
   seq: number;
 }
 
@@ -246,12 +247,12 @@ export function LibraryPanel(props: LibraryPanelProps) {
     if (navRequest.albumId) { void openAlbumDetail(navRequest.albumId); return; }
     if (view === "search") {
       setContextMode("main"); clearDetails();
-      const targetCat: SearchCategory | "composite" = searchCategory ?? "composite";
+      const targetCat: SearchCategory | "composite" | "user" = searchCategory ?? "composite";
       setSearchCat(targetCat);
       if (searchKeywords !== undefined && searchKeywords.trim() !== "") {
         setLocalKeywords(searchKeywords);
-        if (targetCat !== "composite") void executeSearch(searchKeywords, targetCat);
-        else applyView([], [], `搜索 “${searchKeywords.trim()}”`, "综合结果");
+        if (targetCat !== "composite" && targetCat !== "user") void executeSearch(searchKeywords, targetCat);
+        else applyView([], [], `搜索 “${searchKeywords.trim()}”`, targetCat === "user" ? "用户结果" : "综合结果");
       } else {
         setLocalKeywords(""); applyView([], [], "探索与搜索", "输入关键词搜索单曲、歌单、专辑、歌手或播客");
       }
@@ -493,8 +494,20 @@ export function LibraryPanel(props: LibraryPanelProps) {
                   key={cat}
                   type="button"
                   onClick={() => {
+                    if (cat === "user") {
+                      if (onNavigate) {
+                        onNavigate({
+                          view: "search",
+                          searchKeywords: localKeywords,
+                          searchCategory: "user",
+                        });
+                      } else {
+                        setSearchCat("user");
+                      }
+                      return;
+                    }
                     setSearchCat(cat);
-                    if (cat !== "composite" && cat !== "user" && localKeywords.trim() !== "") {
+                    if (cat !== "composite" && localKeywords.trim() !== "") {
                       void executeSearch(localKeywords, cat);
                     }
                   }}
@@ -548,6 +561,15 @@ export function LibraryPanel(props: LibraryPanelProps) {
         {navRequest.view === "search" && contextMode === "main" && searchCat === "user" ? (
           <SearchUsersSection
             keywords={localKeywords}
+            selectedUser={navRequest.searchUser ?? null}
+            onSelectUser={(user) =>
+              onNavigate?.({
+                view: "search",
+                searchKeywords: localKeywords,
+                searchCategory: "user",
+                searchUser: user ?? undefined,
+              })
+            }
             onOpenPlaylist={(id) => navigateToPlaylist(id)}
             onPlayTracks={onPlayTracks}
             onNotice={onNotice}

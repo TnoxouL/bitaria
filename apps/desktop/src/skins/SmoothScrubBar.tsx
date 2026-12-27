@@ -149,20 +149,6 @@ export function SmoothScrubBar({
             />
           )}
 
-          {safeDuration > 0 &&
-            activeChorus.map((seg, idx) => {
-              const leftPct = Math.min(99, Math.max(0, (seg.start_ms / safeDuration) * 100));
-              const endPct = Math.min(100, Math.max(leftPct, (seg.end_ms / safeDuration) * 100));
-              const widthPct = Math.max(1, endPct - leftPct);
-              return (
-                <div
-                  key={`chorus-range-${idx}-${seg.start_ms}`}
-                  className="pointer-events-none absolute inset-y-0 rounded-full bg-amber-300/35"
-                  style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                />
-              );
-            })}
-
           <div
             className={`absolute inset-y-0 left-0 overflow-hidden rounded-full ${fillClass} ${
               draggingMs === null && pendingSeekMs === null
@@ -205,10 +191,9 @@ export function SmoothScrubBar({
                 }}
                 style={{ left: `${leftPct}%` }}
                 className={
-                  "absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 " +
-                  "rounded-full bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.85)] " +
-                  "ring-2 ring-zinc-950/70 transition-transform duration-200 " +
-                  "hover:scale-150 hover:bg-amber-200"
+                  "absolute top-1/2 z-10 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 " +
+                  "rounded-full bg-zinc-200/80 transition-transform duration-200 " +
+                  "hover:scale-150 hover:bg-white"
                 }
               />
             );
