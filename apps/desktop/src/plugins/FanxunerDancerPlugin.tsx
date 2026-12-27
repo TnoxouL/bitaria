@@ -472,8 +472,8 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
           onPointerDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
           className={
-            "fixed z-[80] w-[248px] rounded-2xl border border-white/[0.12] bg-[#16171d]/92 " +
-            "p-3 text-xs text-zinc-200 shadow-[0_20px_48px_rgba(0,0,0,0.55)] backdrop-blur-2xl"
+            "fixed z-[80] w-[248px] rounded-2xl border border-white/[0.12] bg-zinc-950/95 " +
+            "p-3 text-xs text-zinc-200 shadow-[0_10px_28px_rgba(15,23,42,0.16)] backdrop-blur-2xl"
           }
           style={{ left: menu.x, top: menu.y }}
         >
@@ -533,7 +533,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
                     className={
                       "rounded-lg px-2 py-1.5 text-center text-[11px] font-medium transition-all " +
                       (motionMode === it.value
-                        ? "bg-[var(--ba-accent)] text-white shadow-sm"
+                        ? "ba-accent-solid shadow-sm"
                         : "text-zinc-300 hover:bg-white/[0.08] hover:text-white")
                     }
                   >
@@ -560,7 +560,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
                       className={
                         "rounded-lg py-1 text-center text-[11px] font-medium transition-all " +
                         (sizeKey === it.value
-                          ? "bg-[var(--ba-accent)] text-white shadow-sm"
+                          ? "ba-accent-solid shadow-sm"
                           : "text-zinc-400 hover:bg-white/[0.08] hover:text-white")
                       }
                     >
@@ -586,7 +586,7 @@ export function FanxunerDancerRuntime({ ctx, settings, notify }: FeaturePluginRu
                       className={
                         "rounded-lg py-1 text-center text-[11px] font-medium transition-all " +
                         (sensitivity === it.value
-                          ? "bg-[var(--ba-accent)] text-white shadow-sm"
+                          ? "ba-accent-solid shadow-sm"
                           : "text-zinc-400 hover:bg-white/[0.08] hover:text-white")
                       }
                     >
