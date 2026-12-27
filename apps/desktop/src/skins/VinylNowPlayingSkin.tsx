@@ -39,7 +39,7 @@ import { AudioSpectrumCanvas, useVisualizerMode } from "../ui/dsp/AudioSpectrumC
 import { DspQuickPopover } from "../ui/dsp/DspQuickPopover";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { SmoothScrubBar } from "./SmoothScrubBar";
-import { useTrackOnlineCount } from "../hooks/useTrackChorus";
+import { TrackOnlineBadge, useTrackOnlineCount } from "../hooks/useTrackChorus";
 
 const MODE_ORDER: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
 
@@ -360,21 +360,11 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                       <span className="block truncate">{artist}</span>
                     )}
                   </div>
-                  {onlineCountText && (
-                    <span
-                      className={
-                        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 " +
-                        "text-[11px] tabular-nums " +
-                        (isLight
-                          ? "bg-emerald-500/10 text-emerald-700"
-                          : "bg-emerald-400/10 text-emerald-300/90")
-                      }
-                      title="当前同曲实时在听人数"
-                    >
-                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                      <span>{onlineCountText}</span>
-                    </span>
-                  )}
+                  <TrackOnlineBadge
+                    text={onlineCountText}
+                    isLight={isLight}
+                    onClick={actions.openListenTogether}
+                  />
                 </div>
               </div>
               {providerTrack && (

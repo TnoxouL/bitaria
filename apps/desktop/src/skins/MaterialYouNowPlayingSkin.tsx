@@ -33,7 +33,7 @@ import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { DspQuickPopover } from "../ui/dsp/DspQuickPopover";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { SmoothScrubBar } from "./SmoothScrubBar";
-import { useTrackOnlineCount } from "../hooks/useTrackChorus";
+import { TrackOnlineBadge, useTrackOnlineCount } from "../hooks/useTrackChorus";
 
 const PLUGIN_ID = "official.material-you-nowplaying";
 const MODE_ORDER: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
@@ -324,12 +324,11 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
                   <span>{artist}</span>
                 )}
               </div>
-              {onlineCountText && (
-                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-emerald-400">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                  <span>{onlineCountText}</span>
-                </span>
-              )}
+              <TrackOnlineBadge
+                text={onlineCountText}
+                isLight={mgr.activeTheme.colorScheme === "light"}
+                onClick={actions.openListenTogether}
+              />
             </div>
           </div>
           {providerTrack && (

@@ -30,6 +30,32 @@ export function useTrackOnlineCount(): string {
   return useContext(TrackMetaContext).onlineCountText;
 }
 
+export function TrackOnlineBadge({
+  text,
+  isLight,
+  onClick,
+  className = "",
+}: {
+  text: string;
+  isLight?: boolean;
+  onClick?: () => void;
+  className?: string;
+}) {
+  if (!text) return null;
+  const cls =
+    "inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] tabular-nums transition-colors " +
+    (isLight
+      ? "text-zinc-500 hover:text-zinc-900 "
+      : "text-zinc-400 hover:text-zinc-100 ") +
+    className;
+  return (
+    <button type="button" onClick={onClick} title="查看一起听与当前同曲在听人数" className={cls}>
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+      <span>{text}</span>
+    </button>
+  );
+}
+
 interface ChorusProviderProps {
   currentItem: PlayableItem | null;
   children: ReactNode;
@@ -37,14 +63,11 @@ interface ChorusProviderProps {
 
 export function ChorusProvider({ currentItem, children }: ChorusProviderProps) {
   const [meta, setMeta] = useState<TrackMetaState>(EMPTY_META);
+  const providerId =
+    currentItem?.source_type === "provider_track" ? currentItem.track.provider_id || "netease" : "";
+  const trackId = currentItem?.source_type === "provider_track" ? currentItem.track.id : "";
 
   useEffect(() => {
-    if (!currentItem || currentItem.source_type !== "provider_track") {
-      setMeta(EMPTY_META);
-      return;
-    }
-    const providerId = currentItem.track.provider_id || "netease";
-    const trackId = currentItem.track.id;
     if (!providerId || !trackId) {
       setMeta(EMPTY_META);
       return;
@@ -68,7 +91,6 @@ export function ChorusProvider({ currentItem, children }: ChorusProviderProps) {
         }) as Promise<{
           count?: number;
           text?: string;
-          interval_seconds?: number;
           show?: boolean;
         }>
       )
@@ -79,14 +101,14 @@ export function ChorusProvider({ currentItem, children }: ChorusProviderProps) {
               ? ""
               : (res?.text?.trim() ??
                 (typeof res?.count === "number" && res.count > 0 ? `${res.count}人正在听` : ""));
-          setMeta((prev) => ({ ...prev, onlineCountText: text }));
-          const sec =
-            typeof res?.interval_seconds === "number" && res.interval_seconds >= 45
-              ? Math.min(180, res.interval_seconds)
-              : 60;
-          onlineTimer = window.setTimeout(pollOnlineCount, sec * 1000);
+          setMeta((prev) => (prev.onlineCountText === text ? prev : { ...prev, onlineCountText: text }));
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) {
+            onlineTimer = window.setTimeout(pollOnlineCount, 30_000);
+          }
+        });
     };
     pollOnlineCount();
 
@@ -151,7 +173,7 @@ export function ChorusProvider({ currentItem, children }: ChorusProviderProps) {
       cancelled = true;
       if (onlineTimer !== null) window.clearTimeout(onlineTimer);
     };
-  }, [currentItem]);
+  }, [providerId, trackId]);
 
   return <TrackMetaContext.Provider value={meta}>{children}</TrackMetaContext.Provider>;
 }
