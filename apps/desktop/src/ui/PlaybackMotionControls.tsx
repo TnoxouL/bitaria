@@ -109,14 +109,17 @@ export function MorphPlayPauseButton({
   const dim = size === "lg" ? "h-14 w-14" : "h-12 w-12";
   const iconDim = size === "lg" ? "h-[22px] w-[22px]" : "h-[19px] w-[19px]";
 
-  const surface =
-    variant === "editorial"
-      ? isLight
-        ? "bg-zinc-900 text-white shadow-[0_10px_28px_-6px_rgba(24,24,27,0.42)] hover:bg-zinc-800"
-        : "bg-amber-200 text-stone-950 shadow-[0_10px_28px_-6px_rgba(253,230,138,0.35)] hover:bg-amber-100"
-      : isLight
-        ? "bg-zinc-900 text-white shadow-[0_8px_22px_-6px_rgba(24,24,27,0.38)] hover:bg-zinc-800"
-        : "bg-white text-zinc-950 shadow-[0_8px_22px_-6px_rgba(255,255,255,0.22)] hover:bg-zinc-100";
+  const surface = isLight
+    ? "bg-gradient-to-b from-white to-zinc-100/95 text-zinc-900 ring-1 ring-black/[0.08] " +
+      "shadow-[0_4px_12px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)] " +
+      "hover:shadow-[0_6px_16px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,1)]"
+    : variant === "editorial"
+      ? "bg-gradient-to-b from-amber-100 to-amber-300 text-stone-950 ring-1 ring-white/40 " +
+        "shadow-[0_6px_18px_-4px_rgba(253,230,138,0.28),inset_0_1px_0_rgba(255,255,255,0.75)] " +
+        "hover:from-amber-50 hover:to-amber-200"
+      : "bg-gradient-to-b from-white to-zinc-200 text-zinc-950 ring-1 ring-white/50 " +
+        "shadow-[0_6px_16px_-4px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.9)] " +
+        "hover:from-white hover:to-zinc-100";
 
   return (
     <button
