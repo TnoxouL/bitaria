@@ -248,7 +248,7 @@ export function TactileLikeButton({
             <defs>
               <mask id={maskId}>
                 <rect x="0" y="0" width="24" height="24" fill="white" />
-                <circle cx="19.5" cy="5.8" r="6.4" fill="black" />
+                <circle cx="20.4" cy="5.4" r="6.0" fill="black" />
               </mask>
             </defs>
           )}
@@ -260,17 +260,17 @@ export function TactileLikeButton({
             strokeLinecap="round"
             strokeLinejoin="round"
             d={
-              "M12 20.6c-.45 0-.88-.17-1.22-.47C6.1 16.02 2.4 12.82 2.4 8.75 " +
-              "2.4 5.58 4.86 3.2 7.95 3.2c1.72 0 3.28.76 4.05 1.98 " +
-              "C12.77 3.96 14.33 3.2 16.05 3.2c3.09 0 5.55 2.38 5.55 5.55 " +
-              "0 4.07-3.7 7.27-8.38 11.38-.34.3-.77.47-1.22.47z"
+              "M12 21.1c-.62 0-1.22-.22-1.69-.61C5.2 16.32 1.6 13.08 1.6 8.65 " +
+              "1.6 5.08 4.34 2.5 7.75 2.5c1.82 0 3.45.82 4.25 2.12 " +
+              "C12.8 3.32 14.43 2.5 16.25 2.5c3.41 0 6.15 2.58 6.15 6.15 " +
+              "0 4.43-3.6 7.67-8.71 11.84-.47.39-1.07.61-1.69.61z"
             }
           />
         </svg>
         {hasCount && (
           <span
             className={
-              "pointer-events-none absolute -top-[2px] left-[58%] whitespace-nowrap " +
+              "pointer-events-none absolute -top-[1px] left-[62%] whitespace-nowrap " +
               "text-[9px] font-semibold leading-none tabular-nums " +
               (isLiked ? "text-[#ff4757]" : isLight ? "text-zinc-500" : "text-zinc-300")
             }
