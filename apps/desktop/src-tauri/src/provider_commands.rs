@@ -247,8 +247,9 @@ pub async fn set_audio_provider_enabled(
                 };
                 let storage: Arc<dyn SandboxStorageBridge> =
                     Arc::new(MemorySandboxStorage::default());
-                let sandbox = create_js_provider_from_manifest(manifest, &script, qq_vault(), storage)
-                    .map_err(|err| format!("加载外置 JS 声源失败：{err}"))?;
+                let sandbox =
+                    create_js_provider_from_manifest(manifest, &script, qq_vault(), storage)
+                        .map_err(|err| format!("加载外置 JS 声源失败：{err}"))?;
                 c.register_provider(Arc::new(sandbox))
                     .map_err(|err| format!("注册外置 JS 声源失败：{err}"))?;
                 Ok(build_provider_status_list(&c))
@@ -359,6 +360,50 @@ pub async fn provider_invoke_extension(
 }
 
 #[tauri::command]
+pub async fn read_provider_ui_bundle(
+    provider_id: String,
+    entry_key: String,
+) -> Result<Option<String>, String> {
+    let pid = provider_id.trim().to_string();
+    let key = entry_key.trim().to_string();
+    if pid.is_empty() || key.is_empty() {
+        return Ok(None);
+    }
+    let dir = provider_package_dir(&pid);
+    let manifest_path = dir.join("manifest.json");
+    if !manifest_path.is_file() {
+        return Ok(None);
+    }
+    let raw_manifest =
+        fs::read_to_string(&manifest_path).map_err(|err| format!("读取插件清单失败：{err}"))?;
+    let parsed: serde_json::Value =
+        serde_json::from_str(&raw_manifest).map_err(|err| format!("解析插件清单失败：{err}"))?;
+    let rel = parsed
+        .get("ui_entries")
+        .and_then(|m| m.get(&key))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let Some(rel_path) = rel else {
+        return Ok(None);
+    };
+    if rel_path.starts_with('/') || rel_path.starts_with('\\') || rel_path.contains("..") {
+        return Err("非法插件 UI 入口路径".to_string());
+    }
+    let full_path = dir.join(rel_path);
+    if !full_path.is_file() {
+        return Ok(None);
+    }
+    let canon_dir = fs::canonicalize(&dir).map_err(|err| format!("校验插件目录失败：{err}"))?;
+    let canon_file = fs::canonicalize(&full_path).map_err(|err| format!("校验插件文件失败：{err}"))?;
+    if !canon_file.starts_with(&canon_dir) {
+        return Err("插件 UI 入口超出包目录边界".to_string());
+    }
+    let code = fs::read_to_string(&canon_file).map_err(|err| format!("读取插件 UI 失败：{err}"))?;
+    Ok(Some(code))
+}
+
+#[tauri::command]
 pub async fn pick_provider_package_file() -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let picked = rfd::FileDialog::new()
@@ -371,7 +416,10 @@ pub async fn pick_provider_package_file() -> Result<Option<String>, String> {
     .map_err(|err| format!("打开文件选择器失败：{err}"))?
 }
 
-fn extract_zip_package(zip_path: &std::path::Path, dst_dir: &std::path::Path) -> Result<(), String> {
+fn extract_zip_package(
+    zip_path: &std::path::Path,
+    dst_dir: &std::path::Path,
+) -> Result<(), String> {
     let file = fs::File::open(zip_path).map_err(|err| format!("打开压缩包失败：{err}"))?;
     let mut archive = zip::ZipArchive::new(file).map_err(|err| format!("解析压缩包失败：{err}"))?;
     for idx in 0..archive.len() {
@@ -540,7 +588,9 @@ fn copy_dir_recursive_flat(src: &std::path::Path, dst: &std::path::Path) -> Resu
 }
 
 #[tauri::command]
-pub async fn install_skin_package(source_path: String) -> Result<Vec<InstalledSkinPackage>, String> {
+pub async fn install_skin_package(
+    source_path: String,
+) -> Result<Vec<InstalledSkinPackage>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let src = PathBuf::from(source_path.trim());
         if !src.is_file() {
@@ -579,7 +629,11 @@ pub async fn install_skin_package(source_path: String) -> Result<Vec<InstalledSk
             let safe_id = validate_skin_id(&manifest.id)?;
             if let Some(css) = serde_json::from_str::<serde_json::Value>(&raw)
                 .ok()
-                .and_then(|v| v.get("customCss").and_then(|c| c.as_str()).map(str::to_string))
+                .and_then(|v| {
+                    v.get("customCss")
+                        .and_then(|c| c.as_str())
+                        .map(str::to_string)
+                })
             {
                 validate_safe_skin_css(&css)?;
             }
@@ -649,8 +703,8 @@ fn download_https_to_temp(
     let tmp_path = std::env::temp_dir().join(format!("bitaria-dl-{stamp}.{ext}"));
     let mut out = fs::File::create(&tmp_path).map_err(|err| format!("创建临时文件失败：{err}"))?;
     let mut reader = std::io::Read::take(resp.into_reader(), max_bytes + 1);
-    let written = std::io::copy(&mut reader, &mut out)
-        .map_err(|err| format!("保存下载数据失败：{err}"))?;
+    let written =
+        std::io::copy(&mut reader, &mut out).map_err(|err| format!("保存下载数据失败：{err}"))?;
     if written > max_bytes {
         let _ = fs::remove_file(&tmp_path);
         return Err("插件包体积超过安全限制".to_string());
@@ -670,12 +724,8 @@ pub async fn install_provider_package_from_url(
     })
     .await
     .map_err(|err| format!("下载任务异常：{err}"))??;
-    let res = install_provider_package(
-        state,
-        provider_id,
-        tmp_path.to_string_lossy().into_owned(),
-    )
-    .await;
+    let res =
+        install_provider_package(state, provider_id, tmp_path.to_string_lossy().into_owned()).await;
     let _ = fs::remove_file(&tmp_path);
     res
 }
@@ -766,9 +816,10 @@ pub async fn install_feature_package(
             let installed_id = res?;
             clear_feature_uninstalled(&installed_id);
         } else {
-            let raw = fs::read_to_string(&src).map_err(|err| format!("读取功能插件清单失败：{err}"))?;
-            let manifest: FeatureManifestFile =
-                serde_json::from_str(&raw).map_err(|err| format!("解析功能插件 JSON 失败：{err}"))?;
+            let raw =
+                fs::read_to_string(&src).map_err(|err| format!("读取功能插件清单失败：{err}"))?;
+            let manifest: FeatureManifestFile = serde_json::from_str(&raw)
+                .map_err(|err| format!("解析功能插件 JSON 失败：{err}"))?;
             let safe_id = validate_feature_id(&manifest.id)?;
             let dst_dir = feature_package_dir(&safe_id)?;
             if dst_dir.exists() {

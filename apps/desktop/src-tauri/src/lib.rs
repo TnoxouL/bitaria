@@ -433,6 +433,7 @@ pub fn run() {
             provider_commands::provider_auth_logout,
             provider_commands::provider_import_cookies,
             provider_commands::provider_invoke_extension,
+            provider_commands::read_provider_ui_bundle,
             provider_commands::pick_provider_package_file,
             provider_commands::install_provider_package,
             provider_commands::install_provider_package_from_url,

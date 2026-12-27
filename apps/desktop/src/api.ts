@@ -348,6 +348,8 @@ export const bitariaApi = {
     action: string,
     params: Record<string, unknown> = {},
   ): Promise<T> => invoke("provider_invoke_extension", { providerId, action, params }),
+  readProviderUiBundle: (providerId: string, entryKey: string): Promise<string | null> =>
+    invoke("read_provider_ui_bundle", { providerId, entryKey }),
   pickProviderPackageFile: (): Promise<string | null> => invoke("pick_provider_package_file"),
   installProviderPackage: (
     providerId: string,

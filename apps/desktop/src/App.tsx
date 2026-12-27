@@ -7,7 +7,7 @@ import { GlobalContextMenu } from "./ui/GlobalContextMenu";
 import { DspWorkbenchModal } from "./ui/dsp/DspWorkbenchView";
 import { ToastStack, pushToast } from "./ui/ToastStack";
 import { FirstRunPluginWizard } from "./ui/FirstRunPluginWizard";
-import { ListenTogetherPanel } from "./components/ListenTogetherPanel";
+import { ProviderCustomView } from "./plugins/ProviderCustomView";
 import { useListenTogetherSession } from "./hooks/useListenTogetherSession";
 import { ChorusProvider } from "./hooks/useTrackChorus";
 import { LibraryPanel, type LibraryNavigationRequest } from "./components/LibraryPanel";
@@ -1113,10 +1113,19 @@ export function App() {
           </div>
         ) : activeView === "together" ? (
           <div className="flex min-h-0 flex-1 flex-col px-6 py-4">
-            <ListenTogetherPanel
+            <ProviderCustomView
+              providerId={
+                progress.current_item?.source_type === "provider_track"
+                  ? progress.current_item.track.provider_id || "netease"
+                  : "netease"
+              }
+              entryKey="listenTogether"
+              emptyTitle="当前音源插件未提供「一起听 / 同听星轨」页面"
+              emptyDescription="请安装或更新支持该自定义页面的音源插件包。"
               auth={auth}
               progress={progress}
               session={listenTogetherSession}
+              onOpenUserProfile={(uid, hint) => void handleOpenUserProfile(uid, hint)}
               onNotice={setStatusMessage}
             />
           </div>
