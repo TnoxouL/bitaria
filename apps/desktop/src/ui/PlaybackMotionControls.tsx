@@ -233,24 +233,27 @@ export function TactileLikeButton({
     <button
       type="button"
       onClick={onClick}
-      className={`ba-btn relative flex ${dim} cursor-pointer items-center justify-center rounded-full ${tone}`}
+      className={`ba-btn flex ${dim} cursor-pointer items-center justify-center rounded-full ${tone}`}
       title={isLiked ? "取消红心" : "红心喜欢"}
     >
-      <Heart
-        className={`${iconSize} ${popping ? "ba-heart-pop" : ""}`}
-        fill={isLiked ? "currentColor" : "none"}
-      />
-      {redCountDesc !== "" && (
-        <span
-          className={
-            "pointer-events-none absolute -right-2.5 -top-0.5 text-[9px] font-medium " +
-            "leading-none tabular-nums " +
-            (isLiked ? "text-rose-400" : isLight ? "text-zinc-500" : "text-zinc-400")
-          }
-        >
-          {redCountDesc}
-        </span>
-      )}
+      <span className="relative inline-flex items-center justify-center">
+        <Heart
+          className={`${iconSize} ${popping ? "ba-heart-pop" : ""}`}
+          fill={isLiked ? "currentColor" : "none"}
+        />
+        {redCountDesc !== "" && (
+          <span
+            className={
+              "pointer-events-none absolute -top-[4px] left-[62%] whitespace-nowrap " +
+              "text-[9px] font-semibold leading-none tabular-nums " +
+              "drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] " +
+              (isLiked ? "text-rose-400" : isLight ? "text-zinc-500" : "text-zinc-300")
+            }
+          >
+            {redCountDesc}
+          </span>
+        )}
+      </span>
     </button>
   );
 }
