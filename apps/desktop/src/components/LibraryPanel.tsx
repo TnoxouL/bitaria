@@ -6,6 +6,8 @@ import type {
 } from "../types";
 import { formatDurationMs } from "../utils/format";
 import { ArtistTextLink } from "./ArtistTextLink";
+import { CloudManageBar, EntitySubscribeButton, PersonalHubDrawer } from "./LibraryExtrasBar";
+import { SearchUsersSection } from "./SearchUsersSection";
 import { formatProviderLabel, isSupplementTrack } from "../utils/providerBadges";
 import { SearchCardGrid } from "../skins/SearchCardGrid";
 import { CompositeSearchView } from "../ui/CompositeSearchView";
@@ -101,7 +103,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
   const [activeTitle, setActiveTitle] = useState<string>("探索音乐");
   const [activeSubtitle, setActiveSubtitle] = useState<string>("");
   const [radioIdInput, setRadioIdInput] = useState<string>("");
-  const [searchCat, setSearchCat] = useState<SearchCategory | "composite">("composite");
+  const [searchCat, setSearchCat] = useState<SearchCategory | "composite" | "user">("composite");
   const [localKeywords, setLocalKeywords] = useState<string>("");
   const [trackFilter, setTrackFilter] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
@@ -484,15 +486,17 @@ export function LibraryPanel(props: LibraryPanelProps) {
               {(
                 [
                   ["composite", "综合"], ["track", "单曲"], ["playlist", "歌单"],
-                  ["album", "专辑"], ["artist", "歌手"], ["podcast", "播客"],
-                ] as Array<[SearchCategory | "composite", string]>
+                  ["album", "专辑"], ["artist", "歌手"], ["user", "用户"], ["podcast", "播客"],
+                ] as Array<[SearchCategory | "composite" | "user", string]>
               ).map(([cat, label]) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => {
                     setSearchCat(cat);
-                    if (cat !== "composite" && localKeywords.trim() !== "") void executeSearch(localKeywords, cat);
+                    if (cat !== "composite" && cat !== "user" && localKeywords.trim() !== "") {
+                      void executeSearch(localKeywords, cat);
+                    }
                   }}
                   className={`relative px-3.5 py-2 text-xs font-medium transition ${
                     searchCat === cat ? "text-white" : "text-zinc-400 hover:text-zinc-100"
@@ -541,7 +545,14 @@ export function LibraryPanel(props: LibraryPanelProps) {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
         <div className="mx-auto max-w-5xl">
-        {navRequest.view === "search" && contextMode === "main" && searchCat === "composite" ? (
+        {navRequest.view === "search" && contextMode === "main" && searchCat === "user" ? (
+          <SearchUsersSection
+            keywords={localKeywords}
+            onOpenPlaylist={(id) => navigateToPlaylist(id)}
+            onPlayTracks={onPlayTracks}
+            onNotice={onNotice}
+          />
+        ) : navRequest.view === "search" && contextMode === "main" && searchCat === "composite" ? (
           <CompositeSearchView
             keywords={localKeywords} likedIds={likedIds} downloadedKeys={downloadedKeys}
             onPlayTracks={onPlayTracks} onToggleLike={onToggleLike} onDownloadTrack={onDownloadTrack}
@@ -638,6 +649,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
               )}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {renderPlayAllBtn("播放整张专辑")}
+                <EntitySubscribeButton kind="album" entityId={activeAlbum.summary.id} onNotice={onNotice} />
                 <button
                   type="button"
                   onClick={() => onOpenComments({
@@ -663,7 +675,10 @@ export function LibraryPanel(props: LibraryPanelProps) {
               {activeArtist.brief_desc && (
                 <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-400">{activeArtist.brief_desc}</p>
               )}
-              <div className="mt-3">{renderPlayAllBtn("播放热门歌曲")}</div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {renderPlayAllBtn("播放热门歌曲")}
+                <EntitySubscribeButton kind="artist" entityId={activeArtist.id} onNotice={onNotice} />
+              </div>
             </div>
           </div>
         ) : (
@@ -697,6 +712,31 @@ export function LibraryPanel(props: LibraryPanelProps) {
               {renderPlayAllBtn()}
             </div>
           </div>
+        )}
+
+        {navRequest.view === "recent" && contextMode === "main" && (
+          <PersonalHubDrawer
+            onPlayTracks={onPlayTracks}
+            onOpenAlbum={(id) => navigateToAlbum(id)}
+            onOpenArtist={(id) => navigateToArtist(id)}
+            onNotice={onNotice}
+          />
+        )}
+
+        {navRequest.view === "cloud" && contextMode === "main" && (
+          <CloudManageBar
+            tracks={tracks}
+            onNotice={onNotice}
+            onReload={() =>
+              void bitariaApi
+                .cloudTracks(80, 0)
+                .then((p) => {
+                  setTracks(p.tracks);
+                  setActiveSubtitle(`云盘共 ${p.total} 首`);
+                })
+                .catch(() => {})
+            }
+          />
         )}
 
         {albums.length > 0 && (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Loader2, MessageSquare, ThumbsUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, MessageSquare, Reply, ThumbsUp, Trash2, X } from "lucide-react";
 import { bitariaApi } from "../api";
 import type {
   CommentFloorPage,
@@ -84,6 +84,8 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [draft, setDraft] = useState<string>("");
+  const [replyTo, setReplyTo] = useState<{ commentId: string; nickname: string } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [posting, setPosting] = useState<boolean>(false);
   const [floorMap, setFloorMap] = useState<Record<string, CommentFloorPage>>({});
   const [expandedFloors, setExpandedFloors] = useState<Record<string, boolean>>({});
@@ -286,9 +288,20 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
     if (content === "" || posting) return;
     setPosting(true);
     try {
-      await bitariaApi.commentAdd(target.resourceType, target.resourceId, content);
+      if (replyTo !== null) {
+        await bitariaApi.providerInvokeExtension("netease", "comment.reply", {
+          resource_type: target.resourceType,
+          resource_id: target.resourceId,
+          comment_id: replyTo.commentId,
+          content,
+        });
+        setReplyTo(null);
+        onNotice("回复发表成功");
+      } else {
+        await bitariaApi.commentAdd(target.resourceType, target.resourceId, content);
+        onNotice("评论发表成功");
+      }
       setDraft("");
-      onNotice("评论发表成功");
       loadedKeyRef.current = "";
       if (sort !== "latest") {
         setSort("latest");
@@ -296,9 +309,26 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
         await loadComments(target, "latest", 1, null, false);
       }
     } catch (err: unknown) {
-      onNotice(`发表评论失败: ${String(err)}`);
+      onNotice(`发表失败: ${String(err)}`);
     } finally {
       setPosting(false);
+    }
+  }
+
+  async function handleDeleteComment(commentId: string) {
+    if (target === null) return;
+    try {
+      await bitariaApi.providerInvokeExtension("netease", "comment.delete", {
+        resource_type: target.resourceType,
+        resource_id: target.resourceId,
+        comment_id: commentId,
+      });
+      setComments((prev) => prev.filter((c) => c.comment_id !== commentId));
+      setTotal((prev) => Math.max(0, prev - 1));
+      setConfirmDeleteId(null);
+      onNotice("已删除评论");
+    } catch (err: unknown) {
+      onNotice(`删除评论失败: ${String(err)}`);
     }
   }
 
@@ -372,7 +402,45 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
                     </div>
                     <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
                       <span className="tabular-nums">{formatCommentTime(item.time_ms)}</span>
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-3.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReplyTo({ commentId: item.comment_id, nickname: item.nickname })
+                          }
+                          title="回复该评论"
+                          className={
+                            "inline-flex cursor-pointer items-center gap-1 " +
+                            "text-zinc-400 transition hover:text-zinc-100"
+                          }
+                        >
+                          <Reply className="h-3.5 w-3.5" />
+                          <span>回复</span>
+                        </button>
+                        {confirmDeleteId === item.comment_id ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteComment(item.comment_id)}
+                            className={
+                              "cursor-pointer rounded bg-rose-500/20 px-2 py-0.5 " +
+                              "text-rose-300 hover:bg-rose-500/30"
+                            }
+                          >
+                            确认删除
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.comment_id)}
+                            title="删除评论（仅限本人评论）"
+                            className={
+                              "inline-flex cursor-pointer items-center " +
+                              "text-zinc-500 transition hover:text-rose-400"
+                            }
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={Boolean(likingMap[item.comment_id])}
@@ -545,13 +613,30 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
         }}
         className="shrink-0 border-t border-white/[0.06] bg-white/[0.02] px-6 py-3"
       >
+        {replyTo !== null && (
+          <div
+            className={
+              "mb-2 flex items-center justify-between rounded-lg " +
+              "bg-white/[0.05] px-3 py-1 text-[11px] text-zinc-300"
+            }
+          >
+            <span className="truncate">正在回复 @{replyTo.nickname}</span>
+            <button
+              type="button"
+              onClick={() => setReplyTo(null)}
+              className="ml-2 cursor-pointer text-zinc-400 hover:text-white"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        )}
         <div className="flex items-center gap-2.5">
           <input
             type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={140}
-            placeholder="说点什么吧，回车发布..."
+            placeholder={replyTo ? `回复 @${replyTo.nickname}...` : "说点什么吧，回车发布..."}
             className={
               "min-w-0 flex-1 rounded-full border border-white/[0.08] bg-white/[0.05] " +
               "px-4 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none " +

@@ -17,6 +17,7 @@ import { usePluginManager } from "../plugins/registry";
 import type { PlayMode } from "../types";
 import { useProviderCapabilities } from "../utils/useProviderCapabilities";
 import { ArtistTextLink } from "../components/ArtistTextLink";
+import { TrackInsightPopover } from "../components/TrackInsightPopover";
 import {
   LyricDualTogglePill,
   MorphPlayPauseButton,
@@ -211,6 +212,7 @@ export function RightStagePanel({
           }
         >
           <div className="flex items-center gap-0.5">
+            {providerTrack && <TrackInsightPopover track={providerTrack} />}
             {providerTrack && anyCapability.comments && (
               <button
                 type="button"
