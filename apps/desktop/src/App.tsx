@@ -605,6 +605,66 @@ export function App() {
     setNavRequest((prev) => ({ ...next, seq: prev.seq + 1 }));
   }
 
+  async function handleOpenUserProfile(
+    userId?: string,
+    hint?: { nickname?: string; avatar_url?: string | null },
+  ) {
+    const selfId = auth?.user_id != null ? String(auth.user_id) : "";
+    const targetId = userId?.trim() || selfId;
+    if (!targetId) {
+      handleSelectView("settings");
+      return;
+    }
+    try {
+      const profile = (await bitariaApi.providerInvokeExtension("netease", "catalog.user_profile", {
+        user_id: targetId,
+      })) as {
+        user_id?: string;
+        nickname?: string;
+        avatar_url?: string | null;
+        signature?: string;
+        gender?: number;
+        followed?: boolean;
+        playlist_count?: number;
+        followeds?: number;
+      };
+      const resolved = {
+        user_id: profile?.user_id || targetId,
+        nickname: profile?.nickname || hint?.nickname || auth?.nickname || `UID ${targetId}`,
+        avatar_url: profile?.avatar_url ?? hint?.avatar_url ?? null,
+        signature: profile?.signature ?? "",
+        gender: profile?.gender ?? 0,
+        followed: Boolean(profile?.followed),
+        playlist_count: profile?.playlist_count ?? 0,
+        followeds: profile?.followeds ?? 0,
+      };
+      handleLibraryNavigate({
+        view: "search",
+        searchKeywords: resolved.nickname,
+        searchCategory: "user",
+        searchUser: resolved,
+      });
+    } catch {
+      const fallbackName =
+        hint?.nickname || (targetId === selfId ? auth?.nickname : null) || `UID ${targetId}`;
+      handleLibraryNavigate({
+        view: "search",
+        searchKeywords: fallbackName,
+        searchCategory: "user",
+        searchUser: {
+          user_id: targetId,
+          nickname: fallbackName,
+          avatar_url: hint?.avatar_url ?? (targetId === selfId ? auth?.avatar_url ?? null : null),
+          signature: "",
+          gender: 0,
+          followed: false,
+          playlist_count: 0,
+          followeds: 0,
+        },
+      });
+    }
+  }
+
   function handleOpenListenTogether() {
     setDrawerOpen(false);
     handleSelectView("together");
@@ -947,6 +1007,7 @@ export function App() {
       onSearchKeywordsChange={setSearchKeywords}
       onSearchSubmit={handleTopSearchSubmit}
       onOpenSettings={() => handleSelectView("settings")}
+      onOpenMyProfile={() => void handleOpenUserProfile()}
       listenTogetherActive={listenTogetherSession.activeRoomId !== null}
       listenTogetherUsers={listenTogetherSession.users}
       onOpenListenTogether={handleOpenListenTogether}
@@ -1037,7 +1098,18 @@ export function App() {
           />
         ) : activeView === "comments" ? (
           <div className="flex min-h-0 flex-1 flex-col px-6 py-4">
-            <CommentsPanel target={commentTarget} onNotice={setStatusMessage} />
+            <CommentsPanel
+              target={commentTarget}
+              onNotice={setStatusMessage}
+              onOpenUserProfile={(uid, hint) => void handleOpenUserProfile(uid, hint)}
+              onSearchMention={(nick) =>
+                handleLibraryNavigate({
+                  view: "search",
+                  searchKeywords: nick,
+                  searchCategory: "user",
+                })
+              }
+            />
           </div>
         ) : activeView === "together" ? (
           <div className="flex min-h-0 flex-1 flex-col px-6 py-4">

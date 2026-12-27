@@ -23,6 +23,7 @@ interface PlayRecordEntry {
 interface SearchUsersSectionProps {
   keywords: string;
   selectedUser: SearchUserItem | null;
+  currentUserId?: string | null;
   onSelectUser: (user: SearchUserItem | null) => void;
   onOpenPlaylist: (playlistId: string) => void;
   onPlayTracks: (tracks: TrackSummary[], startIndex: number) => void;
@@ -32,6 +33,7 @@ interface SearchUsersSectionProps {
 export function SearchUsersSection({
   keywords,
   selectedUser,
+  currentUserId,
   onSelectUser,
   onOpenPlaylist,
   onPlayTracks,
@@ -134,16 +136,8 @@ export function SearchUsersSection({
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-16 text-xs text-zinc-400">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        <span>正在搜索用户...</span>
-      </div>
-    );
-  }
-
   if (selectedUser !== null) {
+    const isSelf = currentUserId != null && selectedUser.user_id === currentUserId;
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/[0.03] p-5">
@@ -165,7 +159,14 @@ export function SearchUsersSection({
               </div>
             )}
             <div className="min-w-0">
-              <div className="truncate text-lg font-semibold text-white">{selectedUser.nickname}</div>
+              <div className="flex items-center gap-2">
+                <div className="truncate text-lg font-semibold text-white">{selectedUser.nickname}</div>
+                {isSelf && (
+                  <span className="shrink-0 rounded-full bg-white/[0.08] px-2 py-0.5 text-[10px] text-zinc-300">
+                    我的主页
+                  </span>
+                )}
+              </div>
               <div className="mt-1 line-clamp-2 text-xs text-zinc-400">
                 {selectedUser.signature || "这个人很懒，什么都没写"}
               </div>
@@ -175,20 +176,26 @@ export function SearchUsersSection({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              disabled={Boolean(followingMap[selectedUser.user_id])}
-              onClick={() => void toggleFollow(selectedUser)}
-              className={
-                "inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs " +
-                (selectedUser.followed
-                  ? "bg-white/[0.08] text-zinc-200 hover:bg-white/[0.14]"
-                  : "ba-accent-solid font-medium")
-              }
-            >
-              {selectedUser.followed ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
-              <span>{selectedUser.followed ? "已关注" : "关注"}</span>
-            </button>
+            {!isSelf && (
+              <button
+                type="button"
+                disabled={Boolean(followingMap[selectedUser.user_id])}
+                onClick={() => void toggleFollow(selectedUser)}
+                className={
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs " +
+                  (selectedUser.followed
+                    ? "bg-white/[0.08] text-zinc-200 hover:bg-white/[0.14]"
+                    : "ba-accent-solid font-medium")
+                }
+              >
+                {selectedUser.followed ? (
+                  <UserCheck className="h-3.5 w-3.5" />
+                ) : (
+                  <UserPlus className="h-3.5 w-3.5" />
+                )}
+                <span>{selectedUser.followed ? "已关注" : "关注"}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onSelectUser(null)}
@@ -298,6 +305,15 @@ export function SearchUsersSection({
             </div>
           </>
         )}
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-16 text-xs text-zinc-400">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span>正在搜索用户...</span>
       </div>
     );
   }

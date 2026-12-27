@@ -329,6 +329,13 @@ pub enum CommentSortOrder {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentReplyRef {
+    pub user_id: i64,
+    pub nickname: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommentItem {
     pub comment_id: String,
     pub user_id: i64,
@@ -340,6 +347,12 @@ pub struct CommentItem {
     #[serde(default)]
     pub liked: bool,
     pub reply_count: u32,
+    #[serde(default)]
+    pub ip_location: Option<String>,
+    #[serde(default)]
+    pub vip_icon_url: Option<String>,
+    #[serde(default)]
+    pub be_replied: Option<CommentReplyRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

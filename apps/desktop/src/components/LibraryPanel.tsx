@@ -732,6 +732,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
           <SearchUsersSection
             keywords={localKeywords}
             selectedUser={navRequest.searchUser ?? null}
+            currentUserId={auth?.user_id != null ? String(auth.user_id) : null}
             onSelectUser={(user) =>
               onNavigate?.({
                 view: "search",

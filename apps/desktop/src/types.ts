@@ -254,6 +254,12 @@ export type CommentResourceType = "track" | "playlist" | "album" | "podcast";
 
 export type CommentSortOrder = "hot" | "latest" | "recommend";
 
+export interface CommentReplyRef {
+  user_id: number;
+  nickname: string;
+  content: string;
+}
+
 export interface CommentItem {
   comment_id: string;
   user_id: number;
@@ -264,6 +270,9 @@ export interface CommentItem {
   liked_count: number;
   liked?: boolean;
   reply_count: number;
+  ip_location?: string | null;
+  vip_icon_url?: string | null;
+  be_replied?: CommentReplyRef | null;
 }
 
 export interface CommentPage {

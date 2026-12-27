@@ -68,6 +68,7 @@ interface SignalPathBarProps {
   onSearchKeywordsChange: (keywords: string) => void;
   onSearchSubmit: (overrideKeywords?: string) => void;
   onOpenSettings: () => void;
+  onOpenMyProfile?: () => void;
   listenTogetherActive?: boolean;
   listenTogetherUsers?: ListenTogetherUser[];
   onOpenListenTogether?: () => void;
@@ -88,6 +89,7 @@ export function SignalPathBar({
   onSearchKeywordsChange,
   onSearchSubmit,
   onOpenSettings,
+  onOpenMyProfile,
   listenTogetherActive,
   listenTogetherUsers,
   onOpenListenTogether,
@@ -607,9 +609,10 @@ export function SignalPathBar({
 
         <button
           type="button"
-          onClick={onOpenSettings}
+          onClick={auth?.logged_in && onOpenMyProfile ? onOpenMyProfile : onOpenSettings}
+          title={auth?.logged_in ? "查看个人主页" : "登录账号"}
           className={
-            "flex items-center gap-2 rounded-full bg-white/[0.06] px-2.5 py-1 " +
+            "flex cursor-pointer items-center gap-2 rounded-full bg-white/[0.06] px-2.5 py-1 " +
             "text-xs text-zinc-200 transition hover:bg-white/[0.12]"
           }
         >

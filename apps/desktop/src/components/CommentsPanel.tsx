@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Loader2, MessageSquare, Reply, ThumbsUp, Trash2, X } from "lucide-react";
+import {
+  AtSign,
+  ChevronDown,
+  ChevronUp,
+  Hash,
+  Loader2,
+  Reply,
+  Smile,
+  ThumbsUp,
+  Trash2,
+  X,
+} from "lucide-react";
 import { bitariaApi } from "../api";
 import type {
   CommentFloorPage,
@@ -7,6 +18,12 @@ import type {
   CommentResourceType,
   CommentSortOrder,
 } from "../types";
+import {
+  formatMobileCommentTime,
+  getNcmEmojiUrl,
+  NCM_EMOJIS,
+  renderCommentRichText,
+} from "../utils/commentRichText";
 
 export interface CommentTarget {
   resourceType: CommentResourceType;
@@ -14,60 +31,63 @@ export interface CommentTarget {
   title: string;
 }
 
+interface SongNoteItem {
+  id: string;
+  text: string;
+  cover_url: string | null;
+  user_id: string;
+  nickname: string;
+  avatar_url: string | null;
+  liked_count: number;
+  time_ms: number;
+}
+
+interface HotTopicItem {
+  id: string;
+  title: string;
+  participate_count: number;
+}
+
+interface MentionUserHit {
+  user_id: string;
+  nickname: string;
+  avatar_url: string | null;
+}
+
 interface CommentsPanelProps {
   target: CommentTarget | null;
   onNotice: (msg: string) => void;
+  onOpenUserProfile?: (userId: string, hint?: { nickname?: string; avatar_url?: string | null }) => void;
+  onSearchMention?: (nickname: string) => void;
 }
 
-function formatCommentTime(ms: number): string {
-  if (ms <= 0) {
-    return "";
-  }
-  const d = new Date(ms);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function resourceTypeLabel(type: CommentResourceType): string {
-  switch (type) {
-    case "track":
-      return "单曲";
-    case "playlist":
-      return "歌单";
-    case "album":
-      return "专辑";
-    case "podcast":
-      return "播客";
-  }
-}
+const DEFAULT_TOPICS = ["耳机常驻歌曲", "一听前奏就红心", "深夜循环", "宝藏单曲"];
 
 function CommentAvatar({
   url,
   name,
   sizeClass,
+  onClick,
 }: {
   url: string | null;
   name: string;
   sizeClass: string;
+  onClick?: () => void;
 }) {
+  const cls = `${sizeClass} shrink-0 rounded-full border border-white/10 object-cover ${
+    onClick ? "cursor-pointer transition hover:brightness-110" : ""
+  }`;
   if (url) {
-    return (
-      <img
-        src={url}
-        alt=""
-        loading="lazy"
-        className={`${sizeClass} shrink-0 rounded-full border border-white/10 object-cover`}
-      />
-    );
+    return <img src={url} alt="" loading="lazy" onClick={onClick} className={cls} />;
   }
   const initial = (name.trim()[0] ?? "?").toUpperCase();
   return (
     <div
+      onClick={onClick}
       className={
         `${sizeClass} flex shrink-0 items-center justify-center rounded-full border ` +
-        "border-white/10 bg-white/[0.08] text-[10px] font-semibold text-zinc-300"
+        `border-white/10 bg-white/[0.08] text-[10px] font-semibold text-zinc-300 ` +
+        (onClick ? "cursor-pointer" : "")
       }
     >
       {initial}
@@ -75,18 +95,31 @@ function CommentAvatar({
   );
 }
 
-export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
-  const [sort, setSort] = useState<CommentSortOrder>("hot");
+export function CommentsPanel({
+  target,
+  onNotice,
+  onOpenUserProfile,
+  onSearchMention,
+}: CommentsPanelProps) {
+  const [activeTab, setActiveTab] = useState<"comments" | "notes">("comments");
+  const [sort, setSort] = useState<CommentSortOrder>("recommend");
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [pageNo, setPageNo] = useState<number>(1);
   const [hasMore, setHasMore] = useState<boolean>(false);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [notes, setNotes] = useState<SongNoteItem[]>([]);
+  const [notesLoading, setNotesLoading] = useState<boolean>(false);
+  const [topics, setTopics] = useState<string[]>(DEFAULT_TOPICS);
   const [draft, setDraft] = useState<string>("");
   const [replyTo, setReplyTo] = useState<{ commentId: string; nickname: string } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [posting, setPosting] = useState<boolean>(false);
+  const [emojiOpen, setEmojiOpen] = useState<boolean>(false);
+  const [mentionOpen, setMentionOpen] = useState<boolean>(false);
+  const [mentionQuery, setMentionQuery] = useState<string>("");
+  const [mentionHits, setMentionHits] = useState<MentionUserHit[]>([]);
   const [floorMap, setFloorMap] = useState<Record<string, CommentFloorPage>>({});
   const [expandedFloors, setExpandedFloors] = useState<Record<string, boolean>>({});
   const [loadingFloors, setLoadingFloors] = useState<Record<string, boolean>>({});
@@ -94,6 +127,26 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
   const noticeRef = useRef(onNotice);
   noticeRef.current = onNotice;
   const loadedKeyRef = useRef<string>("");
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (
+      bitariaApi.providerInvokeExtension("netease", "catalog.hot_topics", { limit: 10 }) as Promise<{
+        topics?: HotTopicItem[];
+      }>
+    )
+      .then((res) => {
+        if (cancelled || !Array.isArray(res?.topics) || res.topics.length === 0) return;
+        const titles = res.topics.map((t) => t.title.trim()).filter(Boolean).slice(0, 8);
+        if (titles.length > 0) setTopics(titles);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadComments = useCallback(
     async (
@@ -121,7 +174,6 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
         if (!append) {
           setFloorMap({});
           setExpandedFloors({});
-          setLoadingFloors({});
         }
       } catch (err: unknown) {
         noticeRef.current(`加载评论失败: ${String(err)}`);
@@ -132,129 +184,145 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
     [],
   );
 
-  const targetType = target?.resourceType ?? "";
-  const targetId = target?.resourceId ?? "";
-  const targetTitle = target?.title ?? "";
-
   useEffect(() => {
-    if (targetType === "" || targetId === "") {
+    if (target === null) {
       loadedKeyRef.current = "";
       setComments([]);
       setTotal(0);
       setHasMore(false);
       setCursor(null);
-      setFloorMap({});
-      setExpandedFloors({});
-      setLoadingFloors({});
+      setNotes([]);
       return;
     }
-    const key = `${targetType}:${targetId}:${sort}`;
-    if (loadedKeyRef.current === key) {
-      return;
-    }
+    const key = `${target.resourceType}:${target.resourceId}:${sort}`;
+    if (loadedKeyRef.current === key) return;
     loadedKeyRef.current = key;
-    void loadComments(
-      { resourceType: targetType as CommentResourceType, resourceId: targetId, title: targetTitle },
-      sort,
-      1,
-      null,
-      false,
-    );
-  }, [targetType, targetId, targetTitle, sort, loadComments]);
+    void loadComments(target, sort, 1, null, false);
+  }, [target, sort, loadComments]);
 
-  async function loadFloor(commentId: string, append = false) {
-    if (target === null) {
-      return;
+  useEffect(() => {
+    if (activeTab !== "notes" || target === null || target.resourceType !== "track") return;
+    let cancelled = false;
+    setNotesLoading(true);
+    void (
+      bitariaApi.providerInvokeExtension("netease", "catalog.song_notes", {
+        track_id: target.resourceId,
+        limit: 20,
+      }) as Promise<{ notes?: SongNoteItem[] }>
+    )
+      .then((res) => {
+        if (!cancelled) setNotes(Array.isArray(res?.notes) ? res.notes : []);
+      })
+      .catch(() => {
+        if (!cancelled) setNotes([]);
+      })
+      .finally(() => {
+        if (!cancelled) setNotesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, target]);
+
+  useEffect(() => {
+    if (activeTab !== "comments" || !hasMore || loading || target === null) return undefined;
+    const node = sentinelRef.current;
+    if (!node) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void loadComments(target, sort, pageNo + 1, cursor, true);
+        }
+      },
+      { rootMargin: "180px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [activeTab, hasMore, loading, target, sort, pageNo, cursor, loadComments]);
+
+  useEffect(() => {
+    const q = mentionQuery.trim();
+    if (!mentionOpen || q === "") {
+      setMentionHits([]);
+      return undefined;
     }
-    const existing = floorMap[commentId];
-    if (!append && existing !== undefined) {
-      setExpandedFloors((prev) => ({ ...prev, [commentId]: true }));
-      return;
-    }
-    const timeCursor = append ? (existing?.next_time_ms ?? 0) : 0;
-    setLoadingFloors((prev) => ({ ...prev, [commentId]: true }));
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (
+        bitariaApi.providerInvokeExtension("netease", "catalog.search_users", {
+          keyword: q,
+          limit: 8,
+          offset: 0,
+        }) as Promise<{ users?: MentionUserHit[] }>
+      )
+        .then((res) => {
+          if (!cancelled) setMentionHits(Array.isArray(res?.users) ? res.users : []);
+        })
+        .catch(() => {
+          if (!cancelled) setMentionHits([]);
+        });
+    }, 240);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [mentionOpen, mentionQuery]);
+
+  async function loadFloor(parentCommentId: string, timeMs: number | null, append: boolean) {
+    if (target === null) return;
+    setLoadingFloors((prev) => ({ ...prev, [parentCommentId]: true }));
     try {
-      const floor = await bitariaApi.commentFloor(
+      const page = await bitariaApi.commentFloor(
         target.resourceType,
         target.resourceId,
-        commentId,
-        15,
-        timeCursor,
+        parentCommentId,
+        20,
+        timeMs ?? 0,
       );
       setFloorMap((prev) => {
-        if (!append || !prev[commentId]) {
-          return { ...prev, [commentId]: floor };
+        const existing = prev[parentCommentId];
+        if (append && existing) {
+          return {
+            ...prev,
+            [parentCommentId]: {
+              ...page,
+              comments: [...existing.comments, ...page.comments],
+            },
+          };
         }
-        const seen = new Set(prev[commentId].comments.map((c) => c.comment_id));
-        const merged = [
-          ...prev[commentId].comments,
-          ...floor.comments.filter((c) => !seen.has(c.comment_id)),
-        ];
-        return {
-          ...prev,
-          [commentId]: {
-            ...floor,
-            comments: merged,
-          },
-        };
+        return { ...prev, [parentCommentId]: page };
       });
-      setExpandedFloors((prev) => ({ ...prev, [commentId]: true }));
+      setExpandedFloors((prev) => ({ ...prev, [parentCommentId]: true }));
     } catch (err: unknown) {
       onNotice(`加载楼层回复失败: ${String(err)}`);
     } finally {
-      setLoadingFloors((prev) => ({ ...prev, [commentId]: false }));
+      setLoadingFloors((prev) => ({ ...prev, [parentCommentId]: false }));
     }
   }
 
-  function toggleFloor(commentId: string) {
-    if (expandedFloors[commentId]) {
-      setExpandedFloors((prev) => ({ ...prev, [commentId]: false }));
+  function toggleFloor(parentCommentId: string) {
+    if (expandedFloors[parentCommentId]) {
+      setExpandedFloors((prev) => ({ ...prev, [parentCommentId]: false }));
       return;
     }
-    void loadFloor(commentId, false);
+    if (floorMap[parentCommentId]) {
+      setExpandedFloors((prev) => ({ ...prev, [parentCommentId]: true }));
+      return;
+    }
+    void loadFloor(parentCommentId, null, false);
   }
 
   async function handleToggleLike(comment: CommentItem, parentCommentId?: string) {
-    if (!target || likingMap[comment.comment_id]) {
-      return;
-    }
-    const nextLiked = !Boolean(comment.liked);
+    if (target === null || likingMap[comment.comment_id]) return;
+    const nextLiked = !comment.liked;
     const delta = nextLiked ? 1 : -1;
-    const applyPatch = (item: CommentItem, likedVal: boolean, countDelta: number): CommentItem => ({
-      ...item,
-      liked: likedVal,
-      liked_count: Math.max(0, item.liked_count + countDelta),
-    });
-
     setLikingMap((prev) => ({ ...prev, [comment.comment_id]: true }));
-    if (parentCommentId) {
-      setFloorMap((prev) => {
-        const floor = prev[parentCommentId];
-        if (!floor) return prev;
-        return {
-          ...prev,
-          [parentCommentId]: {
-            ...floor,
-            comments: floor.comments.map((c) =>
-              c.comment_id === comment.comment_id ? applyPatch(c, nextLiked, delta) : c,
-            ),
-          },
-        };
-      });
-    } else {
-      setComments((prev) =>
-        prev.map((c) => (c.comment_id === comment.comment_id ? applyPatch(c, nextLiked, delta) : c)),
-      );
-    }
-
-    try {
-      await bitariaApi.commentLike(
-        target.resourceType,
-        target.resourceId,
-        comment.comment_id,
-        nextLiked,
-      );
-    } catch (error) {
+    const applyPatch = (c: CommentItem, liked: boolean, diff: number): CommentItem => ({
+      ...c,
+      liked,
+      liked_count: Math.max(0, c.liked_count + diff),
+    });
+    const updateList = (liked: boolean, diff: number) => {
       if (parentCommentId) {
         setFloorMap((prev) => {
           const floor = prev[parentCommentId];
@@ -264,18 +332,27 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
             [parentCommentId]: {
               ...floor,
               comments: floor.comments.map((c) =>
-                c.comment_id === comment.comment_id ? applyPatch(c, !nextLiked, -delta) : c,
+                c.comment_id === comment.comment_id ? applyPatch(c, liked, diff) : c,
               ),
             },
           };
         });
       } else {
         setComments((prev) =>
-          prev.map((c) =>
-            c.comment_id === comment.comment_id ? applyPatch(c, !nextLiked, -delta) : c,
-          ),
+          prev.map((c) => (c.comment_id === comment.comment_id ? applyPatch(c, liked, diff) : c)),
         );
       }
+    };
+    updateList(nextLiked, delta);
+    try {
+      await bitariaApi.commentLike(
+        target.resourceType,
+        target.resourceId,
+        comment.comment_id,
+        nextLiked,
+      );
+    } catch (error) {
+      updateList(!nextLiked, -delta);
       onNotice(`点赞失败：${String(error)}`);
     } finally {
       setLikingMap((prev) => ({ ...prev, [comment.comment_id]: false }));
@@ -302,6 +379,8 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
         onNotice("评论发表成功");
       }
       setDraft("");
+      setEmojiOpen(false);
+      setMentionOpen(false);
       loadedKeyRef.current = "";
       if (sort !== "latest") {
         setSort("latest");
@@ -332,291 +411,452 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
     }
   }
 
+  function insertIntoDraft(snippet: string) {
+    setDraft((prev) => `${prev}${snippet}`);
+    inputRef.current?.focus();
+  }
+
   if (target === null) {
     return (
       <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-zinc-500">
-        播放线上曲目或点击歌曲、歌单、专辑旁的“评论”按钮查看热评与楼层回复
+        播放线上曲目或点击歌曲、歌单、专辑旁的“评论”按钮查看热评与云村笔记
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-6 py-3.5 text-xs">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="ba-accent-soft shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium">
-              {resourceTypeLabel(target.resourceType)}
-            </span>
-            <span className="truncate text-sm font-semibold text-zinc-100">{target.title}</span>
-          </div>
-          <div className="mt-1 tabular-nums text-[11px] text-zinc-500">全部评论 · {total}</div>
-        </div>
-        <div className="flex shrink-0 gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] p-0.5">
-          {(["hot", "latest", "recommend"] as const).map((mode) => (
+    <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+      <div className="flex items-center justify-between gap-4 border-b border-white/[0.06] px-4 py-3">
+        <div className="flex items-center gap-5">
+          <button
+            type="button"
+            onClick={() => setActiveTab("comments")}
+            className={`relative cursor-pointer pb-1 text-sm font-semibold transition ${
+              activeTab === "comments" ? "text-white" : "text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            评论
+            {activeTab === "comments" && (
+              <span className="absolute inset-x-1 -bottom-0.5 h-[2.5px] rounded-full bg-rose-500" />
+            )}
+          </button>
+          {target.resourceType === "track" && (
             <button
-              key={mode}
               type="button"
-              onClick={() => setSort(mode)}
-              className={`cursor-pointer rounded-full px-3 py-1 text-[11px] transition ${
-                sort === mode
-                  ? "ba-accent-solid font-medium"
-                  : "text-zinc-400 hover:text-zinc-100"
+              onClick={() => setActiveTab("notes")}
+              className={`relative cursor-pointer pb-1 text-sm font-semibold transition ${
+                activeTab === "notes" ? "text-white" : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              {mode === "hot" ? "最热" : mode === "latest" ? "最新" : "推荐"}
+              笔记
+              {activeTab === "notes" && (
+                <span className="absolute inset-x-1 -bottom-0.5 h-[2.5px] rounded-full bg-rose-500" />
+              )}
             </button>
-          ))}
+          )}
+          <span className="truncate text-xs text-zinc-500">{target.title}</span>
         </div>
+
+        {activeTab === "comments" && (
+          <div className="flex shrink-0 items-center gap-4 text-xs">
+            {(["recommend", "hot", "latest"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setSort(mode)}
+                className={`cursor-pointer transition ${
+                  sort === mode ? "font-semibold text-white" : "text-zinc-500 hover:text-zinc-200"
+                }`}
+              >
+                {mode === "recommend" ? "推荐" : mode === "hot" ? "最热" : "最新"}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-2">
-        {loading && comments.length === 0 && (
-          <div className="py-10 text-center text-xs text-zinc-500">加载评论中...</div>
-        )}
-        {!loading && comments.length === 0 && (
-          <div className="py-10 text-center text-xs text-zinc-500">暂无评论</div>
-        )}
-        <div className="divide-y divide-white/[0.06]">
-          {comments.map((item) => {
-            const floor = floorMap[item.comment_id];
-            const isExpanded = Boolean(expandedFloors[item.comment_id]);
-            const isFloorLoading = Boolean(loadingFloors[item.comment_id]);
-            const floorTotal = floor ? Math.max(floor.total, item.reply_count) : item.reply_count;
+      {activeTab === "comments" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
+          <div className="pb-1 pt-2 text-xs font-medium text-zinc-400">评论 ({total})</div>
+          {loading && comments.length === 0 && (
+            <div className="flex items-center justify-center gap-2 py-12 text-xs text-zinc-500">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>加载评论中...</span>
+            </div>
+          )}
+          {!loading && comments.length === 0 && (
+            <div className="py-12 text-center text-xs text-zinc-500">暂无评论，来抢个沙发吧</div>
+          )}
 
-            return (
-              <div key={item.comment_id} className="py-4 text-xs">
-                <div className="flex items-start gap-3">
-                  <CommentAvatar url={item.avatar_url} name={item.nickname} sizeClass="h-10 w-10 mt-0.5" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span
-                        style={{ color: "var(--ba-accent)" }}
-                        className="truncate text-[12px] font-medium opacity-90"
-                      >
-                        {item.nickname}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-zinc-100">
-                      {item.content}
-                    </div>
-                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
-                      <span className="tabular-nums">{formatCommentTime(item.time_ms)}</span>
-                      <div className="flex items-center gap-3.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setReplyTo({ commentId: item.comment_id, nickname: item.nickname })
-                          }
-                          title="回复该评论"
-                          className={
-                            "inline-flex cursor-pointer items-center gap-1 " +
-                            "text-zinc-400 transition hover:text-zinc-100"
-                          }
-                        >
-                          <Reply className="h-3.5 w-3.5" />
-                          <span>回复</span>
-                        </button>
-                        {confirmDeleteId === item.comment_id ? (
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteComment(item.comment_id)}
-                            className={
-                              "cursor-pointer rounded bg-rose-500/20 px-2 py-0.5 " +
-                              "text-rose-300 hover:bg-rose-500/30"
-                            }
-                          >
-                            确认删除
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(item.comment_id)}
-                            title="删除评论（仅限本人评论）"
-                            className={
-                              "inline-flex cursor-pointer items-center " +
-                              "text-zinc-500 transition hover:text-rose-400"
-                            }
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={Boolean(likingMap[item.comment_id])}
-                          onClick={() => void handleToggleLike(item)}
-                          title={item.liked ? "取消点赞" : "点赞"}
-                          className={
-                            "inline-flex cursor-pointer items-center gap-1 tabular-nums transition " +
-                            (item.liked
-                              ? "text-rose-400 hover:text-rose-300"
-                              : "text-zinc-400 hover:text-zinc-100") +
-                            " disabled:opacity-50"
-                          }
-                        >
-                          <span>{item.liked_count > 0 ? item.liked_count : ""}</span>
-                          <ThumbsUp className={`h-3.5 w-3.5 ${item.liked ? "fill-current" : ""}`} />
-                        </button>
-                        {item.reply_count > 0 && (
-                          <button
-                            type="button"
-                            disabled={isFloorLoading && !isExpanded}
-                            onClick={() => toggleFloor(item.comment_id)}
-                            className={
-                              "inline-flex cursor-pointer items-center gap-1 text-[11px] " +
-                              "text-zinc-400 transition hover:text-zinc-100 disabled:opacity-50"
-                            }
-                          >
-                            {isFloorLoading && !isExpanded ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <MessageSquare className="h-3.5 w-3.5" />
+          <div className="divide-y divide-white/[0.05]">
+            {comments.map((item) => {
+              const floor = floorMap[item.comment_id];
+              const isExpanded = Boolean(expandedFloors[item.comment_id]);
+              const isFloorLoading = Boolean(loadingFloors[item.comment_id]);
+              const floorTotal = floor ? Math.max(floor.total, item.reply_count) : item.reply_count;
+              const openUser = () => {
+                if (item.user_id > 0) {
+                  onOpenUserProfile?.(String(item.user_id), {
+                    nickname: item.nickname,
+                    avatar_url: item.avatar_url,
+                  });
+                }
+              };
+
+              return (
+                <div key={item.comment_id} className="group py-4 text-xs">
+                  <div className="flex items-start gap-3">
+                    <CommentAvatar
+                      url={item.avatar_url}
+                      name={item.nickname}
+                      sizeClass="h-9 w-9 mt-0.5"
+                      onClick={openUser}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={openUser}
+                              className={
+                                "cursor-pointer truncate text-[13px] font-medium text-zinc-200 " +
+                                "hover:text-white hover:underline"
+                              }
+                            >
+                              {item.nickname}
+                            </button>
+                            {item.vip_icon_url && (
+                              <img
+                                src={item.vip_icon_url}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className="h-3.5 w-auto object-contain"
+                              />
                             )}
-                            <span className="tabular-nums">
-                              {isExpanded ? `收起 (${floorTotal})` : `${item.reply_count}`}
-                            </span>
-                            {isExpanded ? (
-                              <ChevronUp className="h-3 w-3" />
-                            ) : (
-                              <ChevronDown className="h-3 w-3" />
-                            )}
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-2 text-[11px] text-zinc-500">
+                            <span className="tabular-nums">{formatMobileCommentTime(item.time_ms)}</span>
+                            {item.ip_location && <span>{item.ip_location}</span>}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-3 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReplyTo({ commentId: item.comment_id, nickname: item.nickname })
+                            }
+                            title="回复"
+                            className={
+                              "cursor-pointer text-zinc-500 opacity-0 transition " +
+                              "hover:text-zinc-100 group-hover:opacity-100"
+                            }
+                          >
+                            <Reply className="h-3.5 w-3.5" />
                           </button>
+                          {confirmDeleteId === item.comment_id ? (
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteComment(item.comment_id)}
+                              className="cursor-pointer rounded bg-rose-500/20 px-2 py-0.5 text-[11px] text-rose-300"
+                            >
+                              确认删
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(item.comment_id)}
+                              title="删除（仅本人评论）"
+                              className={
+                                "cursor-pointer text-zinc-500 opacity-0 transition " +
+                                "hover:text-rose-400 group-hover:opacity-100"
+                              }
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={Boolean(likingMap[item.comment_id])}
+                            onClick={() => void handleToggleLike(item)}
+                            className={
+                              "inline-flex cursor-pointer items-center gap-1 text-[12px] tabular-nums transition " +
+                              (item.liked ? "text-rose-400" : "text-zinc-400 hover:text-zinc-100")
+                            }
+                          >
+                            {item.liked_count > 0 && <span>{item.liked_count}</span>}
+                            <ThumbsUp className={`h-3.5 w-3.5 ${item.liked ? "fill-current" : ""}`} />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="mt-2 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-zinc-100">
+                        {renderCommentRichText(
+                          item.content,
+                          (nick) => onSearchMention?.(nick),
+                          (topic) => insertIntoDraft(` #${topic}# `),
                         )}
                       </div>
-                    </div>
 
-                    {isExpanded && floor !== undefined && (
-                      <div className="mt-3 rounded-xl bg-white/[0.035] px-3.5 py-1">
-                        {floor.comments.length === 0 ? (
-                          <div className="py-2.5 text-[11px] text-zinc-500">暂无更多楼层回复</div>
-                        ) : (
+                      {item.be_replied && (
+                        <div className="mt-2 border-l-2 border-white/15 pl-2.5 text-[12px] text-zinc-400">
+                          <span className="font-medium text-sky-400">@{item.be_replied.nickname}</span>
+                          <span>：{item.be_replied.content}</span>
+                        </div>
+                      )}
+
+                      {item.reply_count > 0 && (
+                        <button
+                          type="button"
+                          disabled={isFloorLoading && !isExpanded}
+                          onClick={() => toggleFloor(item.comment_id)}
+                          className={
+                            "mt-2.5 inline-flex cursor-pointer items-center gap-1.5 " +
+                            "text-[11.5px] text-sky-400/90 hover:text-sky-300"
+                          }
+                        >
+                          <span className="h-[1px] w-4 bg-white/15" />
+                          {isFloorLoading && !isExpanded ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : null}
+                          <span>{isExpanded ? `收起回复 (${floorTotal})` : `展开${item.reply_count}条回复`}</span>
+                          {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                        </button>
+                      )}
+
+                      {isExpanded && floor !== undefined && (
+                        <div className="mt-2.5 rounded-xl bg-white/[0.03] px-3 py-1">
                           <div className="divide-y divide-white/[0.05]">
                             {floor.comments.map((reply) => (
                               <div key={reply.comment_id} className="flex items-start gap-2.5 py-2.5">
                                 <CommentAvatar
                                   url={reply.avatar_url}
                                   name={reply.nickname}
-                                  sizeClass="h-7 w-7 mt-0.5"
+                                  sizeClass="h-6 w-6 mt-0.5"
+                                  onClick={() => {
+                                    if (reply.user_id > 0) {
+                                      onOpenUserProfile?.(String(reply.user_id), {
+                                        nickname: reply.nickname,
+                                        avatar_url: reply.avatar_url,
+                                      });
+                                    }
+                                  }}
                                 />
                                 <div className="min-w-0 flex-1">
-                                  <div className="truncate text-[11px] font-medium text-zinc-300">
-                                    {reply.nickname}
-                                  </div>
-                                  <div
-                                    className={
-                                      "mt-1 whitespace-pre-wrap break-words text-[12px] " +
-                                      "leading-relaxed text-zinc-200"
-                                    }
-                                  >
-                                    {reply.content}
-                                  </div>
-                                  <div
-                                    className={
-                                      "mt-1.5 flex items-center justify-between gap-2 " +
-                                      "tabular-nums text-[10px] text-zinc-500"
-                                    }
-                                  >
-                                    <span>{formatCommentTime(reply.time_ms)}</span>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="truncate text-[11.5px] font-medium text-zinc-300">
+                                      {reply.nickname}
+                                    </span>
                                     <button
                                       type="button"
                                       disabled={Boolean(likingMap[reply.comment_id])}
                                       onClick={() => void handleToggleLike(reply, item.comment_id)}
-                                      title={reply.liked ? "取消点赞" : "点赞"}
-                                      className={
-                                        "inline-flex cursor-pointer items-center gap-1 transition " +
-                                        (reply.liked
-                                          ? "text-rose-400 hover:text-rose-300"
-                                          : "text-zinc-400 hover:text-zinc-100") +
-                                        " disabled:opacity-50"
-                                      }
+                                      className={`inline-flex cursor-pointer items-center gap-1 text-[11px] ${
+                                        reply.liked ? "text-rose-400" : "text-zinc-500 hover:text-zinc-200"
+                                      }`}
                                     >
                                       {reply.liked_count > 0 && <span>{reply.liked_count}</span>}
                                       <ThumbsUp className={`h-3 w-3 ${reply.liked ? "fill-current" : ""}`} />
                                     </button>
                                   </div>
+                                  <div className="mt-1 whitespace-pre-wrap break-words text-[12.5px] text-zinc-200">
+                                    {renderCommentRichText(
+                                      reply.content,
+                                      (nick) => onSearchMention?.(nick),
+                                      (topic) => insertIntoDraft(` #${topic}# `),
+                                    )}
+                                  </div>
+                                  <div className="mt-1 text-[10px] text-zinc-500">
+                                    {formatMobileCommentTime(reply.time_ms)}
+                                    {reply.ip_location ? ` · ${reply.ip_location}` : ""}
+                                  </div>
                                 </div>
                               </div>
                             ))}
                           </div>
-                        )}
-
-                        {(floor.has_more || floor.comments.length > 3) && (
-                          <div
-                            className={
-                              "flex items-center justify-between border-t " +
-                              "border-white/[0.05] py-2 text-[11px]"
-                            }
-                          >
-                            {floor.has_more ? (
-                              <button
-                                type="button"
-                                disabled={isFloorLoading}
-                                onClick={() => void loadFloor(item.comment_id, true)}
-                                style={{ color: "var(--ba-accent)" }}
-                                className={
-                                  "inline-flex cursor-pointer items-center gap-1 " +
-                                  "hover:underline disabled:opacity-50"
-                                }
-                              >
-                                {isFloorLoading && <Loader2 className="h-3 w-3 animate-spin" />}
-                                <span>
-                                  {isFloorLoading
-                                    ? "加载更多回复..."
-                                    : `查看更多回复（已显示 ${floor.comments.length} / ${floorTotal}）`}
-                                </span>
-                              </button>
-                            ) : (
-                              <span className="text-[10px] text-zinc-500">
-                                共 {floor.comments.length} 条回复
-                              </span>
-                            )}
+                          {floor.has_more && floor.next_time_ms !== null && (
                             <button
                               type="button"
-                              onClick={() => toggleFloor(item.comment_id)}
-                              className={
-                                "inline-flex cursor-pointer items-center gap-0.5 " +
-                                "text-zinc-400 hover:text-zinc-200"
-                              }
+                              disabled={isFloorLoading}
+                              onClick={() => void loadFloor(item.comment_id, floor.next_time_ms, true)}
+                              className="py-1.5 text-[11px] text-sky-400 hover:underline disabled:opacity-40"
                             >
-                              <span>收起</span>
-                              <ChevronUp className="h-3 w-3" />
+                              {isFloorLoading ? "加载中..." : "查看更多回复"}
                             </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+
+          <div ref={sentinelRef} className="flex h-10 items-center justify-center text-[11px] text-zinc-500">
+            {loading && comments.length > 0 ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                正在自动加载更多评论...
+              </span>
+            ) : !hasMore && comments.length > 0 ? (
+              <span>已加载全部评论</span>
+            ) : null}
+          </div>
         </div>
-        {hasMore && (
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void loadComments(target, sort, pageNo + 1, cursor, true)}
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          {notesLoading ? (
+            <div className="flex items-center justify-center gap-2 py-14 text-xs text-zinc-400">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>加载相关云村笔记...</span>
+            </div>
+          ) : notes.length === 0 ? (
+            <div className="py-14 text-center text-xs text-zinc-500">这首歌暂无公开云村笔记</div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {notes.map((note) => (
+                <div key={note.id} className="overflow-hidden rounded-2xl bg-white/[0.03] p-3 text-xs">
+                  {note.cover_url && (
+                    <img
+                      src={note.cover_url}
+                      alt=""
+                      loading="lazy"
+                      className="mb-2.5 h-36 w-full rounded-xl object-cover"
+                    />
+                  )}
+                  <p className="line-clamp-3 text-[12.5px] leading-relaxed text-zinc-100">
+                    {renderCommentRichText(note.text, (nick) => onSearchMention?.(nick))}
+                  </p>
+                  <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        note.user_id &&
+                        onOpenUserProfile?.(note.user_id, {
+                          nickname: note.nickname,
+                          avatar_url: note.avatar_url,
+                        })
+                      }
+                      className="flex min-w-0 cursor-pointer items-center gap-1.5 hover:text-white"
+                    >
+                      <CommentAvatar url={note.avatar_url} name={note.nickname} sizeClass="h-5 w-5" />
+                      <span className="truncate">{note.nickname || "云村用户"}</span>
+                    </button>
+                    <span className="inline-flex shrink-0 items-center gap-1 tabular-nums text-zinc-500">
+                      <ThumbsUp className="h-3 w-3" />
+                      {note.liked_count}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="relative shrink-0 border-t border-white/[0.06] bg-white/[0.02] px-4 pb-3 pt-2">
+        <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
+          <span className="shrink-0 text-zinc-500"># 话题</span>
+          {topics.map((topic) => (
+            <button
+              key={topic}
+              type="button"
+              onClick={() => insertIntoDraft(` #${topic}# `)}
+              className={
+                "shrink-0 cursor-pointer rounded-full bg-white/[0.06] px-2.5 py-0.5 " +
+                "text-zinc-300 transition hover:bg-white/[0.12] hover:text-white"
+              }
+            >
+              # {topic}
+            </button>
+          ))}
+        </div>
+
+        {emojiOpen && (
+          <div
             className={
-              "my-3 w-full cursor-pointer rounded-full border border-white/[0.08] bg-white/[0.04] py-2 " +
-              "text-xs text-zinc-300 transition hover:bg-white/[0.08] disabled:opacity-40"
+              "absolute bottom-full left-4 z-40 mb-2 grid max-h-52 w-80 grid-cols-8 gap-1 " +
+              "overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/95 p-2.5 " +
+              "shadow-[0_10px_28px_rgba(15,23,42,0.18)] backdrop-blur-2xl"
             }
           >
-            {loading ? "加载中..." : "加载更多评论"}
-          </button>
+            {NCM_EMOJIS.map((em) => (
+              <button
+                key={em.code}
+                type="button"
+                title={em.code}
+                onClick={() => insertIntoDraft(em.code)}
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg hover:bg-white/10"
+              >
+                {em.id ? (
+                  <img
+                    src={getNcmEmojiUrl(em.id)}
+                    alt={em.fallback}
+                    className="h-5 w-5"
+                    onError={(e) => {
+                      const s = document.createElement("span");
+                      s.textContent = em.fallback;
+                      e.currentTarget.replaceWith(s);
+                    }}
+                  />
+                ) : (
+                  <span className="text-base">{em.fallback}</span>
+                )}
+              </button>
+            ))}
+          </div>
         )}
-      </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handlePostComment();
-        }}
-        className="shrink-0 border-t border-white/[0.06] bg-white/[0.02] px-6 py-3"
-      >
+        {mentionOpen && (
+          <div
+            className={
+              "absolute bottom-full right-4 z-40 mb-2 w-64 rounded-2xl border border-white/10 " +
+              "bg-zinc-950/95 p-2.5 text-xs shadow-[0_10px_28px_rgba(15,23,42,0.18)] backdrop-blur-2xl"
+            }
+          >
+            <input
+              type="text"
+              autoFocus
+              value={mentionQuery}
+              onChange={(e) => setMentionQuery(e.target.value)}
+              placeholder="输入昵称 @ 提及用户..."
+              className="mb-2 w-full rounded-lg bg-white/[0.07] px-2.5 py-1.5 text-xs text-zinc-100 outline-none"
+            />
+            <div className="max-h-40 space-y-0.5 overflow-y-auto">
+              {mentionHits.length === 0 ? (
+                <div className="py-2 text-center text-[11px] text-zinc-500">
+                  {mentionQuery.trim() ? "未找到用户" : "输入关键词搜索用户"}
+                </div>
+              ) : (
+                mentionHits.map((u) => (
+                  <button
+                    key={u.user_id}
+                    type="button"
+                    onClick={() => {
+                      insertIntoDraft(`@${u.nickname} `);
+                      setMentionOpen(false);
+                      setMentionQuery("");
+                    }}
+                    className={
+                      "flex w-full cursor-pointer items-center gap-2 rounded-lg " +
+                      "px-2 py-1.5 text-left hover:bg-white/10"
+                    }
+                  >
+                    <CommentAvatar url={u.avatar_url} name={u.nickname} sizeClass="h-5 w-5" />
+                    <span className="truncate text-zinc-200">{u.nickname}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
         {replyTo !== null && (
           <div
             className={
-              "mb-2 flex items-center justify-between rounded-lg " +
+              "mb-1.5 flex items-center justify-between rounded-lg " +
               "bg-white/[0.05] px-3 py-1 text-[11px] text-zinc-300"
             }
           >
@@ -630,13 +870,21 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
             </button>
           </div>
         )}
-        <div className="flex items-center gap-2.5">
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handlePostComment();
+          }}
+          className="flex items-center gap-2"
+        >
           <input
+            ref={inputRef}
             type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={140}
-            placeholder={replyTo ? `回复 @${replyTo.nickname}...` : "说点什么吧，回车发布..."}
+            placeholder={replyTo ? `回复 @${replyTo.nickname}...` : "评论为舟，载Ta入星途..."}
             className={
               "min-w-0 flex-1 rounded-full border border-white/[0.08] bg-white/[0.05] " +
               "px-4 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none " +
@@ -644,17 +892,56 @@ export function CommentsPanel({ target, onNotice }: CommentsPanelProps) {
             }
           />
           <button
+            type="button"
+            onClick={() => {
+              setEmojiOpen((v) => !v);
+              setMentionOpen(false);
+            }}
+            title="插入网易云官方表情"
+            className={
+              "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center " +
+              "rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+            }
+          >
+            <Smile className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMentionOpen((v) => !v);
+              setEmojiOpen(false);
+            }}
+            title="@ 提及用户"
+            className={
+              "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center " +
+              "rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+            }
+          >
+            <AtSign className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => insertIntoDraft(" #话题# ")}
+            title="插入 #话题#"
+            className={
+              "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center " +
+              "rounded-full text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+            }
+          >
+            <Hash className="h-4 w-4" />
+          </button>
+          <button
             type="submit"
             disabled={posting || draft.trim() === ""}
             className={
-              "ba-btn ba-accent-solid shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs " +
-              "font-medium disabled:opacity-40"
+              "ba-btn ba-accent-solid shrink-0 cursor-pointer rounded-full " +
+              "px-4 py-1.5 text-xs font-medium disabled:opacity-40"
             }
           >
-            {posting ? "发布中..." : "发布"}
+            {posting ? "发送中" : "发送"}
           </button>
-        </div>
-      </form>
+        </form>
+      </div>
     </div>
   );
 }
