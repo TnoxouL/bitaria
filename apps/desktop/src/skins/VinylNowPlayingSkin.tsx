@@ -39,6 +39,7 @@ import { AudioSpectrumCanvas, useVisualizerMode } from "../ui/dsp/AudioSpectrumC
 import { DspQuickPopover } from "../ui/dsp/DspQuickPopover";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { SmoothScrubBar } from "./SmoothScrubBar";
+import { useTrackOnlineCount } from "../hooks/useTrackChorus";
 
 const MODE_ORDER: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
 
@@ -54,6 +55,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
   const [lyricMenuOpen, setLyricMenuOpen] = useState(false);
   const lyricMenuRef = useRef<HTMLDivElement | null>(null);
   const { activeTheme } = usePluginManager();
+  const onlineCountText = useTrackOnlineCount();
   const { anyCapability } = useProviderCapabilities();
   const isLight = activeTheme.colorScheme === "light";
   const lyricSettings = useLyricSettings();
@@ -341,15 +343,37 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                 >
                   {title}
                 </h1>
-                <div className={`mt-1 text-xs ${isLight ? "text-zinc-600" : "text-stone-400"}`}>
-                  {providerTrack ? (
-                    <ArtistTextLink
-                      artists={providerTrack.artists}
-                      artistIds={providerTrack.artist_ids}
-                      onSelectArtist={actions.openArtist}
-                    />
-                  ) : (
-                    <span className="block truncate">{artist}</span>
+                <div
+                  className={
+                    `mt-1 flex items-center gap-2.5 text-xs ` +
+                    (isLight ? "text-zinc-600" : "text-stone-400")
+                  }
+                >
+                  <div className="min-w-0 truncate">
+                    {providerTrack ? (
+                      <ArtistTextLink
+                        artists={providerTrack.artists}
+                        artistIds={providerTrack.artist_ids}
+                        onSelectArtist={actions.openArtist}
+                      />
+                    ) : (
+                      <span className="block truncate">{artist}</span>
+                    )}
+                  </div>
+                  {onlineCountText && (
+                    <span
+                      className={
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 " +
+                        "text-[11px] tabular-nums " +
+                        (isLight
+                          ? "bg-emerald-500/10 text-emerald-700"
+                          : "bg-emerald-400/10 text-emerald-300/90")
+                      }
+                      title="当前同曲实时在听人数"
+                    >
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                      <span>{onlineCountText}</span>
+                    </span>
                   )}
                 </div>
               </div>

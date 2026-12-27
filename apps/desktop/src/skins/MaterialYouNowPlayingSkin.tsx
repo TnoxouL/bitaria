@@ -33,6 +33,7 @@ import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { DspQuickPopover } from "../ui/dsp/DspQuickPopover";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { SmoothScrubBar } from "./SmoothScrubBar";
+import { useTrackOnlineCount } from "../hooks/useTrackChorus";
 
 const PLUGIN_ID = "official.material-you-nowplaying";
 const MODE_ORDER: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
@@ -84,6 +85,7 @@ function OptionGrid<T extends string>({
 
 export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
   const mgr = usePluginManager();
+  const onlineCountText = useTrackOnlineCount();
   const [showTranslation, setShowTranslation] = useState(true);
   const [copyMode, setCopyMode] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -310,15 +312,23 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{title}</div>
-            <div className="truncate text-xs opacity-70">
-              {providerTrack ? (
-                <ArtistTextLink
-                  artists={providerTrack.artists}
-                  artistIds={providerTrack.artist_ids}
-                  onSelectArtist={actions.openArtist}
-                />
-              ) : (
-                <span>{artist}</span>
+            <div className="flex items-center gap-2 text-xs opacity-75">
+              <div className="min-w-0 truncate">
+                {providerTrack ? (
+                  <ArtistTextLink
+                    artists={providerTrack.artists}
+                    artistIds={providerTrack.artist_ids}
+                    onSelectArtist={actions.openArtist}
+                  />
+                ) : (
+                  <span>{artist}</span>
+                )}
+              </div>
+              {onlineCountText && (
+                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-emerald-400">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                  <span>{onlineCountText}</span>
+                </span>
               )}
             </div>
           </div>

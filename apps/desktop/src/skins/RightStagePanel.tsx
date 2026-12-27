@@ -29,6 +29,7 @@ import { QualityPopover, SignalPathPopover } from "./AudioPopovers";
 import { DspQuickPopover } from "../ui/dsp/DspQuickPopover";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { SmoothScrubBar } from "./SmoothScrubBar";
+import { useTrackOnlineCount } from "../hooks/useTrackChorus";
 
 const MODE_ORDER: PlayMode[] = ["sequential", "repeat_all", "repeat_one", "shuffle"];
 
@@ -87,6 +88,7 @@ export function RightStagePanel({
   const durationMs = progress.duration_ms ?? providerTrack?.duration_ms ?? localEntry?.duration_ms ?? 0;
   const isPlaying = progress.phase.state === "playing";
   const isLiked = providerTrack !== null && likedIds.has(providerTrack.id);
+  const onlineCountText = useTrackOnlineCount();
 
   useEffect(() => {
     const check = () => {
@@ -167,16 +169,30 @@ export function RightStagePanel({
                 </span>
               </button>
             </div>
-            <div className="mt-0.5 truncate text-xs text-zinc-400">
-              {providerTrack ? (
-                <ArtistTextLink
-                  artists={providerTrack.artists}
-                  artistIds={providerTrack.artist_ids}
-                  className="hover:text-white"
-                  onSelectArtist={actions.openArtist}
-                />
-              ) : (
-                <span className="block truncate">{artist}</span>
+            <div className="mt-0.5 flex items-center gap-2 text-xs text-zinc-400">
+              <div className="min-w-0 flex-1 truncate">
+                {providerTrack ? (
+                  <ArtistTextLink
+                    artists={providerTrack.artists}
+                    artistIds={providerTrack.artist_ids}
+                    className="hover:text-white"
+                    onSelectArtist={actions.openArtist}
+                  />
+                ) : (
+                  <span className="block truncate">{artist}</span>
+                )}
+              </div>
+              {onlineCountText && (
+                <span
+                  className={
+                    "inline-flex shrink-0 items-center gap-1 text-[10.5px] tabular-nums " +
+                    (isLight ? "text-emerald-700/80" : "text-emerald-300/80")
+                  }
+                  title="当前同曲实时在听人数"
+                >
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                  <span>{onlineCountText}</span>
+                </span>
               )}
             </div>
           </div>

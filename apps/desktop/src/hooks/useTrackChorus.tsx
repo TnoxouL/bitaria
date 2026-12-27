@@ -10,9 +10,10 @@ export interface ChorusSegment {
 interface TrackMetaState {
   chorus: ChorusSegment[];
   redCountDesc: string;
+  onlineCountText: string;
 }
 
-const EMPTY_META: TrackMetaState = { chorus: [], redCountDesc: "" };
+const EMPTY_META: TrackMetaState = { chorus: [], redCountDesc: "", onlineCountText: "" };
 const TrackMetaContext = createContext<TrackMetaState>(EMPTY_META);
 const chorusCache = new Map<string, ChorusSegment[]>();
 const redCountCache = new Map<string, string>();
@@ -23,6 +24,10 @@ export function useChorusSegments(): ChorusSegment[] {
 
 export function useTrackRedCount(): string {
   return useContext(TrackMetaContext).redCountDesc;
+}
+
+export function useTrackOnlineCount(): string {
+  return useContext(TrackMetaContext).onlineCountText;
 }
 
 interface ChorusProviderProps {
@@ -47,16 +52,43 @@ export function ChorusProvider({ currentItem, children }: ChorusProviderProps) {
     const cacheKey = `${providerId}:${trackId}`;
     const cachedChorus = chorusCache.get(cacheKey);
     const cachedRed = redCountCache.get(cacheKey);
-    if (cachedChorus !== undefined && cachedRed !== undefined) {
-      setMeta({ chorus: cachedChorus, redCountDesc: cachedRed });
-      return;
-    }
 
     let cancelled = false;
+    let onlineTimer: number | null = null;
     setMeta({
       chorus: cachedChorus ?? [],
       redCountDesc: cachedRed ?? "",
+      onlineCountText: "",
     });
+
+    const pollOnlineCount = () => {
+      void (
+        bitariaApi.providerInvokeExtension(providerId, "track.online_count", {
+          track_id: trackId,
+        }) as Promise<{
+          count?: number;
+          text?: string;
+          interval_seconds?: number;
+          show?: boolean;
+        }>
+      )
+        .then((res) => {
+          if (cancelled) return;
+          const text =
+            res?.show === false
+              ? ""
+              : (res?.text?.trim() ??
+                (typeof res?.count === "number" && res.count > 0 ? `${res.count}人正在听` : ""));
+          setMeta((prev) => ({ ...prev, onlineCountText: text }));
+          const sec =
+            typeof res?.interval_seconds === "number" && res.interval_seconds >= 45
+              ? Math.min(180, res.interval_seconds)
+              : 60;
+          onlineTimer = window.setTimeout(pollOnlineCount, sec * 1000);
+        })
+        .catch(() => {});
+    };
+    pollOnlineCount();
 
     if (cachedChorus === undefined) {
       void (
@@ -117,6 +149,7 @@ export function ChorusProvider({ currentItem, children }: ChorusProviderProps) {
 
     return () => {
       cancelled = true;
+      if (onlineTimer !== null) window.clearTimeout(onlineTimer);
     };
   }, [currentItem]);
 
