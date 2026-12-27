@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useTrackRedCount } from "../hooks/useTrackChorus";
 
@@ -207,6 +207,8 @@ export function TactileLikeButton({
   const [popping, setPopping] = useState(false);
   const prevLikedRef = useRef(isLiked);
   const redCountDesc = useTrackRedCount();
+  const maskId = useId();
+  const hasCount = redCountDesc !== "";
 
   useEffect(() => {
     if (isLiked && !prevLikedRef.current) {
@@ -220,11 +222,11 @@ export function TactileLikeButton({
   }, [isLiked]);
 
   const dim = size === "md" ? "h-10 w-10" : "h-8 w-8";
-  const iconSize = size === "md" ? "h-[20px] w-[20px]" : "h-[17px] w-[17px]";
+  const iconSize = size === "md" ? "h-[21px] w-[21px]" : "h-[18px] w-[18px]";
   const tone = isLiked
     ? isLight
       ? "text-[#ff3a4e] hover:bg-rose-500/10"
-      : "text-[#ff4757] hover:bg-rose-500/15"
+      : "text-[#ff3b4e] hover:bg-rose-500/15"
     : isLight
       ? "text-zinc-500 hover:bg-black/[0.06] hover:text-zinc-900"
       : "text-zinc-400 hover:bg-white/[0.10] hover:text-white";
@@ -240,29 +242,37 @@ export function TactileLikeButton({
         <svg
           viewBox="0 0 24 24"
           className={`${iconSize} ${popping ? "ba-heart-pop" : ""}`}
-          fill={isLiked ? "currentColor" : "none"}
-          stroke="currentColor"
-          strokeWidth={isLiked ? 0 : 2.1}
-          strokeLinecap="round"
-          strokeLinejoin="round"
           aria-hidden="true"
         >
+          {hasCount && (
+            <defs>
+              <mask id={maskId}>
+                <rect x="0" y="0" width="24" height="24" fill="white" />
+                <circle cx="19.5" cy="5.8" r="6.4" fill="black" />
+              </mask>
+            </defs>
+          )}
           <path
+            mask={hasCount ? `url(#${maskId})` : undefined}
+            fill={isLiked ? "currentColor" : "none"}
+            stroke="currentColor"
+            strokeWidth={isLiked ? 0 : 2.1}
+            strokeLinecap="round"
+            strokeLinejoin="round"
             d={
-              "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 " +
-              "2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09 " +
-              "C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5 " +
-              "c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+              "M12 20.6c-.45 0-.88-.17-1.22-.47C6.1 16.02 2.4 12.82 2.4 8.75 " +
+              "2.4 5.58 4.86 3.2 7.95 3.2c1.72 0 3.28.76 4.05 1.98 " +
+              "C12.77 3.96 14.33 3.2 16.05 3.2c3.09 0 5.55 2.38 5.55 5.55 " +
+              "0 4.07-3.7 7.27-8.38 11.38-.34.3-.77.47-1.22.47z"
             }
           />
         </svg>
-        {redCountDesc !== "" && (
+        {hasCount && (
           <span
             className={
-              "pointer-events-none absolute -top-[2px] left-[56%] whitespace-nowrap " +
+              "pointer-events-none absolute -top-[2px] left-[58%] whitespace-nowrap " +
               "text-[9px] font-semibold leading-none tabular-nums " +
-              (isLight ? "" : "drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] ") +
-              (isLiked ? "text-[#ff5c6c]" : isLight ? "text-zinc-500" : "text-zinc-300")
+              (isLiked ? "text-[#ff4757]" : isLight ? "text-zinc-500" : "text-zinc-300")
             }
           >
             {redCountDesc}
