@@ -38,7 +38,7 @@ interface LocalLibraryViewProps {
   onRemoveFolder: (path: string) => Promise<void>;
   onScanLibrary: () => Promise<void>;
   onPlayLocalTracks: (tracks: LocalTrackEntry[], startIndex: number) => void;
-  onPlayLocalFilePath: (path: string) => void;
+  onPlayLocalFilePath?: (path: string) => void;
   onEnqueueItem: (item: PlayableItem) => void;
   onNotice: (msg: string) => void;
 }
@@ -57,7 +57,6 @@ export function LocalLibraryView({
   onRemoveFolder,
   onScanLibrary,
   onPlayLocalTracks,
-  onPlayLocalFilePath,
   onEnqueueItem,
   onNotice,
 }: LocalLibraryViewProps) {
@@ -73,7 +72,6 @@ export function LocalLibraryView({
   const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
   const [trackFilter, setTrackFilter] = useState<string>("");
   const [manualFolderPath, setManualFolderPath] = useState<string>("");
-  const [singleFilePath, setSingleFilePath] = useState<string>("");
   const [rgScanning, setRgScanning] = useState(false);
 
   async function handleScanReplayGain() {
@@ -156,15 +154,6 @@ export function LocalLibraryView({
       }
     } catch (err: unknown) {
       onNotice(`选择目录失败: ${String(err)}`);
-    }
-  }
-
-  async function handlePickSingleFile() {
-    try {
-      const picked = await bitariaApi.pickLocalAudioFile();
-      if (picked !== null) setSingleFilePath(picked);
-    } catch (err: unknown) {
-      onNotice(`选择音频文件失败: ${String(err)}`);
     }
   }
 
@@ -450,43 +439,9 @@ export function LocalLibraryView({
               ))}
             </div>
 
-            <div
-              className={
-                "flex min-w-64 flex-1 items-center gap-1.5 rounded-full bg-white/[0.05] " +
-                "px-3 py-1 ring-1 ring-white/[0.09] md:max-w-md"
-              }
-            >
-              <FileAudio className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-              <input
-                type="text"
-                value={singleFilePath}
-                onChange={(e) => setSingleFilePath(e.target.value)}
-                placeholder="快速直放单曲 .flac / .wav / .ncm..."
-                className="min-w-0 flex-1 bg-transparent text-xs text-zinc-100 placeholder-zinc-500 outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => void handlePickSingleFile()}
-                className={
-                  "ba-btn shrink-0 cursor-pointer rounded-full bg-white/[0.08] px-2.5 py-1 " +
-                  "text-[11px] text-zinc-300 hover:bg-white/[0.15]"
-                }
-              >
-                浏览
-              </button>
-              <button
-                type="button"
-                disabled={singleFilePath.trim() === ""}
-                onClick={() => onPlayLocalFilePath(singleFilePath.trim())}
-                style={accentStyle}
-                className={
-                  "ba-btn shrink-0 cursor-pointer rounded-full px-3 py-1 text-[11px] " +
-                  "font-medium hover:brightness-110 disabled:opacity-35"
-                }
-              >
-                直放
-              </button>
-            </div>
+            <span className="text-[11px] text-zinc-500">
+              提示：直接将音频文件拖入窗口任意位置即可立即播放
+            </span>
           </div>
         </div>
       </div>

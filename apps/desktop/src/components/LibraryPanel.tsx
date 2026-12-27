@@ -6,7 +6,8 @@ import type {
 } from "../types";
 import { formatDurationMs } from "../utils/format";
 import { ArtistTextLink } from "./ArtistTextLink";
-import { CloudManageBar, EntitySubscribeButton, PersonalHubDrawer } from "./LibraryExtrasBar";
+import { EntitySubscribeButton, PersonalHubDrawer, TrackBatchActionBar } from "./LibraryExtrasBar";
+import { openContextMenu, type ContextMenuItem } from "../ui/GlobalContextMenu";
 import { SearchUsersSection, type SearchUserItem } from "./SearchUsersSection";
 import { formatProviderLabel, isSupplementTrack } from "../utils/providerBadges";
 import { SearchCardGrid } from "../skins/SearchCardGrid";
@@ -16,7 +17,23 @@ import { ListSearchInput } from "../ui/ListSearchInput";
 import { loadOfflinePlaylistDetail, saveOfflinePlaylistTracks } from "../utils/offlineCache";
 import type { CommentTarget } from "./CommentsPanel";
 import { RoamingModeBar } from "./RoamingModeBar";
-import { ArrowDownCircle, Check, HeartPulse } from "lucide-react";
+import {
+  ArrowDownCircle,
+  Check,
+  CheckSquare,
+  Copy,
+  Download,
+  Heart,
+  HeartPulse,
+  Link2,
+  ListChecks,
+  ListPlus,
+  MessageSquare,
+  Play,
+  Plus,
+  Square,
+  Trash2,
+} from "lucide-react";
 import {
   CommentIcon, DiscIcon, EditIcon, HeartIcon, MusicNoteIcon, PlayIcon, PlusIcon, RefreshIcon, TrashIcon,
 } from "./Icons";
@@ -91,7 +108,7 @@ function formatPublishDate(ms: number | null): string {
 export function LibraryPanel(props: LibraryPanelProps) {
   const {
     navRequest, playlistRefreshSeq, auth, userPlaylists = [], likedIds, onToggleLike, onOpenComments,
-    onPlayTracks, onAddToPlaylist, onEditPlaylist, onDeletePlaylist,
+    onPlayTracks, onEnqueueItem, onAddToPlaylist, onEditPlaylist, onDeletePlaylist,
     onPlaylistMutated, onNavigate, onNotice, downloadedKeys, onDownloadTrack,
   } = props;
   const [tracks, setTracks] = useState<TrackSummary[]>([]);
@@ -107,6 +124,9 @@ export function LibraryPanel(props: LibraryPanelProps) {
   const [searchCat, setSearchCat] = useState<SearchCategory | "composite" | "user">("composite");
   const [localKeywords, setLocalKeywords] = useState<string>("");
   const [trackFilter, setTrackFilter] = useState<string>("");
+  const [batchMode, setBatchMode] = useState<boolean>(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [lastCheckedIdx, setLastCheckedIdx] = useState<number | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [roamingMode, setRoamingMode] = useState<string>("DEFAULT");
   const [roamingSubMode, setRoamingSubMode] = useState<string | null>(null);
@@ -114,6 +134,156 @@ export function LibraryPanel(props: LibraryPanelProps) {
   const [contextMode, setContextMode] = useState<"main" | "playlist" | "album" | "artist" | "podcast">(
     "main",
   );
+
+  useEffect(() => {
+    setBatchMode(false);
+    setSelectedIds(new Set());
+    setLastCheckedIdx(null);
+  }, [navRequest.seq, activePlaylist?.id, activeAlbum?.summary.id, activeArtist?.id]);
+
+  function reloadCloudTracks() {
+    void bitariaApi
+      .cloudTracks(80, 0)
+      .then((p) => {
+        setTracks(p.tracks);
+        setActiveSubtitle(`云盘共 ${p.total} 首`);
+      })
+      .catch(() => {});
+  }
+
+  async function deleteCloudTracksByIds(ids: string[]) {
+    if (ids.length === 0) return;
+    try {
+      await bitariaApi.providerInvokeExtension("netease", "catalog.cloud_delete", {
+        track_ids: ids,
+      });
+      const idSet = new Set(ids);
+      setTracks((prev) => prev.filter((t) => !idSet.has(t.id)));
+      setSelectedIds(new Set());
+      onNotice(`已从云盘删除 ${ids.length} 首歌曲`);
+      reloadCloudTracks();
+    } catch (err) {
+      onNotice(`云盘删除失败：${String(err)}`);
+    }
+  }
+
+  async function matchCloudTrackById(cloudTrack: TrackSummary, targetId: string) {
+    try {
+      await bitariaApi.providerInvokeExtension("netease", "catalog.cloud_match", {
+        cloud_track_id: cloudTrack.id,
+        target_track_id: targetId,
+      });
+      onNotice(`已为「${cloudTrack.title}」匹配官方歌曲信息`);
+      reloadCloudTracks();
+    } catch (err) {
+      onNotice(`匹配失败：${String(err)}`);
+    }
+  }
+
+  async function removeTracksFromOwnedPlaylist(ids: string[]) {
+    if (activePlaylist === null || ids.length === 0) return;
+    try {
+      await bitariaApi.playlistTracksModify(activePlaylist.id, ids, false);
+      const idSet = new Set(ids);
+      setTracks((prev) => prev.filter((t) => !idSet.has(t.id)));
+      setSelectedIds(new Set());
+      onPlaylistMutated();
+      onNotice(`已从歌单移除 ${ids.length} 首曲目`);
+    } catch (err) {
+      onNotice(`移除曲目失败：${String(err)}`);
+    }
+  }
+
+  function handleTrackContextMenu(
+    e: React.MouseEvent,
+    track: TrackSummary,
+    origIdx: number,
+    isLiked: boolean,
+  ) {
+    e.preventDefault();
+    const isCloudView = navRequest.view === "cloud" && contextMode === "main";
+    const info = `${track.title} - ${track.artists.join(" / ") || "未知艺人"}`;
+    const items: ContextMenuItem[] = [
+      {
+        label: "立即播放",
+        icon: Play,
+        onSelect: () =>
+          onPlayTracks(tracks, origIdx, undefined, { isLikedContext: isLikedPlaylistContext }),
+      },
+      {
+        label: "加入播放队列",
+        icon: Plus,
+        onSelect: () => onEnqueueItem({ source_type: "provider_track", track }),
+      },
+    ];
+    if (!isCloudView) {
+      items.push({
+        label: isLiked ? "取消红心喜欢" : "红心喜欢",
+        icon: Heart,
+        onSelect: () => onToggleLike(track),
+      });
+      items.push({
+        label: "收藏到歌单",
+        icon: ListPlus,
+        onSelect: () => onAddToPlaylist(track),
+      });
+      items.push({
+        label: "查看歌曲评论",
+        icon: MessageSquare,
+        onSelect: () =>
+          onOpenComments({ resourceType: "track", resourceId: track.id, title: track.title }),
+      });
+    }
+    if (onDownloadTrack) {
+      items.push({
+        label: "下载到本地",
+        icon: Download,
+        onSelect: () => onDownloadTrack(track),
+      });
+    }
+    if (isCloudView) {
+      items.push({
+        label: "匹配官方歌曲信息",
+        icon: Link2,
+        onSelect: () => {
+          setBatchMode(true);
+          setSelectedIds(new Set([track.id]));
+          onNotice("已选中该云盘曲目，可在顶部点击「匹配信息」输入官方歌曲 ID");
+        },
+      });
+    }
+    items.push({
+      label: "复制歌名与歌手",
+      icon: Copy,
+      onSelect: () =>
+        void navigator.clipboard
+          ?.writeText(info)
+          .then(() => onNotice(`已复制：${info}`))
+          .catch(() => {}),
+    });
+    if (isCloudView) {
+      items.push({
+        label: "从云盘删除",
+        icon: Trash2,
+        danger: true,
+        onSelect: () => void deleteCloudTracksByIds([track.id]),
+      });
+    } else if (isOwnedPlaylist) {
+      items.push({
+        label: "从歌单移除",
+        icon: Trash2,
+        danger: true,
+        onSelect: () => void removeTracksFromOwnedPlaylist([track.id]),
+      });
+    }
+    openContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      title: track.title,
+      subtitle: track.artists.join(" / ") || (isCloudView ? "音乐云盘" : ""),
+      items,
+    });
+  }
 
   useEffect(() => {
     const syncQqAuth = () => {
@@ -745,22 +915,6 @@ export function LibraryPanel(props: LibraryPanelProps) {
           />
         )}
 
-        {navRequest.view === "cloud" && contextMode === "main" && (
-          <CloudManageBar
-            tracks={tracks}
-            onNotice={onNotice}
-            onReload={() =>
-              void bitariaApi
-                .cloudTracks(80, 0)
-                .then((p) => {
-                  setTracks(p.tracks);
-                  setActiveSubtitle(`云盘共 ${p.total} 首`);
-                })
-                .catch(() => {})
-            }
-          />
-        )}
-
         {albums.length > 0 && (
           <div className="mb-6">
             <h2 className="mb-3 text-base font-semibold text-zinc-100">
@@ -799,23 +953,117 @@ export function LibraryPanel(props: LibraryPanelProps) {
                   return hay.includes(normalizedFilter);
                 })
             : tracks.map((track, origIdx) => ({ track, origIdx }));
+          const isCloudView = navRequest.view === "cloud" && contextMode === "main";
+          const selectedTracks = filteredEntries
+            .filter(({ track }) => selectedIds.has(track.id))
+            .map(({ track }) => track);
+          const allSelected =
+            filteredEntries.length > 0 &&
+            filteredEntries.every(({ track }) => selectedIds.has(track.id));
+          const toggleSelectAll = () => {
+            if (allSelected) {
+              setSelectedIds(new Set());
+            } else {
+              setSelectedIds(new Set(filteredEntries.map(({ track }) => track.id)));
+            }
+          };
+          const toggleRowSelect = (trackId: string, rowIdx: number, shiftKey: boolean) => {
+            setSelectedIds((prev) => {
+              const next = new Set(prev);
+              if (shiftKey && lastCheckedIdx !== null) {
+                const lo = Math.min(lastCheckedIdx, rowIdx);
+                const hi = Math.max(lastCheckedIdx, rowIdx);
+                for (let k = lo; k <= hi; k += 1) {
+                  const entry = filteredEntries[k];
+                  if (entry) next.add(entry.track.id);
+                }
+              } else if (next.has(trackId)) {
+                next.delete(trackId);
+              } else {
+                next.add(trackId);
+              }
+              return next;
+            });
+            setLastCheckedIdx(rowIdx);
+          };
           return (
           <div className="surface-card divide-y divide-white/5 rounded-2xl p-2">
-            {navRequest.view !== "search" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                <span className="text-[11px] text-zinc-500">
-                  {normalizedFilter
-                    ? `筛选结果 ${filteredEntries.length} / ${tracks.length} 首`
-                    : `共 ${tracks.length} 首曲目`}
-                </span>
-                <ListSearchInput
-                  value={trackFilter}
-                  onChange={setTrackFilter}
-                  placeholder="在歌单内搜索歌曲、歌手或专辑..."
-                  matchedCount={filteredEntries.length}
-                  totalCount={tracks.length}
+            {batchMode ? (
+              <div className="p-2">
+                <TrackBatchActionBar
+                  totalCount={filteredEntries.length}
+                  selectedTracks={selectedTracks}
+                  isCloud={isCloudView}
+                  isOwnedPlaylist={isOwnedPlaylist}
+                  allSelected={allSelected}
+                  onToggleSelectAll={toggleSelectAll}
+                  onBatchEnqueue={() => {
+                    for (const t of selectedTracks) {
+                      onEnqueueItem({ source_type: "provider_track", track: t });
+                    }
+                    onNotice(`已将 ${selectedTracks.length} 首曲目加入播放队列`);
+                  }}
+                  onBatchDownload={
+                    onDownloadTrack
+                      ? () => {
+                          for (const t of selectedTracks) onDownloadTrack(t);
+                          onNotice(`已添加 ${selectedTracks.length} 首曲目到下载队列`);
+                        }
+                      : undefined
+                  }
+                  onBatchDeleteCloud={
+                    isCloudView
+                      ? () => deleteCloudTracksByIds(selectedTracks.map((t) => t.id))
+                      : undefined
+                  }
+                  onBatchMatchCloud={isCloudView ? matchCloudTrackById : undefined}
+                  onBatchRemovePlaylist={
+                    isOwnedPlaylist
+                      ? () => removeTracksFromOwnedPlaylist(selectedTracks.map((t) => t.id))
+                      : undefined
+                  }
+                  onExit={() => {
+                    setBatchMode(false);
+                    setSelectedIds(new Set());
+                    setLastCheckedIdx(null);
+                  }}
                 />
               </div>
+            ) : (
+              navRequest.view !== "search" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <div className="flex items-center gap-3">
+                    <span className="text-[11px] text-zinc-500">
+                      {normalizedFilter
+                        ? `筛选结果 ${filteredEntries.length} / ${tracks.length} 首`
+                        : `共 ${tracks.length} 首曲目`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBatchMode(true);
+                        setSelectedIds(new Set());
+                        setLastCheckedIdx(null);
+                      }}
+                      className={
+                        "inline-flex cursor-pointer items-center gap-1 rounded-full " +
+                        "bg-white/[0.06] px-2.5 py-1 text-[11px] text-zinc-300 " +
+                        "transition hover:bg-white/[0.12] hover:text-white"
+                      }
+                    >
+                      <ListChecks className="h-3.5 w-3.5" />
+                      <span>批量管理</span>
+                    </button>
+                  </div>
+                  <ListSearchInput
+                    value={trackFilter}
+                    onChange={setTrackFilter}
+                    placeholder="在歌单内搜索歌曲、歌手或专辑..."
+                    matchedCount={filteredEntries.length}
+                    totalCount={tracks.length}
+                  />
+                </div>
+              )
             )}
             <div
               className={
@@ -823,7 +1071,22 @@ export function LibraryPanel(props: LibraryPanelProps) {
                 "items-center gap-3 px-3 py-2 text-[11px] text-zinc-500"
               }
             >
-              <span className="text-center">#</span>
+              {batchMode ? (
+                <button
+                  type="button"
+                  onClick={toggleSelectAll}
+                  className="mx-auto flex h-6 w-6 cursor-pointer items-center justify-center"
+                  title={allSelected ? "取消全选" : "全选"}
+                >
+                  {allSelected ? (
+                    <CheckSquare className="h-4 w-4 text-[var(--ba-accent)]" />
+                  ) : (
+                    <Square className="h-4 w-4 text-zinc-500 hover:text-zinc-200" />
+                  )}
+                </button>
+              ) : (
+                <span className="text-center">#</span>
+              )}
               <span>标题</span>
               <span className="hidden sm:block">专辑</span>
               <span className="text-right">喜欢 / 时长</span>
@@ -835,29 +1098,58 @@ export function LibraryPanel(props: LibraryPanelProps) {
             ) : (
             filteredEntries.map(({ track, origIdx }, idx) => {
               const isLiked = likedIds.has(track.id);
+              const isChecked = selectedIds.has(track.id);
               return (
                 <div
                   key={`${track.id}-${origIdx}`}
-                  onDoubleClick={() =>
-                    onPlayTracks(tracks, origIdx, undefined, { isLikedContext: isLikedPlaylistContext })
-                  }
+                  onClick={(e) => {
+                    if (batchMode) {
+                      toggleRowSelect(track.id, idx, e.shiftKey);
+                    }
+                  }}
+                  onDoubleClick={() => {
+                    if (!batchMode) {
+                      onPlayTracks(tracks, origIdx, undefined, { isLikedContext: isLikedPlaylistContext });
+                    }
+                  }}
+                  onContextMenu={(e) => handleTrackContextMenu(e, track, origIdx, isLiked)}
                   className={
                     "group grid cursor-pointer grid-cols-[36px_minmax(0,1fr)_minmax(0,0.58fr)_84px] " +
-                    "items-center gap-3 rounded-xl px-3 py-2 text-xs transition hover:bg-white/[0.08]"
+                    "items-center gap-3 rounded-xl px-3 py-2 text-xs transition " +
+                    (batchMode && isChecked
+                      ? "bg-[var(--ba-accent)]/12"
+                      : "hover:bg-white/[0.08]")
                   }
                 >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onPlayTracks(tracks, origIdx, undefined, { isLikedContext: isLikedPlaylistContext })
-                    }
-                    className="flex h-7 w-7 items-center justify-center rounded-full"
-                  >
-                    <span className="font-mono text-[11px] text-zinc-500 group-hover:hidden">
-                      {String(idx + 1).padStart(2, "0")}
-                    </span>
-                    <PlayIcon size={12} className="hidden text-white group-hover:block" />
-                  </button>
+                  {batchMode ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleRowSelect(track.id, idx, e.shiftKey);
+                      }}
+                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full"
+                    >
+                      {isChecked ? (
+                        <CheckSquare className="h-4 w-4 text-[var(--ba-accent)]" />
+                      ) : (
+                        <Square className="h-4 w-4 text-zinc-500 group-hover:text-zinc-200" />
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPlayTracks(tracks, origIdx, undefined, { isLikedContext: isLikedPlaylistContext })
+                      }
+                      className="flex h-7 w-7 items-center justify-center rounded-full"
+                    >
+                      <span className="font-mono text-[11px] text-zinc-500 group-hover:hidden">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <PlayIcon size={12} className="hidden text-white group-hover:block" />
+                    </button>
+                  )}
                   <div className="flex min-w-0 items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       {track.cover_url ? (

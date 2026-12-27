@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Copy, Disc3, Heart, HeartPulse, ListPlus, MessageSquare, Play, Plus } from "lucide-react";
 import { formatProviderLabel } from "../utils/providerBadges";
 import type { TrackSummary } from "../types";
@@ -36,6 +37,11 @@ export function TrackContextMenu({
   onNotice,
 }: TrackContextMenuProps) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; ready: boolean }>({
+    left: 0,
+    top: 0,
+    ready: false,
+  });
 
   useEffect(() => {
     if (menu === null) return undefined;
@@ -47,20 +53,39 @@ export function TrackContextMenu({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
+    const onScroll = () => onClose();
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [menu, onClose]);
 
-  if (menu === null) return null;
+  useLayoutEffect(() => {
+    if (menu === null || ref.current === null) return;
+    const rect = ref.current.getBoundingClientRect();
+    const pad = 10;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = menu.x;
+    if (left + rect.width > vw - pad) {
+      left = menu.x - rect.width;
+    }
+    left = Math.max(pad, Math.min(left, vw - rect.width - pad));
 
-  const menuW = 224;
-  const menuH = 296;
-  const left = Math.min(menu.x, Math.max(8, window.innerWidth - menuW - 8));
-  const top = Math.min(menu.y, Math.max(8, window.innerHeight - menuH - 8));
+    let top = menu.y;
+    if (top + rect.height > vh - pad) {
+      const above = menu.y - rect.height;
+      top = above >= pad ? above : vh - rect.height - pad;
+    }
+    top = Math.max(pad, top);
+    setPos({ left, top, ready: true });
+  }, [menu]);
+
+  if (menu === null) return null;
 
   const items = [
     {
@@ -103,11 +128,18 @@ export function TrackContextMenu({
     },
   ];
 
-  return (
+  return createPortal(
     <div
       ref={ref}
-      style={{ left, top }}
-      className="liquid-glass fixed z-[60] w-56 rounded-2xl p-1.5 text-xs text-zinc-100"
+      style={{
+        left: pos.left,
+        top: pos.top,
+        visibility: pos.ready ? "visible" : "hidden",
+      }}
+      className={
+        "liquid-glass fixed z-[999] max-h-[calc(100vh-20px)] w-56 overflow-y-auto " +
+        "rounded-2xl p-1.5 text-xs text-zinc-100"
+      }
     >
       <div className="mb-1 border-b border-white/[0.08] px-3 py-2">
         <div className="truncate font-semibold text-white">{menu.track.title}</div>
@@ -164,6 +196,7 @@ export function TrackContextMenu({
           ))}
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { bitariaApi, subscribeCoreEvents, subscribeDesktopLyricsState } from "./api";
 import { CommentsPanel, type CommentTarget } from "./components/CommentsPanel";
+import { GlobalAudioDropOverlay } from "./ui/GlobalAudioDropOverlay";
 import { GlobalContextMenu } from "./ui/GlobalContextMenu";
 import { DspWorkbenchModal } from "./ui/dsp/DspWorkbenchView";
 import { ToastStack, pushToast } from "./ui/ToastStack";
@@ -1200,6 +1201,7 @@ export function App() {
           }}
           onNotice={setStatusMessage}
         />
+        <GlobalAudioDropOverlay onNotice={setStatusMessage} />
         <GlobalContextMenu />
         <DspWorkbenchModal onNotice={setStatusMessage} />
         <FirstRunPluginWizard onNotice={setStatusMessage} />

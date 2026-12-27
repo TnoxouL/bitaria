@@ -1,5 +1,22 @@
-import { useEffect, useState } from "react";
-import { Disc3, Heart, Link2, Loader2, Play, Sparkles, Trash2, Trophy, UserCheck, UserPlus, Users } from "lucide-react";
+import { useState } from "react";
+import {
+  CheckSquare,
+  Disc3,
+  Download,
+  Heart,
+  Link2,
+  ListPlus,
+  Loader2,
+  Play,
+  Sparkles,
+  Square,
+  Trash2,
+  Trophy,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 import { bitariaApi } from "../api";
 import type { AlbumSummary, ArtistSummary, TrackSummary } from "../types";
 
@@ -75,57 +92,61 @@ export function EntitySubscribeButton({
   );
 }
 
-export function CloudManageBar({
-  tracks,
-  onReload,
-  onNotice,
+export function TrackBatchActionBar({
+  totalCount,
+  selectedTracks,
+  isCloud,
+  isOwnedPlaylist,
+  allSelected,
+  onToggleSelectAll,
+  onBatchEnqueue,
+  onBatchDownload,
+  onBatchDeleteCloud,
+  onBatchMatchCloud,
+  onBatchRemovePlaylist,
+  onExit,
 }: {
-  tracks: TrackSummary[];
-  onReload: () => void;
-  onNotice: (msg: string) => void;
+  totalCount: number;
+  selectedTracks: TrackSummary[];
+  isCloud: boolean;
+  isOwnedPlaylist: boolean;
+  allSelected: boolean;
+  onToggleSelectAll: () => void;
+  onBatchEnqueue: () => void;
+  onBatchDownload?: () => void;
+  onBatchDeleteCloud?: () => Promise<void>;
+  onBatchMatchCloud?: (cloudTrack: TrackSummary, targetId: string) => Promise<void>;
+  onBatchRemovePlaylist?: () => Promise<void>;
+  onExit: () => void;
 }) {
-  const [selectedId, setSelectedId] = useState<string>("");
-  const [targetId, setTargetId] = useState<string>("");
+  const [confirmDanger, setConfirmDanger] = useState(false);
+  const [matchOpen, setMatchOpen] = useState(false);
+  const [targetId, setTargetId] = useState("");
   const [busy, setBusy] = useState(false);
+  const count = selectedTracks.length;
 
-  useEffect(() => {
-    if (tracks.length > 0 && !tracks.some((t) => t.id === selectedId)) {
-      setSelectedId(tracks[0].id);
-    }
-  }, [tracks, selectedId]);
-
-  if (tracks.length === 0) return null;
-
-  async function handleDelete() {
-    if (!selectedId || busy) return;
+  async function runDanger() {
+    if (busy || count === 0) return;
     setBusy(true);
     try {
-      await bitariaApi.providerInvokeExtension("netease", "catalog.cloud_delete", {
-        track_ids: [selectedId],
-      });
-      onNotice("已从云盘删除所选歌曲");
-      onReload();
-    } catch (err) {
-      onNotice(`云盘删除失败：${String(err)}`);
+      if (isCloud && onBatchDeleteCloud) {
+        await onBatchDeleteCloud();
+      } else if (isOwnedPlaylist && onBatchRemovePlaylist) {
+        await onBatchRemovePlaylist();
+      }
+      setConfirmDanger(false);
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleMatch() {
-    const asid = targetId.trim();
-    if (!selectedId || !asid || busy) return;
+  async function runMatch() {
+    if (busy || count !== 1 || !onBatchMatchCloud || targetId.trim() === "") return;
     setBusy(true);
     try {
-      await bitariaApi.providerInvokeExtension("netease", "catalog.cloud_match", {
-        cloud_track_id: selectedId,
-        target_track_id: asid,
-      });
+      await onBatchMatchCloud(selectedTracks[0], targetId.trim());
       setTargetId("");
-      onNotice("已匹配官方曲目信息，刷新后生效");
-      onReload();
-    } catch (err) {
-      onNotice(`元数据匹配失败：${String(err)}`);
+      setMatchOpen(false);
     } finally {
       setBusy(false);
     }
@@ -134,59 +155,141 @@ export function CloudManageBar({
   return (
     <div
       className={
-        "mb-4 flex flex-wrap items-center gap-2 rounded-xl border " +
-        "border-white/8 bg-white/[0.03] px-3.5 py-2.5 text-xs"
+        "flex flex-wrap items-center justify-between gap-2 rounded-xl " +
+        "border border-white/10 bg-white/[0.04] px-3 py-2 text-xs"
       }
     >
-      <span className="text-zinc-400">云盘管理</span>
-      <select
-        value={selectedId}
-        onChange={(e) => setSelectedId(e.target.value)}
-        className={
-          "max-w-[220px] truncate rounded-lg border border-white/10 " +
-          "bg-zinc-900 px-2.5 py-1 text-xs text-zinc-100 outline-none"
-        }
-      >
-        {tracks.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.title} - {t.artists.join("/")}
-          </option>
-        ))}
-      </select>
-      <input
-        type="text"
-        value={targetId}
-        onChange={(e) => setTargetId(e.target.value)}
-        placeholder="官方歌曲 ID（匹配封面歌词）"
-        className={
-          "w-44 rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1 " +
-          "text-xs text-zinc-100 placeholder-zinc-500 outline-none"
-        }
-      />
-      <button
-        type="button"
-        disabled={busy || targetId.trim() === ""}
-        onClick={() => void handleMatch()}
-        className={
-          "inline-flex cursor-pointer items-center gap-1 rounded-lg bg-white/[0.08] " +
-          "px-2.5 py-1 text-zinc-200 hover:bg-white/[0.15] disabled:opacity-40"
-        }
-      >
-        <Link2 className="h-3.5 w-3.5" />
-        <span>匹配信息</span>
-      </button>
-      <button
-        type="button"
-        disabled={busy || !selectedId}
-        onClick={() => void handleDelete()}
-        className={
-          "inline-flex cursor-pointer items-center gap-1 rounded-lg bg-rose-500/15 " +
-          "px-2.5 py-1 text-rose-300 hover:bg-rose-500/25 disabled:opacity-40"
-        }
-      >
-        <Trash2 className="h-3.5 w-3.5" />
-        <span>删除云盘曲目</span>
-      </button>
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={onToggleSelectAll}
+          className="inline-flex cursor-pointer items-center gap-1.5 text-zinc-200 hover:text-white"
+        >
+          {allSelected ? (
+            <CheckSquare className="h-4 w-4 text-[var(--ba-accent)]" />
+          ) : (
+            <Square className="h-4 w-4 text-zinc-400" />
+          )}
+          <span>{allSelected ? "取消全选" : "全选"}</span>
+        </button>
+        <span className="tabular-nums text-zinc-400">
+          已选 {count} / {totalCount} 首
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          disabled={count === 0 || busy}
+          onClick={onBatchEnqueue}
+          className={
+            "inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/[0.08] " +
+            "px-3 py-1 text-zinc-200 hover:bg-white/[0.15] disabled:opacity-35"
+          }
+        >
+          <ListPlus className="h-3.5 w-3.5" />
+          <span>加入队列</span>
+        </button>
+        {onBatchDownload && (
+          <button
+            type="button"
+            disabled={count === 0 || busy}
+            onClick={onBatchDownload}
+            className={
+              "inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/[0.08] " +
+              "px-3 py-1 text-zinc-200 hover:bg-white/[0.15] disabled:opacity-35"
+            }
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>批量下载</span>
+          </button>
+        )}
+        {isCloud && onBatchMatchCloud && (
+          matchOpen && count === 1 ? (
+            <div className="flex items-center gap-1">
+              <input
+                type="text"
+                value={targetId}
+                onChange={(e) => setTargetId(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void runMatch()}
+                placeholder="输入官方歌曲 ID..."
+                className={
+                  "w-36 rounded-full border border-white/15 bg-zinc-900 px-2.5 py-1 " +
+                  "text-[11px] text-zinc-100 placeholder-zinc-500 outline-none"
+                }
+              />
+              <button
+                type="button"
+                disabled={busy || targetId.trim() === ""}
+                onClick={() => void runMatch()}
+                className="ba-accent-solid cursor-pointer rounded-full px-2.5 py-1 text-[11px] disabled:opacity-40"
+              >
+                确认匹配
+              </button>
+              <button
+                type="button"
+                onClick={() => setMatchOpen(false)}
+                className="cursor-pointer rounded-full p-1 text-zinc-400 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={count !== 1 || busy}
+              onClick={() => setMatchOpen(true)}
+              title="选中单首云盘歌曲，输入官方 ID 匹配封面与歌词"
+              className={
+                "inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/[0.08] " +
+                "px-3 py-1 text-zinc-200 hover:bg-white/[0.15] disabled:opacity-35"
+              }
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              <span>匹配信息</span>
+            </button>
+          )
+        )}
+        {((isCloud && onBatchDeleteCloud) || (isOwnedPlaylist && onBatchRemovePlaylist)) && (
+          confirmDanger ? (
+            <button
+              type="button"
+              disabled={busy || count === 0}
+              onClick={() => void runDanger()}
+              className={
+                "inline-flex cursor-pointer items-center gap-1 rounded-full bg-rose-500 " +
+                "px-3 py-1 font-medium text-white hover:bg-rose-400 disabled:opacity-40"
+              }
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>确认{isCloud ? "删除" : "移出"} ({count})</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={count === 0 || busy}
+              onClick={() => setConfirmDanger(true)}
+              className={
+                "inline-flex cursor-pointer items-center gap-1 rounded-full bg-rose-500/15 " +
+                "px-3 py-1 text-rose-300 hover:bg-rose-500/25 disabled:opacity-35"
+              }
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>{isCloud ? "批量删除" : "移出歌单"}</span>
+            </button>
+          )
+        )}
+        <button
+          type="button"
+          onClick={onExit}
+          className={
+            "cursor-pointer rounded-full bg-white/[0.06] px-3 py-1 " +
+            "text-zinc-300 hover:bg-white/[0.14] hover:text-white"
+          }
+        >
+          完成
+        </button>
+      </div>
     </div>
   );
 }

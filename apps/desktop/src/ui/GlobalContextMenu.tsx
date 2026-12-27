@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
 
 export interface ContextMenuItem {
@@ -42,6 +43,11 @@ export function closeContextMenu() {
 export function GlobalContextMenu() {
   const [menu, setMenu] = useState<ContextMenuRequest | null>(currentMenu);
   const ref = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; ready: boolean }>({
+    left: 0,
+    top: 0,
+    ready: false,
+  });
 
   useEffect(() => {
     listeners.add(setMenu);
@@ -84,28 +90,50 @@ export function GlobalContextMenu() {
     };
   }, [menu]);
 
+  useLayoutEffect(() => {
+    if (menu === null || ref.current === null) return;
+    const rect = ref.current.getBoundingClientRect();
+    const pad = 10;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = menu.x;
+    if (left + rect.width > vw - pad) {
+      left = menu.x - rect.width;
+    }
+    left = Math.max(pad, Math.min(left, vw - rect.width - pad));
+
+    let top = menu.y;
+    if (top + rect.height > vh - pad) {
+      const above = menu.y - rect.height;
+      top = above >= pad ? above : vh - rect.height - pad;
+    }
+    top = Math.max(pad, top);
+    setPos({ left, top, ready: true });
+  }, [menu]);
+
   if (menu === null || menu.items.length === 0) return null;
 
-  const menuW = 228;
-  const estH = (menu.title ? 52 : 8) + menu.items.length * 36 + 12;
-  const left = Math.min(menu.x, Math.max(8, window.innerWidth - menuW - 8));
-  const top = Math.min(menu.y, Math.max(8, window.innerHeight - estH - 8));
-
-  return (
+  return createPortal(
     <div
       ref={ref}
       onContextMenu={(e) => e.preventDefault()}
-      style={{ left, top }}
+      style={{
+        left: pos.left,
+        top: pos.top,
+        visibility: pos.ready ? "visible" : "hidden",
+      }}
       className={
-        "fixed z-[96] w-[228px] rounded-2xl border border-white/12 " +
-        "bg-[var(--ba-bg-elevated)]/96 p-1.5 text-xs text-[var(--ba-text-primary)] " +
-        "shadow-2xl backdrop-blur-2xl"
+        "fixed z-[999] max-h-[calc(100vh-20px)] w-[228px] overflow-y-auto rounded-2xl " +
+        "border border-white/12 bg-[var(--ba-bg-elevated)]/96 p-1.5 text-xs " +
+        "text-[var(--ba-text-primary)] shadow-2xl backdrop-blur-2xl"
       }
     >
       {menu.title && (
         <div className="mb-1 border-b border-white/[0.08] px-3 py-2">
           <div className="truncate font-semibold">{menu.title}</div>
-          {menu.subtitle && <div className="mt-0.5 truncate text-[11px] opacity-60">{menu.subtitle}</div>}
+          {menu.subtitle && (
+            <div className="mt-0.5 truncate text-[11px] opacity-60">{menu.subtitle}</div>
+          )}
         </div>
       )}
       <div className="space-y-0.5">
@@ -121,11 +149,9 @@ export function GlobalContextMenu() {
                 item.onSelect();
               }}
               className={
-                "ba-btn flex w-full items-center gap-2.5 rounded-full px-3 py-2 text-left " +
+                "ba-btn flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left " +
                 "disabled:opacity-35 " +
-                (item.danger
-                  ? "text-rose-400 hover:bg-rose-500/15"
-                  : "hover:bg-white/[0.1]")
+                (item.danger ? "text-rose-400 hover:bg-rose-500/15" : "hover:bg-white/[0.1]")
               }
             >
               {Icon && <Icon className="h-3.5 w-3.5 shrink-0 opacity-75" />}
@@ -134,6 +160,7 @@ export function GlobalContextMenu() {
           );
         })}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
