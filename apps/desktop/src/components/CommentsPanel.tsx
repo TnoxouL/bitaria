@@ -61,8 +61,6 @@ interface CommentsPanelProps {
   onSearchMention?: (nickname: string) => void;
 }
 
-const DEFAULT_TOPICS = ["耳机常驻歌曲", "一听前奏就红心", "深夜循环", "宝藏单曲"];
-
 function CommentAvatar({
   url,
   name,
@@ -111,7 +109,7 @@ export function CommentsPanel({
   const [loading, setLoading] = useState<boolean>(false);
   const [notes, setNotes] = useState<SongNoteItem[]>([]);
   const [notesLoading, setNotesLoading] = useState<boolean>(false);
-  const [topics, setTopics] = useState<string[]>(DEFAULT_TOPICS);
+  const [topics, setTopics] = useState<string[]>([]);
   const [draft, setDraft] = useState<string>("");
   const [replyTo, setReplyTo] = useState<{ commentId: string; nickname: string } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -425,8 +423,8 @@ export function CommentsPanel({
   }
 
   return (
-    <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
-      <div className="flex items-center justify-between gap-4 border-b border-white/[0.06] px-4 py-3">
+    <div className="flex min-h-0 w-full flex-1 flex-col">
+      <div className="flex items-center justify-between gap-4 border-b border-white/[0.06] px-2 py-3">
         <div className="flex items-center gap-5">
           <button
             type="button"
@@ -454,7 +452,6 @@ export function CommentsPanel({
               )}
             </button>
           )}
-          <span className="truncate text-xs text-zinc-500">{target.title}</span>
         </div>
 
         {activeTab === "comments" && (
@@ -476,7 +473,7 @@ export function CommentsPanel({
       </div>
 
       {activeTab === "comments" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
           <div className="pb-1 pt-2 text-xs font-medium text-zinc-400">评论 ({total})</div>
           {loading && comments.length === 0 && (
             <div className="flex items-center justify-center gap-2 py-12 text-xs text-zinc-500">
@@ -756,30 +753,32 @@ export function CommentsPanel({
         </div>
       )}
 
-      <div className="relative shrink-0 border-t border-white/[0.06] bg-white/[0.02] px-4 pb-3 pt-2">
-        <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
-          <span className="shrink-0 text-zinc-500"># 话题</span>
-          {topics.map((topic) => (
-            <button
-              key={topic}
-              type="button"
-              onClick={() => insertIntoDraft(` #${topic}# `)}
-              className={
-                "shrink-0 cursor-pointer rounded-full bg-white/[0.06] px-2.5 py-0.5 " +
-                "text-zinc-300 transition hover:bg-white/[0.12] hover:text-white"
-              }
-            >
-              # {topic}
-            </button>
-          ))}
-        </div>
+      <div className="relative shrink-0 px-2 pb-1 pt-3">
+        {topics.length > 0 && (
+          <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
+            <span className="shrink-0 text-zinc-500"># 话题</span>
+            {topics.map((topic) => (
+              <button
+                key={topic}
+                type="button"
+                onClick={() => insertIntoDraft(` #${topic}# `)}
+                className={
+                  "shrink-0 cursor-pointer rounded-full bg-white/[0.06] px-2.5 py-0.5 " +
+                  "text-zinc-300 transition hover:bg-white/[0.12] hover:text-white"
+                }
+              >
+                # {topic}
+              </button>
+            ))}
+          </div>
+        )}
 
         {emojiOpen && (
           <div
             className={
-              "absolute bottom-full left-4 z-40 mb-2 grid max-h-52 w-80 grid-cols-8 gap-1 " +
+              "absolute bottom-full right-16 z-40 mb-2 grid max-h-56 w-80 grid-cols-8 gap-1 " +
               "overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/95 p-2.5 " +
-              "shadow-[0_10px_28px_rgba(15,23,42,0.18)] backdrop-blur-2xl"
+              "shadow-[0_10px_28px_rgba(15,23,42,0.16)] backdrop-blur-2xl"
             }
           >
             {NCM_EMOJIS.map((em) => (
@@ -790,20 +789,12 @@ export function CommentsPanel({
                 onClick={() => insertIntoDraft(em.code)}
                 className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg hover:bg-white/10"
               >
-                {em.id ? (
-                  <img
-                    src={getNcmEmojiUrl(em.id)}
-                    alt={em.fallback}
-                    className="h-5 w-5"
-                    onError={(e) => {
-                      const s = document.createElement("span");
-                      s.textContent = em.fallback;
-                      e.currentTarget.replaceWith(s);
-                    }}
-                  />
-                ) : (
-                  <span className="text-base">{em.fallback}</span>
-                )}
+                <img
+                  src={getNcmEmojiUrl(em.id)}
+                  alt={em.code}
+                  referrerPolicy="no-referrer"
+                  className="h-5 w-5"
+                />
               </button>
             ))}
           </div>
@@ -812,8 +803,8 @@ export function CommentsPanel({
         {mentionOpen && (
           <div
             className={
-              "absolute bottom-full right-4 z-40 mb-2 w-64 rounded-2xl border border-white/10 " +
-              "bg-zinc-950/95 p-2.5 text-xs shadow-[0_10px_28px_rgba(15,23,42,0.18)] backdrop-blur-2xl"
+              "absolute bottom-full right-8 z-40 mb-2 w-64 rounded-2xl border border-white/10 " +
+              "bg-zinc-950/95 p-2.5 text-xs shadow-[0_10px_28px_rgba(15,23,42,0.16)] backdrop-blur-2xl"
             }
           >
             <input
@@ -876,7 +867,11 @@ export function CommentsPanel({
             e.preventDefault();
             void handlePostComment();
           }}
-          className="flex items-center gap-2"
+          className={
+            "flex items-center gap-1.5 rounded-full border border-white/[0.08] " +
+            "bg-white/[0.05] py-1 pl-4 pr-1.5 shadow-sm backdrop-blur-xl transition " +
+            "focus-within:border-white/20 focus-within:bg-white/[0.08]"
+          }
         >
           <input
             ref={inputRef}
@@ -886,9 +881,8 @@ export function CommentsPanel({
             maxLength={140}
             placeholder={replyTo ? `回复 @${replyTo.nickname}...` : "评论为舟，载Ta入星途..."}
             className={
-              "min-w-0 flex-1 rounded-full border border-white/[0.08] bg-white/[0.05] " +
-              "px-4 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none " +
-              "transition focus:border-white/20 focus:bg-white/[0.08]"
+              "min-w-0 flex-1 bg-transparent py-1.5 text-xs text-zinc-100 " +
+              "placeholder:text-zinc-500 outline-none"
             }
           />
           <button

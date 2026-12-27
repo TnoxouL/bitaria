@@ -238,23 +238,28 @@ export function RightStagePanel({
         />
       </div>
 
-      <div className="group/controls relative z-30 shrink-0 space-y-2 pt-2">
-        <div
-          className={
-            "absolute -top-8 inset-x-0 flex items-center justify-between gap-2 rounded-full " +
-            "px-2 py-1 backdrop-blur-md transition-all duration-200 " +
-            (isLight
-              ? "bg-white/85 shadow-sm ring-1 ring-black/[0.06] "
-              : "bg-zinc-900/85 ring-1 ring-white/10 ") +
-            "pointer-events-none translate-y-1 opacity-0 " +
-            "group-hover/controls:pointer-events-auto group-hover/controls:translate-y-0 " +
-            "group-hover/controls:opacity-100 focus-within:pointer-events-auto " +
-            "focus-within:translate-y-0 focus-within:opacity-100 " +
-            "has-[[data-ba-popover-open=true]]:pointer-events-auto " +
-            "has-[[data-ba-popover-open=true]]:translate-y-0 " +
-            "has-[[data-ba-popover-open=true]]:opacity-100"
-          }
-        >
+      <div className="relative z-30 shrink-0 space-y-2 pt-2">
+        <div className="group/toolbar relative pt-1">
+          <div
+            className={
+              "absolute bottom-full inset-x-0 flex items-center justify-between gap-2 pb-1.5 " +
+              "transition-all duration-200 pointer-events-none translate-y-1 opacity-0 " +
+              "group-hover/toolbar:pointer-events-auto group-hover/toolbar:translate-y-0 " +
+              "group-hover/toolbar:opacity-100 focus-within:pointer-events-auto " +
+              "focus-within:translate-y-0 focus-within:opacity-100 " +
+              "has-[[data-ba-popover-open=true]]:pointer-events-auto " +
+              "has-[[data-ba-popover-open=true]]:translate-y-0 " +
+              "has-[[data-ba-popover-open=true]]:opacity-100"
+            }
+          >
+            <div
+              className={
+                "flex w-full items-center justify-between gap-2 rounded-full px-2 py-1 backdrop-blur-md " +
+                (isLight
+                  ? "bg-white/85 shadow-sm ring-1 ring-black/[0.06]"
+                  : "bg-zinc-900/85 ring-1 ring-white/10")
+              }
+            >
           <div className="flex items-center gap-0.5">
             {providerTrack && <TrackInsightPopover track={providerTrack} />}
             {providerTrack && anyCapability.comments && (
@@ -319,6 +324,7 @@ export function RightStagePanel({
             />
             <DspQuickPopover direction="up" align="right" />
           </div>
+          </div>
         </div>
 
         <SmoothScrubBar
@@ -335,6 +341,7 @@ export function RightStagePanel({
           accent="theme"
           onSeek={actions.seek}
         />
+        </div>
 
         <div className="flex items-center justify-between px-1 pb-0.5">
           <button
