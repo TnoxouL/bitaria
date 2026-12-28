@@ -186,7 +186,7 @@ export function RightStagePanel({
                 <TrackOnlineBadge
                   text={onlineCountText}
                   isLight={isLight}
-                  onClick={actions.openListenTogether}
+                  onClick={() => actions.openListenTogether("radar")}
                 />
               </div>
             )}
@@ -289,7 +289,7 @@ export function RightStagePanel({
             {anyCapability.listen_together && (
               <button
                 type="button"
-                onClick={actions.openListenTogether}
+                onClick={() => actions.openListenTogether("double")}
                 className={
                   `ba-btn flex h-7 w-7 cursor-pointer items-center justify-center ` +
                   `rounded-full ${ghostIconTone}`

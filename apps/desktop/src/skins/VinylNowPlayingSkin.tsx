@@ -363,7 +363,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   <TrackOnlineBadge
                     text={onlineCountText}
                     isLight={isLight}
-                    onClick={actions.openListenTogether}
+                    onClick={() => actions.openListenTogether("radar")}
                   />
                 </div>
               </div>
@@ -552,7 +552,7 @@ export function VinylNowPlayingSkin({ ctx }: SlotComponentProps) {
                   {anyCapability.listen_together && (
                     <button
                       type="button"
-                      onClick={actions.openListenTogether}
+                      onClick={() => actions.openListenTogether("double")}
                       className={
                         `ba-btn flex h-8 w-8 cursor-pointer items-center justify-center ` +
                         `rounded-full ${ghostIconTone}`

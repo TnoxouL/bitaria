@@ -143,7 +143,11 @@ export function GalleryNowPlayingSkin({ ctx }: SlotComponentProps) {
               <button type="button" onClick={actions.next} className="text-white/75 hover:text-white">
                 <SkipForward className="h-5 w-5" fill="currentColor" />
               </button>
-              <button type="button" onClick={actions.openListenTogether} className="text-white/60 hover:text-white">
+              <button
+                type="button"
+                onClick={() => actions.openListenTogether("double")}
+                className="text-white/60 hover:text-white"
+              >
                 <Users className="h-4 w-4" />
               </button>
             </div>

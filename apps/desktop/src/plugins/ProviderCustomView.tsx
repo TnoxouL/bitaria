@@ -8,6 +8,7 @@ import type { AuthSessionStatus, PlaybackProgressSnapshot } from "../types";
 
 export interface ProviderCustomViewHost {
   providerId: string;
+  initialTab?: string;
   isLight: boolean;
   auth: AuthSessionStatus | null;
   progress: PlaybackProgressSnapshot;
@@ -26,6 +27,7 @@ interface MountedPluginView {
 interface ProviderCustomViewProps {
   providerId: string;
   entryKey: string;
+  initialTab?: string;
   emptyTitle?: string;
   emptyDescription?: string;
   auth: AuthSessionStatus | null;
@@ -55,6 +57,7 @@ function evaluateProviderUiModule(
 export function ProviderCustomView({
   providerId,
   entryKey,
+  initialTab,
   emptyTitle = "当前音源插件未提供该扩展页面",
   emptyDescription = "请安装或更新支持该自定义页面的音源插件包。",
   auth,
@@ -74,6 +77,7 @@ export function ProviderCustomView({
   const hostRef = useRef<ProviderCustomViewHost | null>(null);
   hostRef.current = {
     providerId,
+    initialTab,
     isLight,
     auth,
     progress,
@@ -140,7 +144,7 @@ export function ProviderCustomView({
         void 0;
       }
     }
-  }, [status, isLight, auth, progress, onlineCountText, session]);
+  }, [status, initialTab, isLight, auth, progress, onlineCountText, session]);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">

@@ -327,7 +327,7 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
               <TrackOnlineBadge
                 text={onlineCountText}
                 isLight={mgr.activeTheme.colorScheme === "light"}
-                onClick={actions.openListenTogether}
+                onClick={() => actions.openListenTogether("radar")}
               />
             </div>
           </div>
@@ -461,7 +461,7 @@ export function MaterialYouNowPlayingSkin({ ctx }: SlotComponentProps) {
           )}
           <button
             type="button"
-            onClick={actions.openListenTogether}
+            onClick={() => actions.openListenTogether("double")}
             className={`ba-btn flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs ${pillCls}`}
             title="一起听"
           >

@@ -80,6 +80,7 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [desktopLyricsVisible, setDesktopLyricsVisible] = useState<boolean>(false);
   const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
+  const [togetherTab, setTogetherTab] = useState<string>("double");
   const [modal, setModal] = useState<PlaylistModalState>(null);
   const [navHistory, setNavHistory] = useState<
     Array<{ view: NavView; playlistId: string | null; navSnapshot: LibraryNavigationRequest }>
@@ -665,7 +666,8 @@ export function App() {
     }
   }
 
-  function handleOpenListenTogether() {
+  function handleOpenListenTogether(tab?: string) {
+    setTogetherTab(typeof tab === "string" && tab ? tab : "double");
     setDrawerOpen(false);
     handleSelectView("together");
   }
@@ -1120,6 +1122,7 @@ export function App() {
                   : "netease"
               }
               entryKey="listenTogether"
+              initialTab={togetherTab}
               emptyTitle="当前音源插件未提供「一起听 / 同听星轨」页面"
               emptyDescription="请安装或更新支持该自定义页面的音源插件包。"
               auth={auth}

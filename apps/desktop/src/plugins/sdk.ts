@@ -136,7 +136,7 @@ export interface BitAriaPluginActions {
   openComments: (track: TrackSummary) => void;
   addToPlaylist: (track: TrackSummary) => void;
   startIntelligence: (track: TrackSummary) => void;
-  openListenTogether: () => void;
+  openListenTogether: (tab?: string) => void;
   openArtist?: (artistId: string) => void;
   openAlbum?: (albumId: string) => void;
   openNowPlaying: () => void;
